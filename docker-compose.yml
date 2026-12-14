@@ -1,0 +1,70 @@
+# Store back office: PostgreSQL + NestJS API + Next.js dashboard.
+#   cp .env.example .env    # then edit the secrets
+#   docker compose up --build
+# Open http://localhost:3000
+
+name: store-backoffice
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: backoffice
+      POSTGRES_USER: backoffice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U backoffice -d backoffice"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Uncomment to reach the database from your machine (e.g. with a SQL client).
+    # ports:
+    #   - "5432:5432"
+
+  api:
+    build: ./apps/api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://backoffice:${POSTGRES_PASSWORD}@db:5432/backoffice
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
+      BETTER_AUTH_URL: ${PUBLIC_URL:-http://localhost:3000}
+      WEB_ORIGIN: ${PUBLIC_URL:-http://localhost:3000}
+      STORE_NAME: ${STORE_NAME:-Store Back Office}
+      REQUIRE_2FA: ${REQUIRE_2FA:-true}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-30}
+      SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-12}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+      MAIL_DRIVER: ${MAIL_DRIVER:-console}
+      MAIL_FROM: ${MAIL_FROM:-Back Office <no-reply@example.com>}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
+      SEED_OWNER_NAME: ${SEED_OWNER_NAME:-Store Owner}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
+      SEED_STAFF: ${SEED_STAFF:-false}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-}
+      SEED_STAFF_DOMAIN: ${SEED_STAFF_DOMAIN:-example.com}
+    # The API is only reachable through the web app; it is not published on the host.
+    expose:
+      - "4000"
+
+  web:
+    build: ./apps/web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      STORE_NAME: ${STORE_NAME:-Store Back Office}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  db-data:

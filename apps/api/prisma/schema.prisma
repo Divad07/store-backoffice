@@ -1,0 +1,208 @@
+// Back office database schema.
+// Phase 1: staff login and logout (Better Auth tables + audit log + lockout).
+// Catalog, orders, customers, content etc. are added in later migrations.
+
+generator client {
+  provider        = "prisma-client-js"
+  // Pure TypeScript query engine talking to Postgres through the `pg` driver.
+  engineType      = "client"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StaffStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+// ---------- Better Auth core tables (staff users) ----------
+
+model User {
+  id               String      @id
+  name             String
+  email            String      @unique
+  emailVerified    Boolean     @default(false)
+  image            String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  twoFactorEnabled Boolean     @default(false)
+
+  // Back office fields
+  // Role id (see Role). Built-in roles keep fixed ids such as OWNER; custom roles get generated ids.
+  role             String      @default("SUPPORT_AGENT")
+  roleRef          Role        @relation(fields: [role], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  status           StaffStatus @default(INVITED)
+  invitedById      String?
+  lastSignInAt     DateTime?
+
+  sessions   Session[]
+  accounts   Account[]
+  twoFactors TwoFactor[]
+  auditLogs  AuditLog[]  @relation("AuditActor")
+
+  @@map("user")
+}
+
+model Session {
+  id           String   @id
+  expiresAt    DateTime
+  token        String   @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  ipAddress    String?
+  userAgent    String?
+  userId       String
+  // Used for the 30 minute idle timeout (updated by the API on activity).
+  lastActiveAt DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  // Argon2id hash
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime?
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+
+// ---------- Back office security tables ----------
+
+enum ModuleAccess {
+  NONE
+  VIEW
+  EDIT
+}
+
+// Staff roles. The five built-in roles come from the plan; the Owner can add custom roles
+// in Settings → Roles and permissions. Built-in roles can't be renamed or deleted.
+model Role {
+  id          String           @id
+  name        String
+  builtIn     Boolean          @default(false)
+  sortOrder   Int              @default(100)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  createdById String?
+
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("role")
+}
+
+// Role-based access control: what each role can do in each back office module.
+// Seeded from the plan's permission table; the Owner edits it in Settings → Roles and permissions.
+model RolePermission {
+  role        String
+  roleRef     Role         @relation(fields: [role], references: [id], onUpdate: Cascade, onDelete: Cascade)
+  module      String
+  access      ModuleAccess
+  updatedAt   DateTime     @updatedAt
+  updatedById String?
+
+  @@id([role, module])
+  @@map("role_permission")
+}
+
+// Failed password attempts per email, for the 5 tries / 15 minute lockout.
+model LoginThrottle {
+  email          String    @id
+  failedAttempts Int       @default(0)
+  lastFailedAt   DateTime?
+  lockedUntil    DateTime?
+
+  @@map("login_throttle")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  action    String
+  actorId   String?
+  actor     User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  // The staff member or record the action was done to (may equal actorId).
+  targetId  String?
+  email     String?
+  ipAddress String?
+  userAgent String?
+  metadata  Json?
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([action])
+  @@map("audit_log")
+}
+
+// ---------- Store settings ----------
+
+// Store details (Settings → Store details). A single row, id = 1, created on first read
+// from the STORE_NAME environment variable. Owner only.
+model StoreSettings {
+  id           Int      @id @default(1)
+  name         String
+  contactEmail String?
+  phone        String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  region       String?
+  postalCode   String?
+  // ISO 3166-1 alpha-2, e.g. "PH", "US"
+  country      String?
+  // ISO 4217, e.g. "USD", "PHP". The plan launches with one currency.
+  currency     String   @default("USD")
+  // IANA time zone, e.g. "Asia/Manila". Used for "today" on the dashboard and in reports.
+  timezone     String   @default("UTC")
+  updatedAt    DateTime @updatedAt
+  updatedById  String?
+
+  @@map("store_settings")
+}

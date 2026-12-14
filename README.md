@@ -1,0 +1,193 @@
+# Store back office
+
+The back office from the *Back office plan for store CRM and CMS*: one TypeScript app with
+staff login and logout built first, so every later screen is protected from day one.
+
+| Layer | Choice (from the plan) |
+|---|---|
+| Screens | Next.js 16 (React 19) + Tailwind CSS 4, shadcn-style components |
+| Server / API | NestJS 11 |
+| Database | PostgreSQL 16 + Prisma 6 (versioned migrations) |
+| Login and sessions | Better Auth (sessions in PostgreSQL, TOTP 2FA, password reset) |
+| Passwords | Argon2id |
+| Hosting | Docker Compose (db, api, web) |
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env        # change POSTGRES_PASSWORD, BETTER_AUTH_SECRET and the owner password
+docker compose up --build
+```
+
+Open **http://localhost:3000** and sign in with `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD`.
+On first sign-in you'll be asked to set up two-step sign-in with an authenticator app
+(Google Authenticator, Microsoft Authenticator, 1Password…), then save your backup codes.
+
+Invite and password-reset emails are printed in the API logs while `MAIL_DRIVER=console`:
+
+```bash
+docker compose logs -f api
+```
+
+On start the `api` container applies migrations (`prisma migrate deploy`) and creates the
+first Owner if none exists. Only the web app is published on the host; the API is reachable
+only inside the Docker network, through the web app's `/api` proxy.
+
+### Demo staff for every role
+
+For development and testing, set `SEED_STAFF=true` in `.env` and the API creates one active account
+per role on start (the Owner comes from `SEED_OWNER_*`):
+
+| Role | Email | What they can open |
+|---|---|---|
+| Owner / Admin | `SEED_OWNER_EMAIL` | Everything, including Settings |
+| Store manager | `manager@example.com` | Everything except Settings |
+| Catalog editor | `catalog@example.com` | Dashboard, Catalog, Content |
+| Support agent | `support@example.com` | Orders, Customers, Support; Catalog view only |
+| Marketer | `marketing@example.com` | Marketing, Content; Catalog, Customers, Reports view only |
+
+They all use `SEED_STAFF_PASSWORD` and set up two-step sign-in on first sign-in. Change the email domain
+with `SEED_STAFF_DOMAIN`. Existing accounts are never changed, and nothing is created when `PUBLIC_URL`
+is `https://` (production). Without Docker: `npm run build && npm run seed:staff` in `apps/api`.
+
+## What's built: login and logout
+
+Everything in the plan's *Login and logout* table for staff:
+
+| Plan requirement | Where it lives |
+|---|---|
+| Email + password, then a 6-digit authenticator code (2FA required) | Better Auth `twoFactor` plugin; the API blocks every route except `/api/me` until 2FA is on (`REQUIRE_2FA`) |
+| Log out button on every screen, ending the session **on the server** | Top bar `Log out` → `POST /api/auth/sign-out` deletes the session row |
+| Log out everywhere; admins can end any staff member's sessions | Profile page and user menu; *Settings → Staff → End all sessions* |
+| Ends after 30 minutes idle or 12 hours total | API guard checks `session.lastActiveAt` (idle) and the session expiry (absolute, never extended). The browser warns 2 minutes before and signs out too |
+| Locked for 15 minutes after 5 failed tries; owner alerted | `login_throttle` table + Better Auth hooks; Owners get an email |
+| Forgot password: reset link valid 30 minutes | `/forgot-password` → `/reset-password`; resetting signs out every device |
+| New staff invited by the Owner with a role; set own password on first sign-in | *Settings → Staff → Invite staff* (link valid 72 hours) |
+| Leaving staff: Owner disables the account, all sessions end at once | *Settings → Staff → Disable account* |
+| Every sign-in, sign-out and failed attempt, with time and device | `audit_log` table, *Settings → Audit log* |
+| Argon2 hashes, secure cookies, HTTPS | Argon2id via `@node-rs/argon2`; HttpOnly SameSite=Lax cookies, `Secure` automatically when `PUBLIC_URL` is `https://` |
+| Customer accounts can never open the back office | Staff live in their own `user` table and auth instance; customer login will be separate |
+
+Also included: per-IP rate limiting on sign-in and code entry.
+
+### Role-based access control (RBAC)
+
+Each role's access to each of the nine modules (`none` / `view` / `edit`) is stored in the
+`role_permission` table, seeded with the plan's permission table. The Owner changes it in
+*Settings → Roles and permissions*; changes apply to everyone with that role on their next
+request and are written to the audit log (`ROLE_PERMISSIONS_CHANGED`).
+
+- The API enforces it on every route with `@RequirePermission("<module>", "view" | "edit")`
+  ([auth.guard.ts](apps/api/src/auth/auth.guard.ts) → [rbac.ts](apps/api/src/common/rbac.ts)).
+- The screens read the signed-in person's permissions from `GET /api/me` (sidebar, pages).
+- Rules ([permissions.ts](apps/api/src/common/permissions.ts), `allowedAccess`): the Owner always
+  keeps full access; Settings is Owner only; Dashboard and Reports are `none` or `view`.
+- `GET /api/roles` and `PUT /api/roles/:role` need Settings: edit (Owner).
+
+**Custom roles.** Roles live in the `role` table. The five plan roles are built in (fixed ids
+`OWNER`, `STORE_MANAGER`, `CATALOG_EDITOR`, `SUPPORT_AGENT`, `MARKETER`; can't be renamed or
+deleted). The Owner can add roles with *New role*, starting from another role's access or from
+dashboard only (`POST /api/roles`), rename them (`PATCH /api/roles/:role`) and delete them once
+nobody, including invited or disabled staff, has the role (`DELETE /api/roles/:role`). Custom
+roles follow the same rules and can never get Settings. Up to 25 roles. Every create, rename
+and delete is in the audit log. In code, check access by module (`@RequirePermission`), never by
+role id, so new modules work with custom roles automatically.
+
+### Store details
+
+*Settings → Store details* (Owner only) holds the store name, contact email, phone, business
+address, country, currency and time zone in a single `store_settings` row. It is created on first
+start from `STORE_NAME`; after that the screen is the source of truth. The name is used in the
+sidebar, on the sign-in page (`GET /api/store-settings/public`, name only) and in staff emails;
+the currency formats money on the dashboard. Country, currency and time zone must be real ISO /
+IANA codes. Every change is in the audit log (`STORE_SETTINGS_CHANGED`). The authenticator-app
+label stays on `STORE_NAME`, so existing 2FA entries on staff phones keep their name.
+
+### The dashboard
+
+The dashboard shell has all nine modules in the sidebar (filtered by role). The home screen
+shows today's orders and revenue, a 14-day revenue chart, latest orders, low stock and open
+tickets. **These numbers are sample data** from `GET /api/dashboard/summary`, clearly
+labelled on screen, until the Orders, Catalog and Support modules exist. Each unbuilt module
+has a page saying what it will do and which phase it belongs to.
+
+## Project layout
+
+```
+docker-compose.yml
+.env.example
+apps/
+  api/                         NestJS API
+    prisma/schema.prisma       Database schema
+    prisma/migrations/         Versioned SQL migrations
+    src/auth/auth.ts           Better Auth config: 2FA, lockout, audit hooks
+    src/auth/auth.guard.ts     Session, idle timeout, 2FA and permission checks
+    src/common/permissions.ts  Role → module permission matrix
+    src/staff/                 Invite, role change, disable, end sessions
+    src/audit/                 Audit log writer and listing
+    src/dashboard/             Dashboard summary (sample data for now)
+    src/seed.ts                Creates the first Owner
+    scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
+  web/                         Next.js dashboard
+    src/proxy.ts               Redirects signed-out visitors to /login
+    src/app/api/[...path]/     Same-origin proxy to the API (keeps cookies first-party)
+    src/app/(auth)/            Login, forgot and reset password
+    src/app/setup-2fa/         First-time two-step sign-in setup
+    src/app/(app)/             Signed-in screens: dashboard, modules, profile, settings
+    src/components/            App shell, session provider (idle timer), UI parts
+```
+
+## Developing without Docker
+
+Needs Node 22.12+ and a PostgreSQL 16 database.
+
+```bash
+# API
+cd apps/api
+npm install
+export DATABASE_URL=postgresql://user:pass@localhost:5432/backoffice
+export BETTER_AUTH_SECRET=$(openssl rand -base64 32)
+export SEED_OWNER_EMAIL=owner@example.com SEED_OWNER_PASSWORD='ChangeMe-123!'
+npx prisma migrate deploy
+npm run build && npm run seed
+npm run dev                       # http://localhost:4000
+
+# Web (second terminal)
+cd apps/web
+npm install
+API_INTERNAL_URL=http://localhost:4000 npm run dev   # http://localhost:3000
+```
+
+### Running the end-to-end auth test
+
+Against a **fresh** database seeded with the default owner, with the API logging to a file:
+
+```bash
+cd apps/api
+AUTH_RATE_LIMIT_PER_MINUTE=200 npm start > /tmp/api.log 2>&1 &
+API_URL=http://localhost:3000 API_LOG=/tmp/api.log npm run test:e2e
+```
+
+It signs in, sets up 2FA, logs out and checks the old cookie is dead, invites and activates a
+staff member, checks role permissions, the idle timeout, admin-ended sessions, disabling, the
+5-try lockout and owner alert, log out everywhere, and the audit log entries. The test uses
+`psql` to backdate a session for the idle check.
+
+## Configuration
+
+See `.env.example`. The sign-in rules default to the plan (`SESSION_IDLE_MINUTES=30`,
+`SESSION_MAX_HOURS=12`, `LOGIN_MAX_ATTEMPTS=5`, `LOGIN_LOCK_MINUTES=15`).
+Set `MAIL_DRIVER=resend` and `RESEND_API_KEY` to send real email.
+
+For production: put HTTPS in front of the `web` container, set `PUBLIC_URL=https://…`,
+use strong secrets, and back up the `db-data` volume daily.
+
+## Next steps (from the roadmap)
+
+1. Catalog: products, variants, prices, stock, categories, images, CSV import/export.
+2. Orders and customers, with Stripe payments, shipping labels and transactional email.
+3. Content pages and banners, discount codes, basic sales reports.
+
+Add each module as a NestJS controller with `@RequirePermission("<module>", "view" | "edit")`,
+a Prisma migration (`npx prisma migrate dev --name <change>`), and a page under
+`apps/web/src/app/(app)/<module>/` replacing the placeholder.

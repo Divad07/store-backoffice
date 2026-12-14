@@ -1,0 +1,6 @@
+# Keep Unix line endings in the repo and in checkouts, so shell scripts and Dockerfiles
+# work inside Linux containers even when cloned on Windows.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

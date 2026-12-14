@@ -1,0 +1,57 @@
+@import "tailwindcss";
+@import "@fontsource-variable/public-sans";
+
+/*
+ * Back office design tokens.
+ * Cool stockroom paper, deep slate ink, one shelf-green for actions and sales,
+ * amber reserved for stock warnings, red for errors only.
+ */
+@theme {
+  --font-sans: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #eef1f4;
+  --color-surface: #ffffff;
+  --color-ink: #16202a;
+  --color-ink-soft: #2a3642;
+  --color-muted: #5a6672;
+  --color-faint: #8a95a0;
+  --color-line: #d8dee4;
+  --color-line-soft: #e7ebef;
+
+  --color-shelf: #1d6b57;
+  --color-shelf-strong: #155443;
+  --color-shelf-tint: #e3efeb;
+
+  --color-amber: #9a4d0b;
+  --color-amber-tint: #fbeedd;
+  --color-danger: #b42318;
+  --color-danger-tint: #fdecea;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
+  ::selection {
+    background: var(--color-shelf-tint);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-shelf);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

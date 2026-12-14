@@ -1,0 +1,61 @@
+import { Body, Controller, Get, Put, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { z } from "zod";
+import { audit, clientInfo } from "../audit/audit.js";
+import { CurrentStaff, Public, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
+import { parse } from "../common/zod.js";
+import { getStoreSettings, isCountry, isCurrency, isTimezone, updateStoreSettings } from "./store-settings.js";
+
+/** Optional text: trimmed, empty becomes null. */
+const optional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Use ${max} characters or fewer`)
+    .nullish()
+    .transform((v) => (v ? v : null));
+
+const schema = z
+  .object({
+    name: z.string().trim().min(1, "Enter the store name").max(80, "Use 80 characters or fewer"),
+    contactEmail: optional(254).refine((v) => v === null || z.string().email().safeParse(v).success, "Enter a valid email address"),
+    phone: optional(40).refine((v) => v === null || /^[+()\d\s.-]{5,40}$/.test(v), "Use digits, spaces and + ( ) - only"),
+    addressLine1: optional(120),
+    addressLine2: optional(120),
+    city: optional(80),
+    region: optional(80),
+    postalCode: optional(20),
+    country: optional(2).transform((v) => v?.toUpperCase() ?? null).refine((v) => v === null || isCountry(v), "Choose a country from the list"),
+    currency: z.string().trim().toUpperCase().refine(isCurrency, "Choose a currency from the list"),
+    timezone: z.string().trim().refine(isTimezone, "Choose a time zone from the list"),
+  })
+  .strict();
+
+/** Store details: name, contact, address, currency and time zone. Owner only (Settings). */
+@Controller("store-settings")
+export class StoreController {
+  @Get()
+  @RequirePermission("settings", "edit")
+  get() {
+    return getStoreSettings();
+  }
+
+  @Put()
+  @RequirePermission("settings", "edit")
+  async update(@Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const data = parse(schema, body);
+    const { settings, changed } = await updateStoreSettings(data, me.user.id);
+    if (Object.keys(changed).length) {
+      await audit({ action: "STORE_SETTINGS_CHANGED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { changed } });
+    }
+    return { settings, changed: Object.keys(changed) };
+  }
+
+  /** Only the store's name, for the sign-in page. */
+  @Get("public")
+  @Public()
+  async publicInfo() {
+    const { name } = await getStoreSettings();
+    return { name };
+  }
+}

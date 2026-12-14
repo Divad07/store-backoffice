@@ -1,0 +1,71 @@
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../prisma/prisma.js";
+
+export type AuditAction =
+  | "SIGN_IN_SUCCESS"
+  | "SIGN_IN_PASSWORD_OK_2FA_PENDING"
+  | "SIGN_IN_FAILED"
+  | "SIGN_IN_2FA_FAILED"
+  | "SIGN_IN_BLOCKED"
+  | "ACCOUNT_LOCKED"
+  | "SIGN_OUT"
+  | "SIGN_OUT_EVERYWHERE"
+  | "SESSION_REVOKED"
+  | "SESSION_IDLE_TIMEOUT"
+  | "TWO_FACTOR_ENABLED"
+  | "PASSWORD_RESET_REQUESTED"
+  | "PASSWORD_RESET"
+  | "PASSWORD_CHANGED"
+  | "STAFF_INVITED"
+  | "STAFF_INVITE_RESENT"
+  | "STAFF_ROLE_CHANGED"
+  | "STAFF_DISABLED"
+  | "STAFF_ENABLED"
+  | "STAFF_SESSIONS_ENDED"
+  | "ROLE_PERMISSIONS_CHANGED"
+  | "ROLE_CREATED"
+  | "ROLE_RENAMED"
+  | "ROLE_DELETED"
+  | "STORE_SETTINGS_CHANGED";
+
+export interface AuditEntry {
+  action: AuditAction;
+  actorId?: string | null;
+  targetId?: string | null;
+  email?: string | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  metadata?: Prisma.InputJsonValue;
+}
+
+/** Write an audit log entry. Never throws: auditing must not break sign-in. */
+export async function audit(entry: AuditEntry): Promise<void> {
+  try {
+    await prisma.auditLog.create({
+      data: {
+        action: entry.action,
+        actorId: entry.actorId ?? null,
+        targetId: entry.targetId ?? null,
+        email: entry.email ?? null,
+        ipAddress: entry.ipAddress ?? null,
+        userAgent: entry.userAgent?.slice(0, 500) ?? null,
+        metadata: entry.metadata,
+      },
+    });
+  } catch (err) {
+    console.error("[audit] failed to write entry", entry.action, err);
+  }
+}
+
+/** Pull IP and user agent from a Headers object (Better Auth) or a Node request. */
+export function clientInfo(headers?: Headers | Record<string, string | string[] | undefined> | null) {
+  if (!headers) return { ipAddress: null, userAgent: null };
+  const get = (name: string): string | null => {
+    if (headers instanceof Headers) return headers.get(name);
+    const v = headers[name];
+    return Array.isArray(v) ? v[0] ?? null : v ?? null;
+  };
+  const forwarded = get("x-forwarded-for");
+  const ipAddress = forwarded?.split(",")[0]?.trim() || get("x-real-ip") || null;
+  return { ipAddress, userAgent: get("user-agent") };
+}
