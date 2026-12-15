@@ -1,6 +1,6 @@
 // Back office database schema.
 // Phase 1: staff login and logout (Better Auth tables + audit log + lockout).
-// Phase 2: catalog. Orders, customers, content etc. are added in later migrations.
+// Phase 2: catalog, content pages and banners. Orders, customers etc. are added in later migrations.
 
 generator client {
   provider        = "prisma-client-js"
@@ -315,4 +315,109 @@ model ProductGroup {
   @@id([productId, groupId])
   @@index([groupId])
   @@map("product_group")
+}
+
+// ---------- Content ----------
+
+enum ContentStatus {
+  DRAFT
+  LIVE
+}
+
+// Pages such as About, FAQ and the store policies.
+model Page {
+  id             String        @id @default(cuid())
+  title          String
+  // Address of the page on the store: /pages/<slug>
+  slug           String        @unique
+  // The page body in order; the block types are in src/content/content.ts. Never HTML.
+  blocks         Json          @default("[]")
+  status         ContentStatus @default(DRAFT)
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime      @default(now())
+  // Also used to refuse a save over someone else's newer changes.
+  updatedAt      DateTime      @updatedAt
+  updatedById    String?
+
+  @@map("page")
+}
+
+// Homepage banners, shown in sortOrder.
+model Banner {
+  id          String        @id @default(cuid())
+  title       String
+  text        String        @default("")
+  // Both or neither.
+  buttonLabel String?
+  buttonLink  String?
+  imageAlt    String        @default("")
+  status      ContentStatus @default(DRAFT)
+  sortOrder   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  updatedById String?
+
+  image BannerImage?
+
+  @@map("banner")
+}
+
+// The file itself is kept by src/catalog/media.ts under the image's id.
+// A separate table, so a new image doesn't count as a change to the banner someone is editing.
+model BannerImage {
+  id          String   @id @default(cuid())
+  bannerId    String   @unique
+  banner      Banner   @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  contentType String
+  size        Int
+  createdAt   DateTime @default(now())
+
+  @@map("banner_image")
+}
+
+// Media library: images that pages and blog posts can share.
+// The file itself is kept by src/catalog/media.ts under the id.
+model Media {
+  id          String   @id @default(cuid())
+  // The uploaded file's name, used for searching.
+  name        String
+  alt         String   @default("")
+  contentType String
+  size        Int
+  createdAt   DateTime @default(now())
+
+  // Image blocks also use media, by id inside their JSON; see src/content/media-library.ts.
+  coverOf BlogPost[]
+
+  @@index([createdAt])
+  @@map("media")
+}
+
+model BlogPost {
+  id             String        @id @default(cuid())
+  title          String
+  // Address of the post on the store: /blog/<slug>
+  slug           String        @unique
+  // Short text for the blog's list of posts.
+  summary        String        @default("")
+  author         String        @default("")
+  // Free text, e.g. "Articles" or "News"; the screen suggests the ones already used.
+  category       String?
+  blocks         Json          @default("[]")
+  coverId        String?
+  cover          Media?        @relation(fields: [coverId], references: [id], onDelete: Restrict)
+  // LIVE with a publishedAt in the future means scheduled.
+  status         ContentStatus @default(DRAFT)
+  publishedAt    DateTime?
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime      @default(now())
+  // Also used to refuse a save over someone else's newer changes.
+  updatedAt      DateTime      @updatedAt
+  updatedById    String?
+
+  @@index([status, publishedAt])
+  @@index([coverId])
+  @@map("blog_post")
 }

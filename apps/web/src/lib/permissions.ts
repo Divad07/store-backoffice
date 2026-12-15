@@ -47,7 +47,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Store",
     items: [
       { key: "catalog", label: "Catalog", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP" },
-      { key: "content", label: "Content", href: "/content", icon: FileText, summary: "Pages and homepage banners first; menus, blog posts, media library and scheduled publishing follow.", phase: "MVP: pages and banners" },
+      { key: "content", label: "Content", href: "/content", icon: FileText, summary: "Pages, homepage banners, blog posts and a media library; menus follow.", phase: "MVP" },
     ],
   },
   {

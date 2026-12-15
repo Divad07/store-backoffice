@@ -4,11 +4,10 @@ import { z } from "zod";
 import { RequirePermission } from "../auth/auth.guard.js";
 import { parse } from "../common/zod.js";
 import { prisma } from "../prisma/prisma.js";
-import { deleteMedia, imageType, readMedia, saveMedia } from "./media.js";
+import { deleteMedia, readMedia, readUpload, saveMedia } from "./media.js";
 import { findProduct } from "./products.js";
 
 const MAX_IMAGES = 20;
-const MAX_BYTES = 5 * 1024 * 1024;
 
 const arrangeSchema = z.object({
   images: z
@@ -34,10 +33,7 @@ export class ImagesController {
   @Post("products/:id/images")
   @RequirePermission("catalog", "edit")
   async upload(@Param("id") productId: string, @Req() req: Request) {
-    const data: unknown = req.body;
-    const contentType = Buffer.isBuffer(data) ? imageType(data) : null;
-    if (!Buffer.isBuffer(data) || !contentType) throw new BadRequestException({ code: "NOT_AN_IMAGE", message: "Use a JPG, PNG or WebP image." });
-    if (data.length > MAX_BYTES) throw new BadRequestException({ code: "IMAGE_TOO_LARGE", message: "Use an image of 5 MB or less." });
+    const { data, contentType } = readUpload(req.body);
 
     const product = await findProduct(prisma, productId);
     if (product.images.length >= MAX_IMAGES) throw new BadRequestException({ code: "TOO_MANY_IMAGES", message: `A product can have up to ${MAX_IMAGES} images.` });

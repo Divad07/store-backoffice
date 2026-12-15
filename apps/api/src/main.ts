@@ -28,8 +28,9 @@ async function bootstrap() {
   // Better Auth: sign-in, sign-out, 2FA, password reset, sessions.
   server.all("/api/auth/{*splat}", toNodeHandler(auth));
   server.use(express.json({ limit: "1mb" }));
-  // Product images and CSV imports are sent as the raw file.
+  // Images and CSV imports are sent as the raw file.
   server.use("/api/catalog", express.raw({ type: ["image/*", "text/csv"], limit: "8mb" }));
+  server.use("/api/content", express.raw({ type: "image/*", limit: "8mb" }));
 
   app.setGlobalPrefix("api");
   app.enableCors({ origin: config.WEB_ORIGIN.split(",").map((o) => o.trim()), credentials: true });

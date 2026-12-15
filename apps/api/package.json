@@ -14,7 +14,8 @@
     "seed:staff": "node dist/seed-staff.js",
     "typecheck": "tsc --noEmit",
     "test:e2e": "node scripts/e2e-auth.mjs",
-    "test:e2e:catalog": "node scripts/e2e-catalog.mjs"
+    "test:e2e:catalog": "node scripts/e2e-catalog.mjs",
+    "test:e2e:content": "node scripts/e2e-content.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
@@ -29,6 +30,7 @@
     "prisma": "^6.19.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

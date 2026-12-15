@@ -136,6 +136,30 @@ export, under *Catalog*. Catalog *view* can look and export; *edit* can change t
 
 The screen and the import share one set of rules, in [products.ts](apps/api/src/catalog/products.ts).
 
+## What's built: content
+
+Pages, homepage banners, blog posts and a media library, under *Content*. Content *view* can look; *edit* can change things.
+
+- **Pages** (About, FAQ, policies) have a title, a web address (`/pages/<slug>`), SEO fields and a body
+  made of blocks: heading, text, list, question and answer, button, image. Blocks are plain text, never HTML;
+  the types are in [content.ts](apps/api/src/content/content.ts). An empty page can't go live.
+- **Banners** have a title, text, an optional button and one image (same rules as product images).
+  Staff set the order they show in.
+- **Blog posts** have the same blocks and SEO fields as pages, plus a summary, author, category (such as
+  Articles or News), cover image and publish date. Their address is `/blog/<slug>`. A live post with a
+  publish date in the future is *scheduled*: nothing runs at that moment, so whatever shows posts to
+  customers must check `status = LIVE` **and** `publishedAt <= now`. Several posts can be published, moved
+  to draft or deleted at once.
+- **Media library:** images shared by pages and posts, with a name and a description (alt text). An
+  image that is still used can't be deleted, alone or in bulk. Lists and grids use small WebP copies
+  (`/api/content/media/<id>/thumb`), made by `sharp` on first use and kept next to the original. Banners and products keep their own images.
+- Everything is draft or live. Like products, a save is refused if someone else changed it in the
+  meantime, and creating, changing and deleting are in the audit log.
+- Button links must start with `/`, `https://`, `http://`, `mailto:` or `tel:`.
+
+There is no customer-facing store yet, so *live* content isn't public anywhere: the routes under
+`/api/content` are for signed-in staff only.
+
 ## Development mode: see changes as you save
 
 ```bash
@@ -163,6 +187,7 @@ apps/
     src/staff/                 Invite, role change, disable, end sessions
     src/audit/                 Audit log writer and listing
     src/catalog/               Products, variants, images, categories, CSV import and export
+    src/content/               Pages, banners, blog posts and the media library
     src/dashboard/             Dashboard summary (real low stock, sample data for the rest)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
@@ -221,6 +246,15 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:catalog
 ```
 
+### Running the end-to-end content test
+
+Like the catalog test, against a **throwaway** stack with no content:
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:content
+```
+
 ## Configuration
 
 See `.env.example`. The sign-in rules default to the plan (`SESSION_IDLE_MINUTES=30`,
@@ -233,7 +267,8 @@ use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 ## Next steps (from the roadmap)
 
 1. Orders and customers, with Stripe payments, shipping labels and transactional email.
-2. Content pages and banners, discount codes, basic sales reports.
+2. Discount codes, basic sales reports.
+3. More content: navigation menus, scheduled publishing for pages and banners.
 
 Add each module as a NestJS controller with `@RequirePermission("<module>", "view" | "edit")`,
 a Prisma migration (`npx prisma migrate dev --name <change>`), and a page under

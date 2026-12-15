@@ -8,6 +8,10 @@ import { GroupsController } from "./catalog/groups.controller.js";
 import { ImagesController } from "./catalog/images.controller.js";
 import { ImportExportController } from "./catalog/import-export.controller.js";
 import { ProductsController } from "./catalog/products.controller.js";
+import { BannersController } from "./content/banners.controller.js";
+import { MediaController } from "./content/media.controller.js";
+import { PagesController } from "./content/pages.controller.js";
+import { PostsController } from "./content/posts.controller.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
 import { prisma } from "./prisma/prisma.js";
 import { RolesController } from "./roles/roles.controller.js";
@@ -25,7 +29,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, ImagesController, GroupsController, ImportExportController],
+  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController],
   // Every route requires a signed-in, active staff member unless marked @Public().
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })

@@ -54,6 +54,18 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   CATALOG_GROUP_CREATED: { label: "Category or collection created", tone: "neutral" },
   CATALOG_GROUP_UPDATED: { label: "Category or collection changed", tone: "neutral" },
   CATALOG_GROUP_DELETED: { label: "Category or collection deleted", tone: "warn" },
+  PAGE_CREATED: { label: "Page created", tone: "neutral" },
+  PAGE_UPDATED: { label: "Page changed", tone: "neutral" },
+  PAGE_DELETED: { label: "Page deleted", tone: "warn" },
+  BANNER_CREATED: { label: "Banner created", tone: "neutral" },
+  BANNER_UPDATED: { label: "Banner changed", tone: "neutral" },
+  BANNER_DELETED: { label: "Banner deleted", tone: "warn" },
+  BLOG_POST_CREATED: { label: "Blog post created", tone: "neutral" },
+  BLOG_POST_UPDATED: { label: "Blog post changed", tone: "neutral" },
+  BLOG_POST_DELETED: { label: "Blog post deleted", tone: "warn" },
+  MEDIA_UPLOADED: { label: "Image uploaded", tone: "neutral" },
+  MEDIA_UPDATED: { label: "Image details changed", tone: "neutral" },
+  MEDIA_DELETED: { label: "Image deleted", tone: "warn" },
   STAFF_DISABLED: { label: "Account disabled", tone: "bad" },
   STAFF_ENABLED: { label: "Account enabled", tone: "neutral" },
   STAFF_SESSIONS_ENDED: { label: "Sessions ended by owner", tone: "neutral" },
@@ -117,7 +129,7 @@ export default function AuditLogPage() {
               return (
                 <tr key={e.id} className="border-t border-line-soft align-top">
                   <td className="whitespace-nowrap px-5 py-3 text-ink-soft">{formatDateTime(e.createdAt)}</td>
-                  <td className="px-3 py-3"><Badge tone={a.tone} className="whitespace-nowrap">{a.label}</Badge><CatalogDetail entry={e} /></td>
+                  <td className="px-3 py-3"><Badge tone={a.tone} className="whitespace-nowrap">{a.label}</Badge><RecordDetail entry={e} /></td>
                   <td className="px-3 py-3">
                     {e.actor ? (
                       <span className="font-medium">{e.actor.name}</span>
@@ -148,14 +160,16 @@ export default function AuditLogPage() {
   );
 }
 
-/** What a catalog event was about: the product, and for prices the old and new amounts. */
-function CatalogDetail({ entry }: { entry: Entry }) {
-  if (!/^(PRODUCT_|PRICE_|CATALOG_)/.test(entry.action) || !entry.metadata) return null;
-  const m = entry.metadata as { name?: string; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
+/** What a catalog or content event was about: the product, page, post, banner or image, and for prices the old and new amounts. */
+function RecordDetail({ entry }: { entry: Entry }) {
+  if (!/^(PRODUCT_|PRICE_|CATALOG_|PAGE_|BANNER_|BLOG_POST_|MEDIA_)/.test(entry.action) || !entry.metadata) return null;
+  const m = entry.metadata as { name?: string; status?: string; image?: string; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
   const prices = m.prices ?? [];
   return (
     <div className="mt-1 max-w-[320px] text-[13px] text-muted">
       {m.name && <p className="break-words">{m.name}</p>}
+      {m.status && <p>Saved as {m.status}</p>}
+      {m.image && <p>Image {m.image}</p>}
       {entry.action === "CATALOG_IMPORTED" && <p>{m.created} created, {m.updated} updated</p>}
       {prices.slice(0, 5).map((p) => <p key={p.sku} className="break-words">{p.sku}: {p.from} → {p.to}</p>)}
       {prices.length > 5 && <p>and {prices.length - 5} more</p>}
