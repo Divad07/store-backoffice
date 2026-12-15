@@ -31,6 +31,10 @@ model User {
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
   twoFactorEnabled Boolean     @default(false)
+  // How this person gets their sign-in code: "email", "sms" or "totp" (authenticator app). Null until set up.
+  twoFactorMethod  String?
+  // Mobile number for SMS codes, in E.164 form (+15551234567). Set only after a texted code proves it.
+  phoneNumber      String?
 
   // Back office fields
   // Role id (see Role). Built-in roles keep fixed ids such as OWNER; custom roles get generated ids.

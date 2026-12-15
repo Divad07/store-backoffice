@@ -8,7 +8,7 @@ staff login and logout built first, so every later screen is protected from day 
 | Screens | Next.js 16 (React 19) + Tailwind CSS 4, shadcn-style components |
 | Server / API | NestJS 11 |
 | Database | PostgreSQL 16 + Prisma 6 (versioned migrations) |
-| Login and sessions | Better Auth (sessions in PostgreSQL, TOTP 2FA, password reset) |
+| Login and sessions | Better Auth (sessions in PostgreSQL, 2FA by emailed code or authenticator app, password reset) |
 | Passwords | Argon2id |
 | Hosting | Docker Compose (db, api, web) |
 
@@ -20,8 +20,13 @@ docker compose up --build
 ```
 
 Open **http://localhost:3000** and sign in with `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD`.
-On first sign-in you'll be asked to set up two-step sign-in with an authenticator app
-(Google Authenticator, Microsoft Authenticator, 1Password…), then save your backup codes.
+On first sign-in you'll be asked to set up two-step sign-in. Each person chooses where their 6-digit
+code comes from: email, text message (SMS), or an authenticator app (Google Authenticator, Microsoft
+Authenticator, 1Password…) plus backup codes. They can change it later under **Profile → Two-step
+sign-in**; the new method only takes effect once a code from it is entered.
+
+No SMS provider is connected yet: with `SMS_DRIVER=console`, texts are printed in the api logs, like
+emails with `MAIL_DRIVER=console`. Add a provider in `apps/api/src/sms/sms.ts`.
 
 Invite and password-reset emails are printed in the API logs while `MAIL_DRIVER=console`:
 
@@ -56,7 +61,7 @@ Everything in the plan's *Login and logout* table for staff:
 
 | Plan requirement | Where it lives |
 |---|---|
-| Email + password, then a 6-digit authenticator code (2FA required) | Better Auth `twoFactor` plugin; the API blocks every route except `/api/me` until 2FA is on (`REQUIRE_2FA`) |
+| Email + password, then a 6-digit code (2FA required) | Better Auth `twoFactor` plugin plus `/api/me/two-factor`: a code by email or SMS (OTP) or an authenticator app (TOTP), chosen per person in their profile; authenticator users are never sent codes; the API blocks every route except `/api/me` until 2FA is on (`REQUIRE_2FA`) |
 | Log out button on every screen, ending the session **on the server** | Top bar `Log out` → `POST /api/auth/sign-out` deletes the session row |
 | Log out everywhere; admins can end any staff member's sessions | Profile page and user menu; *Settings → Staff → End all sessions* |
 | Ends after 30 minutes idle or 12 hours total | API guard checks `session.lastActiveAt` (idle) and the session expiry (absolute, never extended). The browser warns 2 minutes before and signs out too |
@@ -168,7 +173,7 @@ AUTH_RATE_LIMIT_PER_MINUTE=200 npm start > /tmp/api.log 2>&1 &
 API_URL=http://localhost:3000 API_LOG=/tmp/api.log npm run test:e2e
 ```
 
-It signs in, sets up 2FA, logs out and checks the old cookie is dead, invites and activates a
+It signs in, sets up 2FA (authenticator app and emailed code), logs out and checks the old cookie is dead, invites and activates a
 staff member, checks role permissions, the idle timeout, admin-ended sessions, disabling, the
 5-try lockout and owner alert, log out everywhere, and the audit log entries. The test uses
 `psql` to backdate a session for the idle check.

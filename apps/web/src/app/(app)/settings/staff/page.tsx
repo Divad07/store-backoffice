@@ -24,6 +24,7 @@ interface Staff {
   roleLabel: string;
   status: "INVITED" | "ACTIVE" | "DISABLED";
   twoFactorEnabled: boolean;
+  twoFactorMethod: "totp" | "email" | "sms" | null;
   lastSignInAt: string | null;
   activeSessions: number;
 }
@@ -124,7 +125,7 @@ export default function StaffPage() {
                     </Select>
                   </td>
                   <td className="px-3 py-3"><Badge tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Badge></td>
-                  <td className="px-3 py-3 text-ink-soft">{s.twoFactorEnabled ? "On" : "Not set up"}</td>
+                  <td className="px-3 py-3 text-ink-soft">{!s.twoFactorEnabled ? "Not set up" : s.twoFactorMethod === "email" ? "Email code" : s.twoFactorMethod === "sms" ? "Text message" : "Authenticator app"}</td>
                   <td className="px-3 py-3 text-ink-soft">{s.lastSignInAt ? formatDateTime(s.lastSignInAt) : "Never"}</td>
                   <td className="px-3 py-3 text-ink-soft">{s.activeSessions}</td>
                   <td className="px-5 py-3 text-right">

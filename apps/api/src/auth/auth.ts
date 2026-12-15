@@ -1,5 +1,5 @@
 import { hash as argon2Hash, verify as argon2Verify } from "@node-rs/argon2";
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins";
@@ -8,6 +8,7 @@ import { config } from "../config.js";
 import { sendMail } from "../mail/mailer.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreName } from "../store/store-settings.js";
+import { CODE_MINUTES, deliverCode, getTwoFactorState, maskPhone, recordMethodChange } from "./two-factor-method.js";
 
 // OWASP-recommended Argon2id parameters (19 MiB, 2 iterations).
 const ARGON2_OPTIONS = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
@@ -65,6 +66,57 @@ async function markSignedIn(userId: string, email: string, info: ReturnType<type
   await audit({ action: "SIGN_IN_SUCCESS", actorId: userId, email, ...info });
 }
 
+const isFailure = (returned: unknown) =>
+  returned instanceof Error || (returned as { status?: unknown })?.status === "UNAUTHORIZED";
+
+/**
+ * Sign-in auditing and 2FA method selection for /sign-in/email.
+ *
+ * Better Auth runs `hooks.after` before plugin hooks, so only a plugin listed after
+ * `twoFactor` sees whether the password step ended in a 2FA challenge.
+ */
+const signInHooks = {
+  id: "backoffice-sign-in",
+  hooks: {
+    after: [
+      {
+        matcher: (ctx) => ctx.path === "/sign-in/email",
+        handler: createAuthMiddleware(async (ctx) => {
+          const returned = ctx.context.returned as unknown;
+          const email = normalizeEmail(ctx.body?.email);
+          const info = clientInfo(ctx.headers);
+
+          if (isFailure(returned)) {
+            const status = (returned as APIError).status;
+            // Only wrong credentials count towards the lockout (not rate limits or locks).
+            if (status === "UNAUTHORIZED" || status === 401) await recordFailedLogin(email, info);
+            return;
+          }
+
+          const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+          if (!user) return;
+
+          if ((returned as { twoFactorRedirect?: boolean })?.twoFactorRedirect) {
+            await prisma.loginThrottle.deleteMany({ where: { email } });
+            const { method, phoneNumber } = await getTwoFactorState(user.id);
+            await audit({ action: "SIGN_IN_PASSWORD_OK_2FA_PENDING", actorId: user.id, email, ...info, metadata: { method } });
+            // Offer only the method this person set up ("otp" is Better Auth's name for a code it sends).
+            return ctx.json({
+              twoFactorRedirect: true,
+              twoFactorMethods: [method === "totp" ? "totp" : "otp"],
+              codeChannel: method === "totp" ? null : method,
+              // Last digits only, so the sign-in screen can say where the text went.
+              phoneHint: method === "sms" ? maskPhone(phoneNumber) : null,
+            });
+          }
+
+          await markSignedIn(user.id, email, info);
+        }),
+      },
+    ],
+  },
+} satisfies BetterAuthPlugin;
+
 export const auth = betterAuth({
   appName: config.STORE_NAME,
   baseURL: config.BETTER_AUTH_URL,
@@ -113,6 +165,9 @@ export const auth = betterAuth({
     additionalFields: {
       role: { type: "string", input: false, required: false },
       status: { type: "string", input: false, required: false },
+      // Changed only through /api/me/two-factor (and the authenticator setup), never by /update-user.
+      twoFactorMethod: { type: "string", input: false, required: false },
+      phoneNumber: { type: "string", input: false, required: false },
     },
   },
 
@@ -142,6 +197,9 @@ export const auth = betterAuth({
       "/sign-in/email": { window: 60, max: config.AUTH_RATE_LIMIT_PER_MINUTE },
       "/two-factor/verify-totp": { window: 60, max: config.AUTH_RATE_LIMIT_PER_MINUTE },
       "/two-factor/verify-backup-code": { window: 60, max: config.AUTH_RATE_LIMIT_PER_MINUTE },
+      "/two-factor/verify-otp": { window: 60, max: config.AUTH_RATE_LIMIT_PER_MINUTE },
+      // Each request sends an email or a text, so keep this low.
+      "/two-factor/send-otp": { window: 60, max: 3 },
       "/request-password-reset": { window: 60, max: 5 },
     },
   },
@@ -150,8 +208,28 @@ export const auth = betterAuth({
     twoFactor({
       issuer: config.STORE_NAME,
       // The 2FA challenge after a correct password is valid for 5 minutes.
-      twoFactorCookieMaxAge: 5 * 60,
+      twoFactorCookieMaxAge: CODE_MINUTES * 60,
+      // Sign-in codes sent by email or text message, for staff who chose one of those.
+      otpOptions: {
+        period: CODE_MINUTES,
+        digits: 6,
+        storeOTP: "hashed",
+        // Wrong guesses allowed per code before a new one must be sent.
+        allowedAttempts: 5,
+        sendOTP: async ({ user, otp }) => {
+          const { method, phoneNumber } = await getTwoFactorState(user.id);
+          // Each person gets codes only through the method they set up. In particular,
+          // authenticator users never get one by email or SMS.
+          if (method !== "email" && method !== "sms") {
+            console.warn(`[auth] refused to send a sign-in code to ${user.email}: their method is ${method ?? "not set up"}`);
+            return;
+          }
+          await deliverCode({ name: user.name, email: user.email, phoneNumber }, method, otp, "sign-in");
+        },
+      },
     }),
+    // Must come after twoFactor: see signInHooks.
+    signInHooks,
   ],
 
   databaseHooks: {
@@ -189,6 +267,16 @@ export const auth = betterAuth({
         }
       }
 
+      // "otp" here would turn two-step sign-in on without checking any code, and turning it
+      // off would skip it entirely. Email and SMS are set up through /api/me/two-factor, which
+      // first proves the inbox or phone works; nobody can switch two-step sign-in off.
+      if (ctx.path === "/two-factor/enable" && ctx.body?.method === "otp") {
+        throw new APIError("BAD_REQUEST", { code: "USE_ME_TWO_FACTOR", message: "Set up email or SMS codes from your profile." });
+      }
+      if (ctx.path === "/two-factor/disable" && config.REQUIRE_2FA) {
+        throw new APIError("FORBIDDEN", { code: "TWO_FACTOR_REQUIRED", message: "Two-step sign-in is required for every staff account." });
+      }
+
       if (ctx.path === "/sign-out") {
         // Capture who is signing out before the session disappears.
         const session = await getSessionFromCtx(ctx).catch(() => null);
@@ -199,35 +287,18 @@ export const auth = betterAuth({
     }),
 
     after: createAuthMiddleware(async (ctx) => {
-      const returned = ctx.context.returned as unknown;
-      const failed = returned instanceof Error || (returned as { status?: unknown })?.status === "UNAUTHORIZED";
+      // /sign-in/email is audited by the signInHooks plugin, which runs after twoFactor.
+      const failed = isFailure(ctx.context.returned);
       const info = clientInfo(ctx.headers);
 
       switch (ctx.path) {
-        case "/sign-in/email": {
-          const email = normalizeEmail(ctx.body?.email);
-          if (failed) {
-            const status = (returned as APIError).status;
-            // Only wrong credentials count towards the lockout (not rate limits or locks).
-            if (status === "UNAUTHORIZED" || status === 401) await recordFailedLogin(email, info);
-            return;
-          }
-          const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-          if (!user) return;
-          if ((returned as { twoFactorRedirect?: boolean })?.twoFactorRedirect) {
-            await prisma.loginThrottle.deleteMany({ where: { email } });
-            await audit({ action: "SIGN_IN_PASSWORD_OK_2FA_PENDING", actorId: user.id, email, ...info });
-          } else {
-            await markSignedIn(user.id, email, info);
-          }
-          return;
-        }
-
         case "/two-factor/verify-totp":
+        case "/two-factor/verify-otp":
         case "/two-factor/verify-backup-code": {
           const newSession = ctx.context.newSession;
+          const method = ctx.path.endsWith("totp") ? "totp" : ctx.path.endsWith("otp") ? "email-or-sms" : "backup-code";
           if (failed) {
-            await audit({ action: "SIGN_IN_2FA_FAILED", ...info, metadata: { method: ctx.path.endsWith("totp") ? "totp" : "backup-code" } });
+            await audit({ action: "SIGN_IN_2FA_FAILED", ...info, metadata: { method } });
             return;
           }
           // During sign-in the browser carries the short-lived two_factor challenge cookie.
@@ -235,10 +306,11 @@ export const auth = betterAuth({
           if (isSignIn && newSession) {
             // Verifying a code during sign-in.
             await markSignedIn(newSession.user.id, newSession.user.email, info);
-          } else {
-            // Verifying the first code while setting up 2FA.
+          } else if (method === "totp") {
+            // First authenticator code while setting up, or switching to, an authenticator app.
+            // (Email and SMS are set up through /api/me/two-factor instead.)
             const session = await getSessionFromCtx(ctx).catch(() => null);
-            if (session) await audit({ action: "TWO_FACTOR_ENABLED", actorId: session.user.id, email: session.user.email, ...info });
+            if (session) await recordMethodChange(session.user.id, "totp", null, ctx.headers);
           }
           return;
         }

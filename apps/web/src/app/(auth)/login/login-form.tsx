@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, Field, Input } from "@/components/ui/form";
 import { authClient } from "@/lib/auth-client";
+import { emailCodeError, sendCodeError, useResendCooldown } from "@/lib/email-code";
 
 const REASONS: Record<string, { tone: "info" | "warning"; text: string }> = {
   "signed-out": { tone: "info", text: "You're signed out." },
@@ -26,7 +27,14 @@ export function LoginForm() {
   const next = safeNext(params.get("next"));
 
   const [step, setStep] = useState<"password" | "code">("password");
+  // "otp" is Better Auth's name for a code sent by email.
+  const [method, setMethod] = useState<"totp" | "otp">("totp");
+  // Where an "otp" code goes: email, or a text to the phone ending in phoneHint.
+  const [channel, setChannel] = useState<"email" | "sms">("email");
+  const [phoneHint, setPhoneHint] = useState<string | null>(null);
   const [useBackup, setUseBackup] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const cooldown = useResendCooldown();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -44,11 +52,44 @@ export function LoginForm() {
       return;
     }
     if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+      const challenge = data as { twoFactorMethods?: string[]; codeChannel?: "email" | "sms" | null; phoneHint?: string | null };
+      const methods = challenge.twoFactorMethods ?? [];
+      const sent = methods.includes("otp") && !methods.includes("totp");
+      const sentBy = challenge.codeChannel === "sms" ? "sms" : "email";
+      setChannel(sentBy);
+      setPhoneHint(challenge.phoneHint ?? null);
       setPassword("");
+      setUseBackup(false);
+      setMethod(sent ? "otp" : "totp");
       setStep("code");
+      if (sent) await sendCode(sentBy, challenge.phoneHint ?? null);
       return;
     }
     window.location.assign(next);
+  }
+
+  function backToPassword(message?: string) {
+    setStep("password");
+    setCode("");
+    setNotice(null);
+    setError(message ?? null);
+  }
+
+  /** Ask the server to email or text a sign-in code. Arguments default to the current challenge. */
+  async function sendCode(sentBy = channel, hint = phoneHint) {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    const { error } = await authClient.twoFactor.sendOtp();
+    setBusy(false);
+    if (error) {
+      if (error.code === "INVALID_TWO_FACTOR_COOKIE") return backToPassword("That took too long. Enter your password again.");
+      setError(sendCodeError(error));
+      return;
+    }
+    setCode("");
+    setNotice(sentBy === "sms" ? `We texted a 6-digit code to ${hint ?? "your phone"}. It expires in 5 minutes.` : `We sent a 6-digit code to ${email}. It expires in 5 minutes.`);
+    cooldown.start();
   }
 
   async function submitCode(e: React.FormEvent) {
@@ -58,16 +99,20 @@ export function LoginForm() {
     const clean = code.replace(/\s/g, "");
     const { error } = useBackup
       ? await authClient.twoFactor.verifyBackupCode({ code: clean })
-      : await authClient.twoFactor.verifyTotp({ code: clean });
+      : method === "otp"
+        ? await authClient.twoFactor.verifyOtp({ code: clean })
+        : await authClient.twoFactor.verifyTotp({ code: clean });
     setBusy(false);
     if (error) {
-      if (error.code === "INVALID_TWO_FACTOR_COOKIE") {
-        setStep("password");
-        setCode("");
-        setError("That took too long. Enter your password again.");
-        return;
-      }
-      setError(useBackup ? "That backup code isn't valid." : "That code isn't right. Check the time on your phone and try the newest code.");
+      if (error.code === "INVALID_TWO_FACTOR_COOKIE") return backToPassword("That took too long. Enter your password again.");
+      setNotice(null);
+      setError(
+        useBackup
+          ? "That backup code isn't valid."
+          : method === "otp"
+            ? emailCodeError(error)
+            : "That code isn't right. Check the time on your phone and try the newest code.",
+      );
       return;
     }
     window.location.assign(next);
@@ -81,9 +126,14 @@ export function LoginForm() {
           <p className="mt-2 text-[15px] text-muted">
             {useBackup
               ? "Type one of the backup codes you saved when you set up two-step sign-in. Each code works once."
-              : <>Open your authenticator app and type the 6-digit code for <span className="font-semibold text-ink">{email}</span>.</>}
+              : method === "otp"
+                ? channel === "sms"
+                  ? <>Check the text messages on your phone ending in <span className="font-semibold text-ink">{phoneHint?.replace(/\D/g, "")}</span> and type the 6-digit code.</>
+                  : <>Check the inbox for <span className="font-semibold text-ink">{email}</span> and type the 6-digit code we sent.</>
+                : <>Open your authenticator app and type the 6-digit code for <span className="font-semibold text-ink">{email}</span>.</>}
           </p>
         </div>
+        {notice && !error && <Alert tone="info">{notice}</Alert>}
         {error && <Alert tone="error">{error}</Alert>}
         <Field label={useBackup ? "Backup code" : "6-digit code"} htmlFor="code">
           <Input
@@ -104,10 +154,21 @@ export function LoginForm() {
           Verify and sign in
         </Button>
         <div className="flex items-center justify-between text-sm">
-          <button type="button" className="font-semibold text-shelf hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
-            {useBackup ? "Use authenticator code" : "Use a backup code"}
-          </button>
-          <button type="button" className="text-muted hover:text-ink" onClick={() => { setStep("password"); setCode(""); setError(null); }}>
+          {method === "otp" ? (
+            <button
+              type="button"
+              className="font-semibold text-shelf hover:underline disabled:text-muted disabled:no-underline"
+              disabled={busy || cooldown.left > 0}
+              onClick={() => void sendCode()}
+            >
+              {cooldown.left > 0 ? `Send a new code (${cooldown.left}s)` : "Send a new code"}
+            </button>
+          ) : (
+            <button type="button" className="font-semibold text-shelf hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
+              {useBackup ? "Use authenticator code" : "Use a backup code"}
+            </button>
+          )}
+          <button type="button" className="text-muted hover:text-ink" onClick={() => backToPassword()}>
             Back
           </button>
         </div>
@@ -136,7 +197,7 @@ export function LoginForm() {
       <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!email || !password}>
         Continue
       </Button>
-      <p className="text-[13px] text-muted">After your password you&apos;ll be asked for a code from your authenticator app.</p>
+      <p className="text-[13px] text-muted">After your password you&apos;ll be asked for a 6-digit code by email, text message or your authenticator app.</p>
     </form>
   );
 }

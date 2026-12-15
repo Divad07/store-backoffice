@@ -44,6 +44,7 @@ const staffSelect = {
   role: true,
   status: true,
   twoFactorEnabled: true,
+  twoFactorMethod: true,
   lastSignInAt: true,
   createdAt: true,
 } as const;
@@ -60,7 +61,12 @@ export class StaffController {
       orderBy: [{ status: "asc" }, { name: "asc" }],
     });
     const roles = await getRoles();
-    return users.map(({ _count, ...u }) => ({ ...u, roleLabel: roles.find((r) => r.id === u.role)?.name ?? u.role, activeSessions: _count.sessions }));
+    return users.map(({ _count, ...u }) => ({
+      ...u,
+      roleLabel: roles.find((r) => r.id === u.role)?.name ?? u.role,
+      twoFactorMethod: u.twoFactorEnabled ? (u.twoFactorMethod ?? "email") : null,
+      activeSessions: _count.sessions,
+    }));
   }
 
   @Post("invite")
@@ -160,7 +166,7 @@ export class StaffController {
       text:
         `Hi ${name},\n\n${invitedBy} invited you to the ${storeName} back office.\n\n` +
         `Choose your password here (valid for ${config.INVITE_VALID_HOURS} hours):\n${link}\n\n` +
-        `After that you'll set up two-factor authentication with an authenticator app.`,
+        `After that you'll set up two-step sign-in: a code sent by email or text message, or one from an authenticator app.`,
     });
   }
 }

@@ -7,7 +7,7 @@ import type { Permissions, StaffRole } from "@/lib/permissions";
 import { Button } from "./ui/button";
 
 export interface Me {
-  user: { id: string; name: string; email: string; role: StaffRole; roleLabel: string; twoFactorEnabled: boolean; image?: string | null };
+  user: { id: string; name: string; email: string; role: StaffRole; roleLabel: string; twoFactorEnabled: boolean; twoFactorMethod: "totp" | "email" | "sms" | null; phoneHint: string | null; image?: string | null };
   permissions: Permissions;
   session: { id: string; createdAt: string; expiresAt: string; idleTimeoutMinutes: number };
   requireTwoFactor: boolean;

@@ -3,6 +3,7 @@
 import { Laptop, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
+import { TwoFactorSetup } from "@/components/two-factor-setup";
 import { Button } from "@/components/ui/button";
 import { Alert, Field, Input } from "@/components/ui/form";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
@@ -95,20 +96,63 @@ export default function ProfilePage() {
         </div>
       </Panel>
 
-      <Panel>
-        <PanelHeader title="Two-step sign-in" />
-        <div className="flex items-start gap-4 px-5 py-4 text-sm">
-          <ShieldCheck className={`size-5 shrink-0 ${me.user.twoFactorEnabled ? "text-shelf" : "text-amber"}`} aria-hidden />
-          <p className="text-ink-soft">
-            {me.user.twoFactorEnabled
-              ? "On. You sign in with your password and a code from your authenticator app. If you lose your phone, use one of your backup codes and ask the owner to reset your account."
-              : "Off. You'll be asked to set it up before you can use the back office."}
-          </p>
-        </div>
-      </Panel>
+      <SignInMethod />
 
       <ChangePassword />
     </div>
+  );
+}
+
+const METHOD_TEXT = {
+  email: (me: ReturnType<typeof useSession>["me"]) =>
+    `You sign in with your password and a code we email to ${me.user.email}. Keep that inbox secure: anyone who can read it and knows your password can sign in as you.`,
+  sms: (me: ReturnType<typeof useSession>["me"]) =>
+    `You sign in with your password and a code we text to ${me.user.phoneHint ?? "your phone"}. If you change your number, update it here first.`,
+  totp: () =>
+    "You sign in with your password and a code from your authenticator app. If you lose your phone, use one of your backup codes and ask the owner to reset your account.",
+} as const;
+
+const METHOD_NAME = { email: "Email code", sms: "Text message (SMS)", totp: "Authenticator app" } as const;
+
+function SignInMethod() {
+  const { me, refresh } = useSession();
+  const [changing, setChanging] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const method = me.user.twoFactorEnabled ? me.user.twoFactorMethod : null;
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Two-step sign-in"
+        description="The second step after your password. Changing it asks for your password and a code from the new method."
+        action={!changing && method ? <Button variant="secondary" size="sm" onClick={() => { setDone(null); setChanging(true); }}>Change method</Button> : undefined}
+      />
+      {changing ? (
+        <div className="px-5 py-5">
+          <TwoFactorSetup
+            onCancel={() => setChanging(false)}
+            onDone={(m) => {
+              setChanging(false);
+              setDone(`Done. You now sign in with ${METHOD_NAME[m].toLowerCase()}. We emailed you a note about the change.`);
+              void refresh();
+            }}
+          />
+        </div>
+      ) : (
+        <div className="space-y-3 px-5 py-4 text-sm">
+          {done && <Alert tone="success">{done}</Alert>}
+          <div className="flex items-start gap-4">
+            <ShieldCheck className={`size-5 shrink-0 ${method ? "text-shelf" : "text-amber"}`} aria-hidden />
+            <div>
+              <p className="font-semibold">{method ? METHOD_NAME[method] : "Not set up"}</p>
+              <p className="mt-0.5 text-ink-soft">
+                {method ? METHOD_TEXT[method](me) : "You'll be asked to set it up before you can use the back office."}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+    </Panel>
   );
 }
 

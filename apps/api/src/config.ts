@@ -28,6 +28,8 @@ const schema = z.object({
   MAIL_DRIVER: z.enum(["console", "resend"]).default("console"),
   MAIL_FROM: z.string().default("Back Office <no-reply@example.com>"),
   RESEND_API_KEY: z.string().optional(),
+  // SMS sign-in codes: "console" prints texts to the API logs. No real SMS provider is connected yet.
+  SMS_DRIVER: z.enum(["console"]).default("console"),
 });
 
 const parsed = schema.safeParse(process.env);

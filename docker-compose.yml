@@ -44,6 +44,7 @@ services:
       MAIL_DRIVER: ${MAIL_DRIVER:-console}
       MAIL_FROM: ${MAIL_FROM:-Back Office <no-reply@example.com>}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMS_DRIVER: ${SMS_DRIVER:-console}
       SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
       SEED_OWNER_NAME: ${SEED_OWNER_NAME:-Store Owner}
       SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}

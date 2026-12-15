@@ -71,6 +71,7 @@ async function enable2fa(c, password) {
 async function signInWith2fa(c, email, password, secret) {
   const s = await c.req("POST", "/api/auth/sign-in/email", { email, password });
   ok(s.status === 200 && s.json?.twoFactorRedirect === true, `Sign-in for ${email} asks for the 2FA code`, s);
+  ok(JSON.stringify(s.json?.twoFactorMethods) === '["totp"]', `Sign-in for ${email} offers only the authenticator app`, s.json);
   // Avoid reusing a code from the same 30s window.
   await sleep(31000 - (Date.now() % 30000));
   const v = await c.req("POST", "/api/auth/two-factor/verify-totp", { code: totp(secret) });
@@ -169,6 +170,129 @@ async function signInWith2fa(c, email, password, secret) {
   ok(r.status === 200, "Owner logs out everywhere", r);
   r = await second.req("GET", "/api/me");
   ok(r.status === 401, "Other device is signed out too", r.status);
+
+  // --- Two-step sign-in by email, SMS or app, changed from the profile ---
+  const erinEmail = "erin@example.com";
+  const erinPhone = "+15551234567";
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // One console-printed message: from "[mail] To: x" / "[sms] To: x" up to the dashed line that closes it.
+  const lastMessage = async (kind, to, subjectPattern = "") => {
+    await sleep(300);
+    const out = execSync(`cat ${API_LOG}`).toString();
+    const re = new RegExp(`\\[${kind}\\] To: ${esc(to)}\\n${subjectPattern}((?:(?!\\n-{20})[\\s\\S])*)`, "g");
+    return [...out.matchAll(re)].pop()?.[1] ?? "";
+  };
+  const codeIn = (text) => text.match(/: (\d{6})\b/)?.[1];
+  const lastEmailedCode = async (to) => codeIn(await lastMessage("mail", to, "\\[mail\\] Subject: [^\\n]*(?:sign-in code|Confirm your sign-in method)\\n"));
+  const lastTextedCode = async (to) => codeIn(await lastMessage("sms", to));
+  const countMessages = (kind, to) => (execSync(`cat ${API_LOG}`).toString().match(new RegExp(`\\[${kind}\\] To: ${esc(to)}\\n`, "g")) ?? []).length;
+  const erinState = () => psql(`select coalesce("twoFactorMethod",'-') || '|' || coalesce("phoneNumber",'-') || '|' || (select count(*) from "twoFactor" t where t."userId"=u.id) from "user" u where email='${erinEmail}'`);
+
+  const admin = new Client();
+  await signInWith2fa(admin, OWNER.email, OWNER.password, ownerSecret);
+  r = await admin.req("POST", "/api/staff/invite", { name: "Erin Email", email: erinEmail, role: "SUPPORT_AGENT" });
+  ok(r.status === 201, "Owner invites a staff member who will use email and SMS codes", r);
+  const erinId = r.json?.id;
+  await sleep(300);
+  const erinToken = [...execSync(`cat ${API_LOG}`).toString().matchAll(/reset-password\?token=([A-Za-z0-9_-]+)&invite=1/g)].pop()?.[1];
+  const erin = new Client();
+  await erin.req("POST", "/api/auth/reset-password", { token: erinToken, newPassword: "Erin-Password-42" });
+  r = await erin.req("POST", "/api/auth/sign-in/email", { email: erinEmail, password: "Erin-Password-42" });
+  ok(r.status === 200 && !r.json?.twoFactorRedirect, "Erin signs in before setup", r);
+
+  // Loopholes stay closed.
+  r = await erin.req("POST", "/api/auth/two-factor/enable", { password: "Erin-Password-42", method: "otp" });
+  ok(r.status === 400, "Better Auth's 'otp' enable (no code check) is blocked", r);
+  r = await erin.req("GET", "/api/dashboard/summary");
+  ok(r.status === 403, "...so the dashboard is still blocked", r.status);
+
+  // Set up email codes.
+  r = await erin.req("POST", "/api/me/two-factor/start", { method: "email", password: "wrong-password" });
+  ok(r.status === 400 && r.json?.code === "INVALID_PASSWORD", "Setup needs the right password", r);
+  r = await erin.req("POST", "/api/me/two-factor/start", { method: "email", password: "Erin-Password-42" });
+  ok(r.status === 200 && r.json?.sentTo === erinEmail, "Setup: a code is emailed", r);
+  const setupCode = await lastEmailedCode(erinEmail);
+  ok(/^\d{6}$/.test(setupCode ?? ""), "Setup: the email contains a 6-digit code");
+  r = await erin.req("POST", "/api/me/two-factor/resend");
+  ok(r.status === 429, "Asking for another code straight away is refused", r);
+  r = await erin.req("POST", "/api/me/two-factor/confirm", { code: setupCode === "000000" ? "111111" : "000000" });
+  ok(r.status === 400 && r.json?.code === "INVALID_CODE", "Setup: a wrong code is rejected", r);
+  r = await erin.req("POST", "/api/me/two-factor/confirm", { code: setupCode });
+  ok(r.status === 200, "Setup: the emailed code turns on two-step sign-in", r);
+  r = await erin.req("GET", "/api/me");
+  ok(r.json?.user?.twoFactorEnabled === true && r.json?.user?.twoFactorMethod === "email", "/api/me reports the email method", r.json?.user);
+  r = await erin.req("GET", "/api/dashboard/summary");
+  ok(r.status === 200, "Dashboard opens after email setup", r.status);
+  r = await erin.req("POST", "/api/auth/two-factor/disable", { password: "Erin-Password-42" });
+  ok(r.status === 403, "Two-step sign-in can't be switched off", r);
+  await erin.req("POST", "/api/auth/sign-out", {});
+
+  // Sign in with an emailed code.
+  const successesBefore = psql(`select count(*) from audit_log where action='SIGN_IN_SUCCESS' and "actorId"='${erinId}'`);
+  r = await erin.req("POST", "/api/auth/sign-in/email", { email: erinEmail, password: "Erin-Password-42" });
+  ok(r.json?.twoFactorRedirect === true && JSON.stringify(r.json?.twoFactorMethods) === '["otp"]' && r.json?.codeChannel === "email", "Sign-in asks for an emailed code only", r.json);
+  ok(psql(`select count(*) from audit_log where action='SIGN_IN_SUCCESS' and "actorId"='${erinId}'`) === successesBefore, "A correct password alone is not logged as a successful sign-in");
+  r = await erin.req("GET", "/api/me");
+  ok(r.status === 401, "No session until the code is entered", r.status);
+  await erin.req("POST", "/api/auth/two-factor/send-otp", {});
+  const signInCode = await lastEmailedCode(erinEmail);
+  ok(signInCode && signInCode !== setupCode, "Sign-in: a fresh code is emailed");
+  r = await erin.req("POST", "/api/auth/two-factor/verify-otp", { code: signInCode });
+  ok(r.status === 200, "Sign-in: the emailed code completes sign-in", r);
+  ok(psql(`select count(*) from audit_log where action='SIGN_IN_SUCCESS' and "actorId"='${erinId}'`) === String(Number(successesBefore) + 1), "Sign-in is logged once, after the code");
+
+  // Switch to SMS from the profile.
+  r = await erin.req("POST", "/api/me/two-factor/start", { method: "email", password: "Erin-Password-42" });
+  ok(r.status === 400 && r.json?.code === "ALREADY_IN_USE", "Choosing the current method again is refused", r);
+  r = await erin.req("POST", "/api/me/two-factor/start", { method: "sms", password: "Erin-Password-42", phoneNumber: "555-1234" });
+  ok(r.status === 400 && r.json?.code === "INVALID_PHONE", "A phone number without a country code is refused", r);
+  r = await erin.req("POST", "/api/me/two-factor/start", { method: "sms", password: "Erin-Password-42", phoneNumber: "+1 (555) 123-4567" });
+  ok(r.status === 200 && r.json?.sentTo === "•••• 4567", "Switching to SMS texts a code to the new number", r);
+  ok(erinState().startsWith("email|"), "The method doesn't change before the texted code is entered", erinState());
+  const smsSetupCode = await lastTextedCode(erinPhone);
+  r = await erin.req("POST", "/api/me/two-factor/confirm", { code: smsSetupCode });
+  ok(r.status === 200 && erinState() === `sms|${erinPhone}|0`, "The texted code switches to SMS and saves the number", erinState());
+  r = await erin.req("GET", "/api/me");
+  ok(r.json?.user?.twoFactorMethod === "sms" && r.json?.user?.phoneHint === "•••• 4567", "/api/me reports SMS and the masked number", r.json?.user);
+  ok(/now signs in with a code sent by text message/.test(await lastMessage("mail", erinEmail, "\\[mail\\] Subject: [^\\n]*method was changed\\n")), "Erin is emailed a notice about the change");
+  await erin.req("POST", "/api/auth/sign-out", {});
+
+  // Sign in with a texted code.
+  const emailsBefore = countMessages("mail", erinEmail);
+  r = await erin.req("POST", "/api/auth/sign-in/email", { email: erinEmail, password: "Erin-Password-42" });
+  ok(r.json?.codeChannel === "sms" && r.json?.phoneHint === "•••• 4567", "Sign-in says the code goes by SMS, with only the last digits", r.json);
+  await erin.req("POST", "/api/auth/two-factor/send-otp", {});
+  const smsSignInCode = await lastTextedCode(erinPhone);
+  ok(smsSignInCode && smsSignInCode !== smsSetupCode && countMessages("mail", erinEmail) === emailsBefore, "Sign-in: the code is texted, not emailed");
+  r = await erin.req("POST", "/api/auth/two-factor/verify-otp", { code: smsSignInCode });
+  ok(r.status === 200, "Sign-in: the texted code completes sign-in", r);
+
+  // Switch to an authenticator app, then back to email.
+  const en = await erin.req("POST", "/api/auth/two-factor/enable", { password: "Erin-Password-42" });
+  ok(en.status === 200 && en.json?.totpURI, "Switching to an app starts authenticator setup", en);
+  ok(erinState().startsWith("sms|"), "SMS stays in use until the app code is confirmed", erinState());
+  const erinSecret = new URL(en.json.totpURI).searchParams.get("secret");
+  r = await erin.req("POST", "/api/auth/two-factor/verify-totp", { code: totp(erinSecret) });
+  ok(r.status === 200 && erinState() === "totp|-|1", "The app code switches to the authenticator app and forgets the number", erinState());
+  r = await erin.req("POST", "/api/me/two-factor/start", { method: "email", password: "Erin-Password-42" });
+  const backCode = await lastEmailedCode(erinEmail);
+  r = await erin.req("POST", "/api/me/two-factor/confirm", { code: backCode });
+  ok(r.status === 200 && erinState() === "email|-|0", "Switching back to email removes the authenticator secret and backup codes", erinState());
+  const changes = psql(`select count(*) from audit_log where action='TWO_FACTOR_METHOD_CHANGED' and "actorId"='${erinId}'`);
+  ok(changes === "3", "Each method change is in the audit log", changes);
+
+  r = await admin.req("GET", "/api/staff");
+  ok(r.json?.find?.((s) => s.email === erinEmail)?.twoFactorMethod === "email" && r.json?.find?.((s) => s.email === OWNER.email)?.twoFactorMethod === "totp", "Staff list shows each person's method", r.json);
+
+  // An authenticator user must never get a code by email or SMS, even if a client asks for one.
+  const ownerChallenge = new Client();
+  r = await ownerChallenge.req("POST", "/api/auth/sign-in/email", { email: OWNER.email, password: OWNER.password });
+  // (send-otp allows 3 calls a minute per IP: this is the third in this part of the test.)
+  const refusals = () => (execSync(`cat ${API_LOG}`).toString().match(/refused to send a sign-in code to owner@example\.com/g) ?? []).length;
+  const refusedBefore = refusals();
+  r = await ownerChallenge.req("POST", "/api/auth/two-factor/send-otp", {});
+  await sleep(300);
+  ok(r.status === 200 && refusals() === refusedBefore + 1 && !(await lastEmailedCode(OWNER.email)), "Authenticator users are never sent a sign-in code", r);
 
   // --- Audit log ---
   const third = new Client();

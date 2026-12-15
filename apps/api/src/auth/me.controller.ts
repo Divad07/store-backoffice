@@ -3,6 +3,7 @@ import { getRolePermissions, roleName } from "../common/rbac.js";
 import { config } from "../config.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import { Allow2faSetup, CurrentStaff, type StaffContext } from "./auth.guard.js";
+import { getTwoFactorState, maskPhone } from "./two-factor-method.js";
 
 @Controller("me")
 export class MeController {
@@ -10,8 +11,14 @@ export class MeController {
   @Get()
   @Allow2faSetup()
   async me(@CurrentStaff() staff: StaffContext) {
+    const twoFactor = await getTwoFactorState(staff.user.id);
     return {
-      user: { ...staff.user, roleLabel: await roleName(staff.user.role) },
+      user: {
+        ...staff.user,
+        roleLabel: await roleName(staff.user.role),
+        twoFactorMethod: twoFactor.method,
+        phoneHint: maskPhone(twoFactor.phoneNumber),
+      },
       permissions: await getRolePermissions(staff.user.role),
       session: {
         id: staff.sessionId,
