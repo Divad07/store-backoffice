@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "node scripts/e2e-auth.mjs",
     "test:e2e:catalog": "node scripts/e2e-catalog.mjs",
-    "test:e2e:content": "node scripts/e2e-content.mjs"
+    "test:e2e:content": "node scripts/e2e-content.mjs",
+    "test:e2e:customers": "node scripts/e2e-customers.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

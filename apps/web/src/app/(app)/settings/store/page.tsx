@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, Field, Input, Select } from "@/components/ui/form";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
+import { countries } from "@/lib/countries";
 import { cn, formatDateTime, formatMoney } from "@/lib/utils";
 
 interface StoreSettings {
@@ -32,23 +33,13 @@ const toForm = (s: StoreSettings): Form => Object.fromEntries(FIELDS.map((f) => 
 /** Lists built from the browser's own data, so they match what the API accepts. */
 function useOptions() {
   return useMemo(() => {
-    const regionNames = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
     const currencyNames = new Intl.DisplayNames(["en"], { type: "currency", fallback: "code" });
-    const skip = new Set(["EU", "EZ", "UN", "QO", "ZZ", "XA", "XB"]);
-    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    const countries: { code: string; name: string }[] = [];
-    for (const a of letters) for (const b of letters) {
-      const code = a + b;
-      const name = regionNames.of(code);
-      if (name && name !== code && !skip.has(code)) countries.push({ code, name });
-    }
-    countries.sort((x, y) => x.name.localeCompare(y.name));
     const currencies = Intl.supportedValuesOf("currency")
       .map((code) => ({ code, name: currencyNames.of(code) ?? code }))
       .filter((c) => c.name !== c.code)
       .sort((x, y) => x.code.localeCompare(y.code));
     const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((t) => t !== "UTC")];
-    return { countries, currencies, timezones };
+    return { countries: countries(), currencies, timezones };
   }, []);
 }
 

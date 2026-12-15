@@ -1,6 +1,6 @@
 // Back office database schema.
 // Phase 1: staff login and logout (Better Auth tables + audit log + lockout).
-// Phase 2: catalog, content pages and banners. Orders, customers etc. are added in later migrations.
+// Phase 2: catalog, content and customers. Orders etc. are added in later migrations.
 
 generator client {
   provider        = "prisma-client-js"
@@ -48,6 +48,8 @@ model User {
   accounts   Account[]
   twoFactors TwoFactor[]
   auditLogs  AuditLog[]  @relation("AuditActor")
+
+  customerNotes CustomerNote[]
 
   @@map("user")
 }
@@ -420,4 +422,65 @@ model BlogPost {
   @@index([status, publishedAt])
   @@index([coverId])
   @@map("blog_post")
+}
+
+// ---------- Customers ----------
+
+// People who buy from the store. They are not staff: they have no login here and no row in "user".
+model Customer {
+  id          String   @id @default(cuid())
+  name        String
+  // Lower case. A customer has an email, a phone number or both.
+  email       String?  @unique
+  // Digits only, with a leading + if it was given, so numbers can be searched however they are typed.
+  phone       String?
+  // Free text, e.g. "VIP" or "Wholesale"; the screen suggests the ones already used.
+  tags        String[] @default([])
+  createdAt   DateTime @default(now())
+  // Also used to refuse a save over someone else's newer changes.
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+
+  addresses CustomerAddress[]
+  notes     CustomerNote[]
+
+  @@index([createdAt])
+  @@index([name])
+  @@index([tags], type: Gin)
+  @@map("customer")
+}
+
+model CustomerAddress {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  // Who receives the parcel, when it isn't the customer.
+  recipient  String?
+  line1      String
+  line2      String?
+  city       String
+  region     String?
+  postalCode String?
+  // ISO 3166-1 alpha-2
+  country    String
+  // The lowest is the default address.
+  sortOrder  Int      @default(0)
+
+  @@index([customerId])
+  @@map("customer_address")
+}
+
+// Internal notes: staff only, never shown on the store. They are part of a personal data export.
+model CustomerNote {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  text       String
+  createdAt  DateTime @default(now())
+
+  @@index([customerId, createdAt])
+  @@index([authorId])
+  @@map("customer_note")
 }

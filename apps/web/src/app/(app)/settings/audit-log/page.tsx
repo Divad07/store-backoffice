@@ -1,6 +1,7 @@
 "use client";
 
 import { BackLink } from "@/components/ui/back-link";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
@@ -14,6 +15,7 @@ interface Entry {
   id: string;
   createdAt: string;
   action: string;
+  targetId: string | null;
   email: string | null;
   ipAddress: string | null;
   userAgent: string | null;
@@ -66,6 +68,12 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   MEDIA_UPLOADED: { label: "Image uploaded", tone: "neutral" },
   MEDIA_UPDATED: { label: "Image details changed", tone: "neutral" },
   MEDIA_DELETED: { label: "Image deleted", tone: "warn" },
+  CUSTOMER_CREATED: { label: "Customer added", tone: "neutral" },
+  CUSTOMER_UPDATED: { label: "Customer changed", tone: "neutral" },
+  CUSTOMER_DELETED: { label: "Customer deleted", tone: "warn" },
+  CUSTOMER_EXPORTED: { label: "Customer data exported", tone: "warn" },
+  CUSTOMER_NOTE_ADDED: { label: "Customer note added", tone: "neutral" },
+  CUSTOMER_NOTE_DELETED: { label: "Customer note deleted", tone: "warn" },
   STAFF_DISABLED: { label: "Account disabled", tone: "bad" },
   STAFF_ENABLED: { label: "Account enabled", tone: "neutral" },
   STAFF_SESSIONS_ENDED: { label: "Sessions ended by owner", tone: "neutral" },
@@ -162,6 +170,7 @@ export default function AuditLogPage() {
 
 /** What a catalog or content event was about: the product, page, post, banner or image, and for prices the old and new amounts. */
 function RecordDetail({ entry }: { entry: Entry }) {
+  if (entry.action.startsWith("CUSTOMER_")) return <CustomerDetail entry={entry} />;
   if (!/^(PRODUCT_|PRICE_|CATALOG_|PAGE_|BANNER_|BLOG_POST_|MEDIA_)/.test(entry.action) || !entry.metadata) return null;
   const m = entry.metadata as { name?: string; status?: string; image?: string; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
   const prices = m.prices ?? [];
@@ -173,6 +182,19 @@ function RecordDetail({ entry }: { entry: Entry }) {
       {entry.action === "CATALOG_IMPORTED" && <p>{m.created} created, {m.updated} updated</p>}
       {prices.slice(0, 5).map((p) => <p key={p.sku} className="break-words">{p.sku}: {p.from} → {p.to}</p>)}
       {prices.length > 5 && <p>and {prices.length - 5} more</p>}
+    </div>
+  );
+}
+
+/** Customer entries hold no names, so a deleted customer leaves nothing behind: they link to the record instead. */
+function CustomerDetail({ entry }: { entry: Entry }) {
+  const fields = (entry.metadata?.fields as string[] | undefined) ?? [];
+  return (
+    <div className="mt-1 max-w-[320px] text-[13px] text-muted">
+      {fields.length > 0 && <p>Changed: {fields.join(", ")}</p>}
+      {entry.action === "CUSTOMER_DELETED"
+        ? <p className="break-all">Record {entry.targetId}</p>
+        : <Link href={`/customers/${entry.targetId}`} className="font-semibold text-shelf hover:underline">Open customer</Link>}
     </div>
   );
 }

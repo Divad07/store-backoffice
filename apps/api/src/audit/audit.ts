@@ -47,7 +47,14 @@ export type AuditAction =
   | "BLOG_POST_DELETED"
   | "MEDIA_UPLOADED"
   | "MEDIA_UPDATED"
-  | "MEDIA_DELETED";
+  | "MEDIA_DELETED"
+  // Customer entries never hold names or contact details, so erasing a customer leaves none behind.
+  | "CUSTOMER_CREATED"
+  | "CUSTOMER_UPDATED"
+  | "CUSTOMER_DELETED"
+  | "CUSTOMER_EXPORTED"
+  | "CUSTOMER_NOTE_ADDED"
+  | "CUSTOMER_NOTE_DELETED";
 
 export interface AuditEntry {
   action: AuditAction;

@@ -160,6 +160,25 @@ Pages, homepage banners, blog posts and a media library, under *Content*. Conten
 There is no customer-facing store yet, so *live* content isn't public anywhere: the routes under
 `/api/content` are for signed-in staff only.
 
+## What's built: customers
+
+Contact details, addresses, tags, internal notes, and GDPR export and delete, under *Customers*. Customers
+*view* can look; *edit* can change, export and delete.
+
+- **Details.** A name plus an email address, a phone number or both. An email address belongs to one
+  customer. Phone numbers are stored as digits, so `0917-123` also finds `+63 917 123…`.
+- **Addresses.** Up to 20; the first is the default.
+- **Tags** are free text, up to 20 per customer; the list can be filtered by tag.
+- **Notes** show who wrote them and when. They are saved on their own, apart from the customer.
+- **Export data** downloads everything held about one person as JSON, notes included, without staff names.
+  Add orders, tickets and consent to `toPersonalData` in [customers.ts](apps/api/src/customers/customers.ts) when they exist.
+- **Delete** erases the customer, addresses and notes for good. The audit log records customers by id only,
+  never by name or contact details, so nothing personal stays behind there. Database backups are not changed.
+- Like products, a save is refused if someone else changed the customer in the meantime.
+
+Order history and lifetime value need the Orders module; the customer page has a place for them. Customers are
+added by staff: there is no store sign-up or CSV import yet.
+
 ## Development mode: see changes as you save
 
 ```bash
@@ -188,6 +207,7 @@ apps/
     src/audit/                 Audit log writer and listing
     src/catalog/               Products, variants, images, categories, CSV import and export
     src/content/               Pages, banners, blog posts and the media library
+    src/customers/             Customers, addresses, tags, notes, GDPR export and delete
     src/dashboard/             Dashboard summary (real low stock, sample data for the rest)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
@@ -255,6 +275,15 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:content
 ```
 
+### Running the end-to-end customers test
+
+Like the catalog test, against a **throwaway** stack with no customers:
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:customers
+```
+
 ## Configuration
 
 See `.env.example`. The sign-in rules default to the plan (`SESSION_IDLE_MINUTES=30`,
@@ -266,7 +295,7 @@ use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 
 ## Next steps (from the roadmap)
 
-1. Orders and customers, with Stripe payments, shipping labels and transactional email.
+1. Orders, with Stripe payments, shipping labels and transactional email; then order history and lifetime value on customers.
 2. Discount codes, basic sales reports.
 3. More content: navigation menus, scheduled publishing for pages and banners.
 
