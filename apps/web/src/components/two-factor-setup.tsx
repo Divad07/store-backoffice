@@ -1,14 +1,16 @@
 "use client";
 
-import { Mail, MessageSquare, Smartphone } from "lucide-react";
+import { ChevronRight, Mail, MessageSquare, Smartphone } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Alert, Field, Input } from "@/components/ui/form";
 import { api, ApiError } from "@/lib/api";
+import { Badge } from "@/components/ui/panel";
 import { authClient } from "@/lib/auth-client";
 import { useResendCooldown } from "@/lib/email-code";
+import { cn } from "@/lib/utils";
 
 export type TwoFactorMethod = "email" | "sms" | "totp";
 
@@ -41,7 +43,7 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
   const cooldown = useResendCooldown();
 
   useEffect(() => {
-    if (uri) QRCode.toDataURL(uri, { margin: 1, width: 220, color: { dark: "#16202a", light: "#ffffff" } }).then(setQr);
+    if (uri) QRCode.toDataURL(uri, { margin: 1, width: 220, color: { dark: "#171a21", light: "#ffffff" } }).then(setQr);
   }, [uri]);
   const secret = uri ? new URL(uri).searchParams.get("secret") ?? "" : "";
   const cleanCode = code.replace(/\s/g, "");
@@ -139,6 +141,17 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
     go("totp-codes");
   }
 
+  async function copyCodes() {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(backupCodes.join("\n"));
+      setSaved(true);
+      setNotice("Codes copied. Paste them somewhere safe.");
+    } catch {
+      setError("Your browser didn't allow copying. Download the codes instead.");
+    }
+  }
+
   function downloadCodes() {
     const text = `${me.storeName} back office backup codes for ${me.user.email}\nEach code works once.\n\n${backupCodes.join("\n")}\n`;
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -163,8 +176,8 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
     "code-details":
       method === "sms"
         ? "Enter your mobile number. We'll text a code to check it, then text a new code every time you sign in. Your carrier's message rates may apply."
-        : <>We&apos;ll send a code to <span className="font-semibold text-ink">{me.user.email}</span> to check it, then a new code every time you sign in.</>,
-    "code-verify": <>We sent a 6-digit code to <span className="font-semibold text-ink">{sentTo}</span>. It expires in 5 minutes.</>,
+        : <>We&apos;ll send a code to <span className="font-medium text-ink">{me.user.email}</span> to check it, then a new code every time you sign in.</>,
+    "code-verify": <>We sent a 6-digit code to <span className="font-medium text-ink">{sentTo}</span>. It expires in 5 minutes.</>,
     "totp-password": "Use an app such as Google Authenticator, Microsoft Authenticator or 1Password. Enter your password to begin.",
     "totp-scan": "Scan the QR code with your authenticator app, then type the 6-digit code it shows.",
     "totp-codes": "If you lose your phone, each of these codes lets you sign in once. Keep them somewhere safe, away from this computer.",
@@ -175,13 +188,17 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
       Back
     </Button>
   );
-  const box = "space-y-5 rounded-panel border border-line bg-surface p-6";
+  // On the account page it sits inside a panel that has a title; on first sign-in it is the page.
+  const inPanel = onCancel !== undefined;
+  const Heading = inPanel ? "h3" : "h1";
+  const frame = inPanel ? "" : "rounded-panel border border-line bg-surface p-5 sm:p-6";
+  const box = cn("space-y-5", frame);
 
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-[22px] font-semibold tracking-[-0.02em]">{heading[step]}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{intro[step]}</p>
+        <Heading className={inPanel ? "text-sm font-semibold" : "text-title"}>{heading[step]}</Heading>
+        <p className="mt-1 max-w-[64ch] text-sm text-muted">{intro[step]}</p>
       </div>
 
       {notice && !error && <Alert tone="info">{notice}</Alert>}
@@ -189,15 +206,15 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
 
       {step === "choose" && (
         <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <MethodCard
+          <div className="divide-y divide-line-soft overflow-hidden rounded-panel border border-line bg-surface">
+            <MethodRow
               icon={<Mail aria-hidden />}
               title="Email"
               text={`A code sent to ${me.user.email} each time you sign in.`}
               current={current === "email"}
               onClick={() => pick("email")}
             />
-            <MethodCard
+            <MethodRow
               icon={<MessageSquare aria-hidden />}
               title="Text message (SMS)"
               text={current === "sms" ? `Codes go to ${me.user.phoneHint}. Pick this to use a different number.` : "A code texted to your mobile each time you sign in."}
@@ -205,7 +222,7 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
               allowCurrent
               onClick={() => pick("sms")}
             />
-            <MethodCard
+            <MethodRow
               icon={<Smartphone aria-hidden />}
               title="Authenticator app"
               badge="Most secure"
@@ -215,7 +232,7 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
             />
           </div>
           {onCancel && (
-            <Button variant="ghost" onClick={onCancel}>
+            <Button variant="secondary" onClick={onCancel}>
               Cancel
             </Button>
           )}
@@ -271,15 +288,15 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
       )}
 
       {step === "totp-scan" && (
-        <form onSubmit={verifyTotp} className="grid gap-6 rounded-panel border border-line bg-surface p-6 sm:grid-cols-[220px_minmax(0,1fr)]" noValidate>
+        <form onSubmit={verifyTotp} className={cn("grid gap-6 sm:grid-cols-[200px_minmax(0,1fr)]", frame)} noValidate>
           <div>
-            {qr ? <img src={qr} alt="QR code for your authenticator app" width={220} height={220} className="rounded-control border border-line" /> : <div className="size-[220px] animate-pulse rounded bg-line-soft" />}
+            {qr ? <img src={qr} alt="QR code for your authenticator app" width={200} height={200} className="rounded-control border border-line" /> : <div className="size-[200px] animate-pulse rounded bg-line-soft" />}
           </div>
           <div className="space-y-5">
             <div className="text-sm">
-              <p className="font-semibold">Can&apos;t scan it?</p>
+              <p className="font-medium">Can&apos;t scan it?</p>
               <p className="mt-1 text-muted">Add an account in your app and type this key:</p>
-              <code className="mt-2 block break-all rounded-control bg-canvas px-3 py-2 text-note font-semibold tracking-wider">{secret.match(/.{1,4}/g)?.join(" ")}</code>
+              <code className="mt-2 block break-all rounded-control bg-canvas px-3 py-2 font-mono text-note font-medium">{secret.match(/.{1,4}/g)?.join(" ")}</code>
             </div>
             <Field label="6-digit code" htmlFor="tf-totp-code">
               <Input id="tf-totp-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus value={code} onChange={(e) => setCode(e.target.value)} className="h-12 text-center text-xl font-semibold tracking-[0.3em]" />
@@ -296,12 +313,12 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
           <Alert tone="success">{current ? "You now sign in with your authenticator app." : "Two-step sign-in is on."}</Alert>
           <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {backupCodes.map((c) => (
-              <li key={c} className="whitespace-nowrap rounded-control bg-canvas px-2 py-2 text-center text-sm font-semibold tracking-normal sm:px-3 sm:tracking-wider">{c}</li>
+              <li key={c} className="whitespace-nowrap rounded-control bg-canvas px-2 py-2 text-center font-mono text-note font-medium sm:px-3">{c}</li>
             ))}
           </ol>
           <div className="flex flex-wrap gap-3">
             <Button variant="secondary" onClick={downloadCodes}>Download codes</Button>
-            <Button variant="secondary" onClick={() => { void navigator.clipboard?.writeText(backupCodes.join("\n")); setSaved(true); }}>Copy codes</Button>
+            <Button variant="secondary" onClick={() => void copyCodes()}>Copy codes</Button>
             <Button className="ml-auto" disabled={!saved} onClick={() => onDone("totp")}>Done</Button>
           </div>
           {!saved && <p className="text-note text-muted">Download or copy the codes to continue.</p>}
@@ -311,7 +328,7 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
   );
 }
 
-function MethodCard({
+function MethodRow({
   icon,
   title,
   text,
@@ -334,18 +351,17 @@ function MethodCard({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex flex-col items-start gap-3 rounded-panel border border-line bg-surface p-5 text-left transition-colors hover:border-primary hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:border-line disabled:hover:bg-surface [&_svg]:size-5 [&_svg]:text-primary"
+      className="flex w-full items-center gap-4 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 disabled:hover:bg-surface [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:text-muted"
     >
-      <span className="flex w-full flex-wrap items-center gap-2">
-        {icon}
-        <span className="text-sm font-semibold">{title}</span>
-      </span>
-      {(current || badge) && (
-        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${current ? "bg-primary text-white" : "bg-canvas text-primary"}`}>
-          {current ? "Current" : badge}
+      {icon}
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          {title}
+          {current ? <Badge dot tone="good">Current</Badge> : badge && <Badge>{badge}</Badge>}
         </span>
-      )}
-      <span className="text-sm leading-relaxed text-ink-soft">{text}</span>
+        <span className="mt-0.5 block break-words text-note text-muted">{text}</span>
+      </span>
+      {!disabled && <ChevronRight aria-hidden />}
     </button>
   );
 }

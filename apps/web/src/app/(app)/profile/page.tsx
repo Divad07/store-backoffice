@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { TwoFactorSetup } from "@/components/two-factor-setup";
 import { Button } from "@/components/ui/button";
+import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Field, Input } from "@/components/ui/form";
+import { PageHeader, Skeleton } from "@/components/ui/page";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
 import { authClient } from "@/lib/auth-client";
 import { describeDevice, formatDateTime, timeAgo } from "@/lib/utils";
@@ -23,7 +25,9 @@ interface SessionRow {
 export default function ProfilePage() {
   const { me } = useSession();
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const toast = useToast();
 
   const load = useCallback(async () => {
     const { data } = await authClient.listSessions();
@@ -33,17 +37,20 @@ export default function ProfilePage() {
 
   async function endSession(token: string) {
     const { error } = await authClient.revokeSession({ token });
-    setNotice(error ? { tone: "error", text: error.message ?? "That session couldn't be ended." } : { tone: "success", text: "Session ended. That device is signed out." });
+    setProblem(error ? (error.message ?? "That session couldn't be ended.") : null);
+    if (!error) toast("Session ended. That device is signed out.");
     void load();
   }
 
   async function endOthers() {
     const { error } = await authClient.revokeOtherSessions();
-    setNotice(error ? { tone: "error", text: error.message ?? "Sessions couldn't be ended." } : { tone: "success", text: "Signed out on every other device." });
+    setProblem(error ? (error.message ?? "Sessions couldn't be ended.") : null);
+    if (!error) toast("Signed out on every other device.");
     void load();
   }
 
   async function logoutEverywhere() {
+    if (!(await confirm({ title: "Log out everywhere?", text: "This ends all your sessions, including the one on this device.", confirm: "Log out everywhere", danger: true }))) return;
     await authClient.revokeSessions();
     window.location.assign("/login?reason=signed-out");
   }
@@ -51,32 +58,30 @@ export default function ProfilePage() {
   const others = sessions?.filter((s) => s.id !== me.session.id).length ?? 0;
 
   return (
-    <div className="mx-auto max-w-[900px] space-y-6">
-      <div>
-        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">{me.user.name}</h1>
-        <p className="mt-1 text-muted">{me.user.email}, {me.user.roleLabel}</p>
-      </div>
+    <div className="mx-auto max-w-[880px] space-y-6">
+      <PageHeader title="Your account" description={`${me.user.name}, ${me.user.email}`} badges={<Badge>{me.user.roleLabel}</Badge>} />
 
-      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      {problem && <Alert tone="error">{problem}</Alert>}
 
       <Panel>
         <PanelHeader
+          className="max-sm:flex-wrap"
           title="Where you're signed in"
           description={`Sessions end after ${me.session.idleTimeoutMinutes} minutes without activity, or 12 hours after sign-in.`}
           action={others > 0 ? <Button variant="secondary" size="sm" onClick={endOthers}>Sign out other devices</Button> : undefined}
         />
-        <ul>
-          {sessions === null && <li className="px-5 py-4 text-sm text-muted">Loading sessions…</li>}
+        <ul className="mt-3 divide-y divide-line-soft border-t border-line-soft">
+          {sessions === null && <li role="status" aria-label="Loading sessions" className="px-5 py-4"><Skeleton className="h-9" /></li>}
           {sessions?.map((s) => {
             const current = s.id === me.session.id;
             return (
-              <li key={s.id} className="flex flex-wrap items-center gap-4 border-t border-line-soft px-5 py-4 first:border-t-0">
-                <Laptop className="size-5 text-faint" aria-hidden />
+              <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                <Laptop className="size-[18px] text-faint" aria-hidden />
                 <div className="min-w-0 flex-1 text-sm">
-                  <p className="font-semibold">
-                    {describeDevice(s.userAgent)} {current && <Badge tone="good" className="ml-1.5">This device</Badge>}
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {describeDevice(s.userAgent)} {current && <Badge dot tone="good">This device</Badge>}
                   </p>
-                  <p className="text-note text-muted">
+                  <p className="wrap-anywhere text-note text-muted">
                     {s.ipAddress ?? "Unknown IP"}, signed in {formatDateTime(s.createdAt)}
                     {s.lastActiveAt ? `, active ${timeAgo(s.lastActiveAt)}` : ""}
                   </p>
@@ -90,8 +95,8 @@ export default function ProfilePage() {
             );
           })}
         </ul>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft bg-canvas/60 px-5 py-4">
-          <p className="text-sm text-ink-soft">Lost a device, or think someone else knows your password?</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-panel border-t border-line-soft bg-canvas px-5 py-3">
+          <p className="text-note text-ink-soft">Lost a device, or think someone else knows your password?</p>
           <Button variant="danger" size="sm" onClick={logoutEverywhere}>Log out everywhere</Button>
         </div>
       </Panel>
@@ -128,7 +133,7 @@ function SignInMethod() {
         action={!changing && method ? <Button variant="secondary" size="sm" onClick={() => { setDone(null); setChanging(true); }}>Change method</Button> : undefined}
       />
       {changing ? (
-        <div className="px-5 py-5">
+        <div className="p-5">
           <TwoFactorSetup
             onCancel={() => setChanging(false)}
             onDone={(m) => {
@@ -139,12 +144,12 @@ function SignInMethod() {
           />
         </div>
       ) : (
-        <div className="space-y-3 px-5 py-4 text-sm">
+        <div className="space-y-3 p-5 pt-3 text-sm">
           {done && <Alert tone="success">{done}</Alert>}
-          <div className="flex items-start gap-4">
-            <ShieldCheck className={`size-5 shrink-0 ${method ? "text-primary" : "text-warning"}`} aria-hidden />
+          <div className="flex items-start gap-3">
+            <ShieldCheck className={`mt-px size-[18px] shrink-0 ${method ? "text-success" : "text-warning"}`} aria-hidden />
             <div>
-              <p className="font-semibold">{method ? METHOD_NAME[method] : "Not set up"}</p>
+              <p className="font-medium">{method ? METHOD_NAME[method] : "Not set up"}</p>
               <p className="mt-0.5 text-ink-soft">
                 {method ? METHOD_TEXT[method](me) : "You'll be asked to set it up before you can use the back office."}
               </p>
@@ -179,7 +184,7 @@ function ChangePassword() {
   return (
     <Panel>
       <PanelHeader title="Change password" description="Changing it signs you out on your other devices." />
-      <form onSubmit={submit} className="grid gap-4 px-5 py-5 sm:grid-cols-2" noValidate>
+      <form onSubmit={submit} className="grid gap-4 p-5 pt-3 sm:grid-cols-2" noValidate>
         {result && <Alert tone={result.tone} className="sm:col-span-2">{result.text}</Alert>}
         <Field label="Current password" htmlFor="current-password">
           <Input id="current-password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />

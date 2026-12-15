@@ -1,15 +1,17 @@
 "use client";
 
-import { BackLink } from "@/components/ui/back-link";
+import { Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Alert, Input, Select } from "@/components/ui/form";
-import { Badge, Panel } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Skeleton } from "@/components/ui/page";
+import { PageButtons } from "@/components/ui/pager";
+import { Badge } from "@/components/ui/panel";
 import { api } from "@/lib/api";
-import { describeDevice, formatDateTime } from "@/lib/utils";
+import { cn, describeDevice, formatDateTime } from "@/lib/utils";
 
 interface Entry {
   id: string;
@@ -103,84 +105,99 @@ export default function AuditLogPage() {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
   const [data, setData] = useState<Page | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (me.permissions.settings !== "edit") return;
+    let current = true;
+    setLoading(true);
     const params = new URLSearchParams({ page: String(page), pageSize: "25" });
     if (action) params.set("action", action);
     if (q) params.set("q", q);
-    api<Page>(`/audit-logs?${params}`).then(setData).catch((e: Error) => setError(e.message));
+    api<Page>(`/audit-logs?${params}`)
+      .then((d) => { if (current) { setData(d); setError(null); } })
+      .catch((e: Error) => { if (current) setError(e.message); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
   }, [page, action, q, me.permissions.settings]);
 
   if (me.permissions.settings !== "edit") return <ModulePlaceholder moduleKey="settings" />;
 
-  return (
-    <div className="mx-auto max-w-[1180px] space-y-6">
-      <div>
-        <BackLink href="/settings">Back to Settings</BackLink>
-        <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">Audit log</h1>
-      </div>
+  const clear = () => { setPage(1); setAction(""); setQ(""); setQuery(""); };
 
-      <form className="flex flex-wrap gap-3" onSubmit={(e) => { e.preventDefault(); setPage(1); setQ(query.trim()); }}>
-        <label className="sr-only" htmlFor="audit-search">Search by name, email or IP</label>
-        <Input id="audit-search" placeholder="Search by name, email or IP" value={query} onChange={(e) => setQuery(e.target.value)} className="w-full sm:max-w-xs" />
-        <label className="sr-only" htmlFor="audit-action">Event type</label>
-        <Select id="audit-action" value={action} onChange={(e) => { setPage(1); setAction(e.target.value); }} className="min-w-0 flex-1 sm:max-w-[260px]">
-          <option value="">All events</option>
-          {Object.entries(ACTIONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </Select>
-        <Button type="submit" variant="secondary">Search</Button>
-      </form>
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Audit log" description="Sign-ins, staff changes and changes to the store, newest first." />
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      <Panel className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-sm">
-          <thead>
-            <tr className="text-left text-note text-muted">
-              <th className="px-5 py-3 font-medium">When</th>
-              <th className="px-3 py-3 font-medium">Event</th>
-              <th className="px-3 py-3 font-medium">Who</th>
-              <th className="px-3 py-3 font-medium">Device</th>
-              <th className="px-5 py-3 font-medium">IP address</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data === null && <tr><td colSpan={5} className="px-5 py-6 text-muted">Loading…</td></tr>}
-            {data?.items.length === 0 && <tr><td colSpan={5} className="px-5 py-6 text-muted">No events match these filters.</td></tr>}
-            {data?.items.map((e) => {
-              const a = ACTIONS[e.action] ?? { label: e.action, tone: "neutral" as const };
-              return (
-                <tr key={e.id} className="border-t border-line-soft align-top">
-                  <td className="whitespace-nowrap px-5 py-3 text-ink-soft">{formatDateTime(e.createdAt)}</td>
-                  <td className="px-3 py-3"><Badge tone={a.tone} className="whitespace-nowrap">{a.label}</Badge><RecordDetail entry={e} /></td>
-                  <td className="px-3 py-3">
-                    {e.actor ? (
-                      <span className="font-medium">{e.actor.name}</span>
-                    ) : (
-                      <span className="text-muted">{e.metadata?.via === "seed" ? "Setup script" : "Not signed in"}</span>
-                    )}
-                    {e.email && (!e.actor || e.actor.email !== e.email) && <span className="block text-note text-muted">{e.email}</span>}
-                  </td>
-                  <td className="px-3 py-3 text-ink-soft">{e.userAgent ? describeDevice(e.userAgent) : "—"}</td>
-                  <td className="px-5 py-3 text-ink-soft">{e.ipAddress ?? "—"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </Panel>
-
-      {data && data.pages > 1 && (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-muted">Page {data.page} of {data.pages}, {data.total} events</span>
-          <div className="flex gap-2">
-            <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</Button>
-            <Button variant="secondary" size="sm" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Older</Button>
-          </div>
+      <section className="page-bleed border-y border-line bg-surface">
+        <div className="page-x flex flex-wrap items-center gap-2 border-b border-line py-2.5">
+          <form role="search" className="relative min-w-0 flex-1 basis-full sm:max-w-sm sm:basis-64" onSubmit={(e) => { e.preventDefault(); setPage(1); setQ(query.trim()); }}>
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+            <Input type="search" enterKeyHint="search" aria-label="Search by name, email or IP" placeholder="Search by name, email or IP" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
+            <button type="submit" className="sr-only">Search</button>
+          </form>
+          <Select aria-label="Event type" value={action} onChange={(e) => { setPage(1); setAction(e.target.value); }} className="w-auto min-w-0 max-sm:flex-1 sm:w-[240px]">
+            <option value="">All events</option>
+            {Object.entries(ACTIONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </Select>
+          {(action || q) && <Button type="button" variant="ghost" onClick={clear}>Clear</Button>}
         </div>
-      )}
+
+        {data?.items.length === 0 ? (
+          <EmptyState title="No events match" action={<Button variant="secondary" onClick={clear}>Clear filters</Button>} />
+        ) : (
+          <table className="w-full text-sm" aria-busy={loading}>
+            <thead className="sticky top-14 z-10 bg-canvas text-left text-xs text-muted shadow-[inset_0_-1px_0_var(--color-line)]">
+              <tr>
+                <th scope="col" className="h-9 pl-[var(--page-x)] pr-3 font-medium max-md:hidden">When</th>
+                <th scope="col" className="h-9 px-3 font-medium max-md:pl-[var(--page-x)]">Event</th>
+                <th scope="col" className="px-3 font-medium max-lg:pr-[var(--page-x)]">Who</th>
+                <th scope="col" className="px-3 font-medium max-lg:hidden">Device</th>
+                <th scope="col" className="pl-3 pr-[var(--page-x)] font-medium max-lg:hidden">IP address</th>
+              </tr>
+            </thead>
+            <tbody className={cn("divide-y divide-line-soft transition-opacity", loading && data && "opacity-50")}>
+              {!data && !error && Array.from({ length: 10 }, (_, i) => <tr key={i}><td colSpan={5} className="page-x py-3.5"><Skeleton className="h-4" /></td></tr>)}
+              {data?.items.map((e) => {
+                const a = ACTIONS[e.action] ?? { label: e.action, tone: "neutral" as const };
+                const device = e.userAgent ? describeDevice(e.userAgent) : "—";
+                const when = formatDateTime(e.createdAt);
+                return (
+                  <tr key={e.id} className="align-top hover:bg-canvas">
+                    <td className="whitespace-nowrap py-2.5 pl-[var(--page-x)] pr-3 leading-[22px] text-ink-soft max-md:hidden">{when}</td>
+                    <td className="px-3 py-2.5 max-md:pl-[var(--page-x)]">
+                      <Badge dot tone={a.tone}>{a.label}</Badge>
+                      <p className="mt-1 text-note text-muted md:hidden">{when}</p>
+                      <RecordDetail entry={e} />
+                    </td>
+                    <td className="px-3 py-2.5 leading-[22px] max-lg:pr-[var(--page-x)]">
+                      {e.actor ? (
+                        <span className="font-medium">{e.actor.name}</span>
+                      ) : (
+                        <span className="text-muted">{e.metadata?.via === "seed" ? "Setup script" : "Not signed in"}</span>
+                      )}
+                      {e.email && (!e.actor || e.actor.email !== e.email) && <span className="block break-all text-note text-muted">{e.email}</span>}
+                      <span className="block text-note text-muted lg:hidden">{device}{e.ipAddress && <span className="block break-all">{e.ipAddress}</span>}</span>
+                    </td>
+                    <td className="px-3 py-2.5 leading-[22px] text-ink-soft max-lg:hidden">{device}</td>
+                    <td className="py-2.5 pl-3 pr-[var(--page-x)] leading-[22px] text-ink-soft max-lg:hidden">{e.ipAddress ?? "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+
+        {data && data.items.length > 0 && (
+          <div className="page-x flex flex-wrap items-center justify-between gap-3 border-t border-line py-2.5 text-note">
+            <span role="status" className="text-muted">{data.total.toLocaleString("en")} {data.total === 1 ? "event" : "events"}{data.pages > 1 && `, page ${data.page} of ${data.pages}`}</span>
+            <PageButtons page={data.page} pages={data.pages} onPage={setPage} />
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -195,7 +212,7 @@ function RecordDetail({ entry }: { entry: Entry }) {
     return (
       <p className="mt-1 max-w-[320px] break-words text-note text-muted">
         {from && `${from} → `}
-        {entry.action === "EMAIL_TEMPLATE_DELETED" ? name : <Link href={`/marketing/templates/${template}`} className="font-semibold text-primary hover:underline">{name}</Link>}
+        {entry.action === "EMAIL_TEMPLATE_DELETED" ? name : <Link href={`/marketing/templates/${template}`} className="font-medium text-primary hover:underline">{name}</Link>}
         {version ? `, version ${version}` : ""}
       </p>
     );
@@ -223,7 +240,7 @@ function CustomerDetail({ entry }: { entry: Entry }) {
       {fields.length > 0 && <p>Changed: {fields.join(", ")}</p>}
       {entry.action === "CUSTOMER_DELETED"
         ? <p className="break-all">Record {entry.targetId}</p>
-        : <Link href={`/customers/${entry.targetId}`} className="font-semibold text-primary hover:underline">Open customer</Link>}
+        : <Link href={`/customers/${entry.targetId}`} className="font-medium text-primary hover:underline">Open customer</Link>}
     </div>
   );
 }
@@ -235,7 +252,7 @@ function OrderDetail({ entry }: { entry: Entry }) {
       {m.amount && <p>{m.amount}</p>}
       {m.email && <p className="break-words">{m.email}</p>}
       {m.restocked !== undefined && <p>{m.restocked ? "Products put back in stock" : "Products not put back in stock"}</p>}
-      <Link href={`/orders/${entry.targetId}`} className="font-semibold text-primary hover:underline">Open order #{m.number}</Link>
+      <Link href={`/orders/${entry.targetId}`} className="font-medium text-primary hover:underline">Open order #{m.number}</Link>
     </div>
   );
 }

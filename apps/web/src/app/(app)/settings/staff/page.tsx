@@ -1,15 +1,17 @@
 "use client";
 
-import { KeyRound, MoreHorizontal, UserPlus, X } from "lucide-react";
+import { KeyRound, MoreHorizontal, UserPlus } from "lucide-react";
 import Link from "next/link";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { BackLink } from "@/components/ui/back-link";
 import { useCallback, useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Field, Input, Select } from "@/components/ui/form";
-import { Badge, Panel } from "@/components/ui/panel";
+import { Menu, MenuItem } from "@/components/ui/menu";
+import { PageHeader, Skeleton } from "@/components/ui/page";
+import { Badge } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import type { StaffRole } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
@@ -40,13 +42,15 @@ export default function StaffPage() {
   const [staff, setStaff] = useState<Staff[] | null>(null);
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [inviting, setInviting] = useState(false);
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const toast = useToast();
 
   const load = useCallback(
     () =>
       Promise.all([api<Staff[]>("/staff"), api<{ roles: { role: StaffRole; label: string }[] }>("/roles")])
         .then(([s, r]) => { setStaff(s); setRoles(r.roles.map((x) => ({ value: x.role, label: x.label }))); })
-        .catch((e: Error) => setNotice({ tone: "error", text: e.message })),
+        .catch((e: Error) => setError(e.message)),
     [],
   );
   useEffect(() => {
@@ -56,85 +60,86 @@ export default function StaffPage() {
   if (me.permissions.settings !== "edit") return <ModulePlaceholder moduleKey="settings" />;
 
   async function act(fn: () => Promise<unknown>, success: string) {
-    setNotice(null);
+    setError(null);
     try {
       await fn();
-      setNotice({ tone: "success", text: success });
+      toast(success);
       await load();
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof ApiError ? e.message : "Something went wrong. Try again." });
+      setError(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
     }
   }
 
-  return (
-    <div className="mx-auto max-w-[1080px] space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <BackLink href="/settings">Back to Settings</BackLink>
-          <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">Staff</h1>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" asChild><Link href="/settings/roles"><KeyRound aria-hidden />Roles and permissions</Link></Button>
-          <Button onClick={() => setInviting(true)}><UserPlus aria-hidden />Invite staff</Button>
-        </div>
-      </div>
+  async function disable(s: Staff) {
+    if (!(await confirm({ title: `Disable ${s.name}?`, text: "They are signed out everywhere and can't sign in until you enable the account again. Their history stays in the audit log.", confirm: "Disable account", danger: true }))) return;
+    await act(() => api(`/staff/${s.id}/disable`, { method: "POST" }), `${s.name} is disabled and signed out everywhere.`);
+  }
 
-      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Staff"
+        description="Who can sign in, and what their role lets them do."
+        actions={
+          <>
+            <Button variant="secondary" asChild><Link href="/settings/roles"><KeyRound aria-hidden />Roles and permissions</Link></Button>
+            <Button onClick={() => setInviting(true)}><UserPlus aria-hidden />Invite staff</Button>
+          </>
+        }
+      />
+
+      {error && <Alert tone="error">{error}</Alert>}
       {inviting && (
         <InviteForm
           roles={roles}
           onClose={() => setInviting(false)}
-          onInvited={(email) => { setInviting(false); setNotice({ tone: "success", text: `Invite sent to ${email}. The link works for 72 hours.` }); void load(); }}
+          onInvited={(email) => { setInviting(false); toast(`Invite sent to ${email}. The link works for 72 hours.`); void load(); }}
         />
       )}
 
-      <Panel className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
-          <thead>
-            <tr className="text-left text-note text-muted">
-              <th className="px-5 py-3 font-medium">Name</th>
-              <th className="px-3 py-3 font-medium">Role</th>
-              <th className="px-3 py-3 font-medium">Status</th>
-              <th className="px-3 py-3 font-medium">Two-step</th>
-              <th className="px-3 py-3 font-medium">Last sign-in</th>
-              <th className="px-3 py-3 font-medium">Sessions</th>
-              <th className="w-12 px-5 py-3"><span className="sr-only">Actions</span></th>
+      <section className="page-bleed border-y border-line bg-surface">
+        <table className="w-full text-sm">
+          <thead className="border-b border-line-soft bg-canvas text-left text-xs text-muted">
+            <tr>
+              <th scope="col" className="h-9 pl-[var(--page-x)] pr-3 font-medium">Name</th>
+              <th scope="col" className="px-3 font-medium">Role</th>
+              <th scope="col" className="px-3 font-medium max-sm:hidden">Status</th>
+              <th scope="col" className="whitespace-nowrap px-3 font-medium max-lg:hidden">Two-step sign-in</th>
+              <th scope="col" className="px-3 font-medium max-md:hidden">Last sign-in</th>
+              <th scope="col" className="px-3 text-right font-medium max-lg:hidden">Sessions</th>
+              <th scope="col" className="w-12 pr-[var(--page-x)]"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
-          <tbody>
-            {staff === null && <tr><td colSpan={7} className="px-5 py-6 text-muted">Loading staff…</td></tr>}
+          <tbody className="divide-y divide-line-soft">
+            {staff === null && !error && Array.from({ length: 5 }, (_, i) => <tr key={i}><td colSpan={7} className="page-x py-4"><Skeleton className="h-5" /></td></tr>)}
             {staff?.map((s) => {
               const isMe = s.id === me.user.id;
               return (
-                <tr key={s.id} className="border-t border-line-soft">
-                  <td className="px-5 py-3">
-                    <span className="font-semibold">{s.name}</span>{isMe && <span className="text-muted"> (you)</span>}
-                    <span className="block text-note text-muted">{s.email}</span>
+                <tr key={s.id} className="hover:bg-canvas">
+                  <td className="w-full max-w-0 py-2.5 pl-[var(--page-x)] pr-3">
+                    <span className="block truncate"><span className="font-medium">{s.name}</span>{isMe && <span className="text-muted"> (you)</span>}</span>
+                    <span className="block truncate text-note text-muted">{s.email}</span>
+                    <Badge dot tone={STATUS[s.status].tone} className="mt-1 sm:hidden">{STATUS[s.status].label}</Badge>
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-2.5">
                     <label className="sr-only" htmlFor={`role-${s.id}`}>Role for {s.name}</label>
                     <Select
                       id={`role-${s.id}`}
                       value={s.role}
                       disabled={isMe || s.status === "DISABLED"}
-                      className="h-8 w-[170px] text-sm"
+                      className="h-8 w-[150px] sm:w-[176px]"
                       onChange={(e) => void act(() => api(`/staff/${s.id}`, { method: "PATCH", json: { role: e.target.value } }), `${s.name} is now ${roles.find((r) => r.value === e.target.value)?.label ?? "in a new role"}.`)}
                     >
                       {roles.length === 0 && <option value={s.role}>{s.roleLabel}</option>}
                       {roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                     </Select>
                   </td>
-                  <td className="px-3 py-3"><Badge tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Badge></td>
-                  <td className="px-3 py-3 text-ink-soft">{!s.twoFactorEnabled ? "Not set up" : s.twoFactorMethod === "email" ? "Email code" : s.twoFactorMethod === "sms" ? "Text message" : "Authenticator app"}</td>
-                  <td className="px-3 py-3 text-ink-soft">{s.lastSignInAt ? formatDateTime(s.lastSignInAt) : "Never"}</td>
-                  <td className="px-3 py-3 text-ink-soft">{s.activeSessions}</td>
-                  <td className="px-5 py-3 text-right">
-                    <DropdownMenu.Root>
-                      <DropdownMenu.Trigger asChild>
-                        <Button variant="ghost" size="icon" aria-label={`Actions for ${s.name}`}><MoreHorizontal /></Button>
-                      </DropdownMenu.Trigger>
-                      <DropdownMenu.Portal>
-                        <DropdownMenu.Content align="end" sideOffset={4} className="z-50 w-56 rounded-panel border border-line bg-surface p-1.5 text-sm shadow-overlay">
+                  <td className="px-3 py-2.5 max-sm:hidden"><Badge dot tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Badge></td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-ink-soft max-lg:hidden">{!s.twoFactorEnabled ? "Not set up" : s.twoFactorMethod === "email" ? "Email code" : s.twoFactorMethod === "sms" ? "Text message" : "Authenticator app"}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-ink-soft max-md:hidden">{s.lastSignInAt ? formatDateTime(s.lastSignInAt) : "Never"}</td>
+                  <td className="px-3 py-2.5 text-right text-ink-soft max-lg:hidden">{s.activeSessions}</td>
+                  <td className="py-2.5 pr-[var(--page-x)] text-right">
+                    <Menu className="w-56" trigger={<Button variant="ghost" size="icon" aria-label={`Actions for ${s.name}`}><MoreHorizontal aria-hidden /></Button>}>
                           {s.status === "INVITED" && (
                             <MenuItem onSelect={() => act(() => api(`/staff/${s.id}/resend-invite`, { method: "POST" }), `Invite sent again to ${s.email}.`)}>Send invite again</MenuItem>
                           )}
@@ -142,32 +147,18 @@ export default function StaffPage() {
                           {s.status === "DISABLED" ? (
                             <MenuItem onSelect={() => act(() => api(`/staff/${s.id}/enable`, { method: "POST" }), `${s.name} can sign in again.`)}>Enable account</MenuItem>
                           ) : (
-                            <MenuItem danger disabled={isMe} onSelect={() => act(() => api(`/staff/${s.id}/disable`, { method: "POST" }), `${s.name} is disabled and signed out everywhere.`)}>Disable account</MenuItem>
+                            <MenuItem danger disabled={isMe} onSelect={() => void disable(s)}>Disable account</MenuItem>
                           )}
-                        </DropdownMenu.Content>
-                      </DropdownMenu.Portal>
-                    </DropdownMenu.Root>
+                    </Menu>
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-      </Panel>
+      </section>
       <p className="text-note text-muted">Disabling an account signs that person out immediately. Their history stays in the audit log.</p>
     </div>
-  );
-}
-
-function MenuItem({ children, onSelect, danger, disabled }: { children: React.ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean }) {
-  return (
-    <DropdownMenu.Item
-      disabled={disabled}
-      onSelect={onSelect}
-      className={`cursor-pointer rounded px-2.5 py-2 outline-none data-[disabled]:cursor-default data-[disabled]:opacity-45 ${danger ? "text-danger data-[highlighted]:bg-danger-tint" : "data-[highlighted]:bg-canvas"}`}
-    >
-      {children}
-    </DropdownMenu.Item>
   );
 }
 
@@ -193,27 +184,27 @@ function InviteForm({ roles, onClose, onInvited }: { roles: RoleOption[]; onClos
   }
 
   return (
-    <Panel className="p-5">
-      <form onSubmit={submit} className="space-y-4" noValidate>
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 className="font-semibold">Invite a staff member</h2>
-            <p className="text-sm text-muted">They get an email to choose a password, then set up two-step sign-in.</p>
-          </div>
-          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close"><X /></Button>
-        </div>
+    <Dialog
+      title="Invite a staff member"
+      description="They get an email to choose a password, then set up two-step sign-in."
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" form="invite-form" loading={busy} disabled={!name || !email.includes("@")}>Send invite</Button>
+        </>
+      }
+    >
+      <form id="invite-form" onSubmit={submit} className="space-y-4" noValidate>
         {error && <Alert tone="error">{error}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Name" htmlFor="invite-name"><Input id="invite-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Email" htmlFor="invite-email"><Input id="invite-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-          <Field label="Role" htmlFor="invite-role">
-            <Select id="invite-role" value={role} onChange={(e) => setRole(e.target.value as StaffRole)}>
-              {roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-            </Select>
-          </Field>
-        </div>
-        <Button type="submit" loading={busy} disabled={!name || !email.includes("@")}>Send invite</Button>
+        <Field label="Name" htmlFor="invite-name" required><Input id="invite-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Email" htmlFor="invite-email" required><Input id="invite-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="Role" htmlFor="invite-role" hint="You can change it later.">
+          <Select id="invite-role" value={role} onChange={(e) => setRole(e.target.value as StaffRole)}>
+            {roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </Select>
+        </Field>
       </form>
-    </Panel>
+    </Dialog>
   );
 }

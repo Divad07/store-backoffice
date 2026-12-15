@@ -47,20 +47,20 @@ function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <Alert tone="error">This link is missing its token. Open the link from your email again, or ask for a new one.</Alert>
-        <Link href="/forgot-password" className="text-sm font-semibold text-primary hover:underline">Ask for a new link</Link>
+        <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">Ask for a new link</Link>
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6" noValidate>
+    <form onSubmit={submit} className="space-y-5" noValidate>
       <div>
-        <h1 className="text-2xl font-semibold tracking-[-0.015em]">{isInvite ? "Choose your password" : "Choose a new password"}</h1>
-        <p className="mt-2 text-sm text-muted">
+        <h1 className="text-title">{isInvite ? "Choose your password" : "Choose a new password"}</h1>
+        <p className="mt-1 text-sm text-muted">
           {isInvite
-            ? "Welcome to the back office. After this you'll set up two-step sign-in with an authenticator app."
+            ? "Welcome to the back office. After this you'll set up two-step sign-in."
             : "Saving a new password signs you out on every device."}
         </p>
       </div>
@@ -68,7 +68,7 @@ function ResetPasswordForm() {
       <Field label="New password" htmlFor="password" hint="At least 10 characters. A short sentence is easy to remember and hard to guess.">
         <Input id="password" type="password" autoComplete="new-password" autoFocus value={password} aria-invalid={tooShort} onChange={(e) => setPassword(e.target.value)} />
       </Field>
-      <Field label="Type it again" htmlFor="confirm" hint={mismatch ? <span className="text-danger">The passwords don&apos;t match.</span> : undefined}>
+      <Field label="Type it again" htmlFor="confirm" error={mismatch && "The passwords don't match."}>
         <Input id="confirm" type="password" autoComplete="new-password" value={confirm} aria-invalid={mismatch} onChange={(e) => setConfirm(e.target.value)} />
       </Field>
       <Button type="submit" size="lg" className="w-full" loading={busy} disabled={password.length < 10 || confirm !== password}>

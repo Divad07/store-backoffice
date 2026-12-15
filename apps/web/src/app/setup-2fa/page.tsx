@@ -10,12 +10,12 @@ export default function SetupTwoFactorPage() {
   return (
     <SessionProvider requireTwoFactorDone={false}>
       <div className="min-h-screen bg-canvas">
-        <header className="flex h-16 items-center gap-3 border-b border-line bg-surface px-6">
+        <header className="flex h-14 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6">
           <StoreMark />
           <span className="text-sm font-semibold">Set up two-step sign-in</span>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={() => void signOutAndLeave()}>Log out</Button>
         </header>
-        <main className="mx-auto max-w-[760px] px-6 py-10">
+        <main className="mx-auto max-w-[560px] px-4 py-10">
           <Setup />
         </main>
       </div>
@@ -32,8 +32,8 @@ function Setup() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">Every staff account needs this before using the back office. You can change it later from your profile.</p>
       <TwoFactorSetup onDone={() => window.location.assign("/")} />
+      <p className="text-note text-muted">Every staff account needs this before using the back office. You can change it later from your account.</p>
     </div>
   );
 }

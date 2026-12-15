@@ -137,12 +137,12 @@ export function RecordSkeleton({ label }: { label: string }) {
 }
 
 /** Saving a form: says whether there is anything to save, and stays in view while there is. */
-export function SaveBar({ dirty, status, children }: { dirty: boolean; status: React.ReactNode; children: React.ReactNode }) {
+export function SaveBar({ dirty, status, unsaved = "Unsaved changes", children }: { dirty: boolean; status?: React.ReactNode; unsaved?: string; children: React.ReactNode }) {
   return (
     <div className={cn("mt-6 flex flex-wrap items-center gap-3 rounded-panel border bg-surface px-4 py-2.5", dirty ? "sticky bottom-4 z-20 border-line-strong shadow-overlay" : "border-line")}>
       <p className="flex min-w-0 items-center gap-2 text-note text-muted">
         {dirty && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden />}
-        <span className="truncate">{dirty ? "Unsaved changes" : status}</span>
+        <span className="truncate">{dirty ? unsaved : status}</span>
       </p>
       <div className="ml-auto flex shrink-0 gap-2">{children}</div>
     </div>

@@ -120,17 +120,17 @@ export function LoginForm() {
 
   if (step === "code") {
     return (
-      <form onSubmit={submitCode} className="space-y-6" noValidate>
+      <form onSubmit={submitCode} className="space-y-5" noValidate>
         <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.015em]">Enter your sign-in code</h1>
-          <p className="mt-2 text-sm text-muted">
+          <h1 className="text-title">Enter your sign-in code</h1>
+          <p className="mt-1 text-sm text-muted">
             {useBackup
               ? "Type one of the backup codes you saved when you set up two-step sign-in. Each code works once."
               : method === "otp"
                 ? channel === "sms"
-                  ? <>Check the text messages on your phone ending in <span className="font-semibold text-ink">{phoneHint?.replace(/\D/g, "")}</span> and type the 6-digit code.</>
-                  : <>Check the inbox for <span className="font-semibold text-ink">{email}</span> and type the 6-digit code we sent.</>
-                : <>Open your authenticator app and type the 6-digit code for <span className="font-semibold text-ink">{email}</span>.</>}
+                  ? <>Check the text messages on your phone ending in <span className="font-medium text-ink">{phoneHint?.replace(/\D/g, "")}</span> and type the 6-digit code.</>
+                  : <>Check the inbox for <span className="font-medium text-ink">{email}</span> and type the 6-digit code we sent.</>
+                : <>Open your authenticator app and type the 6-digit code for <span className="font-medium text-ink">{email}</span>.</>}
           </p>
         </div>
         {notice && !error && <Alert tone="info">{notice}</Alert>}
@@ -157,14 +157,14 @@ export function LoginForm() {
           {method === "otp" ? (
             <button
               type="button"
-              className="font-semibold text-primary hover:underline disabled:text-muted disabled:no-underline"
+              className="font-medium text-primary hover:underline disabled:text-muted disabled:no-underline"
               disabled={busy || cooldown.left > 0}
               onClick={() => void sendCode()}
             >
               {cooldown.left > 0 ? `Send a new code (${cooldown.left}s)` : "Send a new code"}
             </button>
           ) : (
-            <button type="button" className="font-semibold text-primary hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
+            <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
               {useBackup ? "Use authenticator code" : "Use a backup code"}
             </button>
           )}
@@ -177,10 +177,10 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={submitPassword} className="space-y-6" noValidate>
+    <form onSubmit={submitPassword} className="space-y-5" noValidate>
       <div>
-        <h1 className="text-2xl font-semibold tracking-[-0.015em]">Sign in to the back office</h1>
-        <p className="mt-2 text-sm text-muted">Use the email your store owner invited.</p>
+        <h1 className="text-title">Sign in to the back office</h1>
+        <p className="mt-1 text-sm text-muted">Use the email your store owner invited.</p>
       </div>
       {reason && <Alert tone={reason.tone}>{reason.text}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
@@ -190,7 +190,7 @@ export function LoginForm() {
       <Field
         label="Password"
         htmlFor="password"
-        action={<Link href="/forgot-password" className="text-note font-semibold text-primary hover:underline">Forgot password?</Link>}
+        action={<Link href="/forgot-password" className="text-note font-medium text-primary hover:underline">Forgot password?</Link>}
       >
         <Input id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </Field>

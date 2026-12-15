@@ -24,15 +24,15 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold tracking-[-0.015em]">Reset your password</h1>
-        <p className="mt-2 text-sm text-muted">We&apos;ll email a link to choose a new one. The link works for 30 minutes.</p>
+        <h1 className="text-title">Reset your password</h1>
+        <p className="mt-1 text-sm text-muted">We&apos;ll email a link to choose a new one. The link works for 30 minutes.</p>
       </div>
       {sent ? (
         <Alert tone="success">If {email} belongs to a staff account, a reset link is on its way. Check your inbox and spam folder.</Alert>
       ) : (
-        <form onSubmit={submit} className="space-y-6" noValidate>
+        <form onSubmit={submit} className="space-y-5" noValidate>
           {error && <Alert tone="error">{error}</Alert>}
           <Field label="Email" htmlFor="email">
             <Input id="email" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -42,7 +42,7 @@ export default function ForgotPasswordPage() {
           </Button>
         </form>
       )}
-      <Link href="/login" className="inline-block text-sm font-semibold text-primary hover:underline">Back to sign in</Link>
+      <Link href="/login" className="inline-block text-sm font-medium text-primary hover:underline">Back to sign in</Link>
     </div>
   );
 }

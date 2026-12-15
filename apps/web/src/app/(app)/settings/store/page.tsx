@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
-import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Alert, Field, Input, Select } from "@/components/ui/form";
+import { useToast } from "@/components/ui/feedback";
+import { PageHeader, SaveBar, Skeleton } from "@/components/ui/page";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { countries } from "@/lib/countries";
-import { cn, formatDateTime, formatMoney } from "@/lib/utils";
+import { useUnsavedWarning } from "@/lib/use-unsaved";
+import { formatDateTime, formatMoney } from "@/lib/utils";
 
 interface StoreSettings {
   name: string;
@@ -45,11 +47,11 @@ function useOptions() {
 
 export default function StoreDetailsPage() {
   const { me, refresh } = useSession();
+  const toast = useToast();
   const options = useOptions();
   const [saved, setSaved] = useState<StoreSettings | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -59,26 +61,25 @@ export default function StoreDetailsPage() {
       .catch((e: Error) => setError(e.message));
   }, [me.permissions.settings]);
 
+  const dirty = saved && form ? FIELDS.some((f) => (saved[f] ?? "") !== form[f]) : false;
+  useUnsavedWarning(dirty);
+
   if (me.permissions.settings !== "edit") return <ModulePlaceholder moduleKey="settings" />;
 
-  const dirty = saved && form ? FIELDS.some((f) => (saved[f] ?? "") !== form[f]) : false;
-  const set = (f: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setNotice(null);
+  const set = (f: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((cur) => (cur ? { ...cur, [f]: e.target.value } : cur));
-  };
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!form) return;
     setBusy(true);
     setError(null);
-    setNotice(null);
     try {
       const body = Object.fromEntries(FIELDS.map((f) => [f, form[f].trim() === "" && f !== "name" ? null : form[f]]));
       const res = await api<{ settings: StoreSettings; changed: string[] }>("/store-settings", { method: "PUT", json: body });
       setSaved(res.settings);
       setForm(toForm(res.settings));
-      setNotice(res.changed.length ? "Store details saved." : "Nothing changed.");
+      toast(res.changed.length ? "Store details saved." : "Nothing changed.");
       if (res.changed.includes("name") || res.changed.includes("currency")) await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message.replace(/^\w+: /, "").replace(/; \w+: /g, ". ") : "The store details couldn't be saved.");
@@ -91,33 +92,34 @@ export default function StoreDetailsPage() {
 
   return (
     <div className="mx-auto max-w-[760px] space-y-6">
-      <div>
-        <BackLink href="/settings">Back to Settings</BackLink>
-        <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">Store details</h1>
-        <p className="mt-2 text-sm text-ink-soft">
-          How your store appears in the back office and in emails to staff, and the currency and time zone it works in.
-        </p>
-      </div>
+      <PageHeader
+        title="Store details"
+        description="How your store appears in the back office and in emails to staff, and the currency and time zone it works in."
+      />
 
       {error && <Alert tone="error">{error}</Alert>}
-      {notice && <Alert tone="success">{notice}</Alert>}
 
       {!form ? (
-        <Panel><p className="px-5 py-6 text-sm text-muted">Loading store details…</p></Panel>
+        !error && (
+          <div role="status" aria-label="Loading store details" className="space-y-3 rounded-panel border border-line bg-surface p-5">
+            <Skeleton className="h-4 w-32" />
+            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-9" />)}
+          </div>
+        )
       ) : (
         <form onSubmit={save} className="space-y-6" noValidate>
           <Panel>
             <PanelHeader title="Store" description="The name shows in the sidebar, on the sign-in page and in staff emails." />
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
+            <div className="grid gap-4 p-5 pt-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <Field label="Store name" htmlFor="name">
+                <Field label="Store name" htmlFor="name" required>
                   <Input id="name" maxLength={80} value={form.name} onChange={set("name")} required />
                 </Field>
               </div>
               <Field label="Contact email" htmlFor="contactEmail" hint="Where customers and staff can reach the store.">
                 <Input id="contactEmail" type="email" maxLength={254} value={form.contactEmail} onChange={set("contactEmail")} placeholder="hello@yourstore.com" />
               </Field>
-              <Field label="Phone" htmlFor="phone" hint="Optional.">
+              <Field label="Phone" htmlFor="phone" optional>
                 <Input id="phone" type="tel" maxLength={40} value={form.phone} onChange={set("phone")} placeholder="+63 2 8123 4567" />
               </Field>
             </div>
@@ -125,14 +127,14 @@ export default function StoreDetailsPage() {
 
           <Panel>
             <PanelHeader title="Address" description="Your business address, for invoices and shipping labels later." />
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
+            <div className="grid gap-4 p-5 pt-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <Field label="Street address" htmlFor="addressLine1">
                   <Input id="addressLine1" maxLength={120} value={form.addressLine1} onChange={set("addressLine1")} autoComplete="address-line1" />
                 </Field>
               </div>
               <div className="sm:col-span-2">
-                <Field label="Apartment, suite, floor" htmlFor="addressLine2" hint="Optional.">
+                <Field label="Apartment, suite, floor" htmlFor="addressLine2" optional>
                   <Input id="addressLine2" maxLength={120} value={form.addressLine2} onChange={set("addressLine2")} autoComplete="address-line2" />
                 </Field>
               </div>
@@ -155,8 +157,8 @@ export default function StoreDetailsPage() {
           </Panel>
 
           <Panel>
-            <PanelHeader title="Currency and time zone" description="The plan launches with one currency. Time zone decides when “today” starts on the dashboard and in reports." />
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
+            <PanelHeader title="Currency and time zone" description="The store works in one currency. The time zone decides when “today” starts on the dashboard and in reports." />
+            <div className="grid gap-4 p-5 pt-3 sm:grid-cols-2">
               <Field label="Currency" htmlFor="currency" hint={<>Prices will show like <strong className="font-semibold text-ink-soft">{safeMoney(1234.5, form.currency)}</strong></>}>
                 <Select id="currency" value={form.currency} onChange={set("currency")}>
                   {options.currencies.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
@@ -175,20 +177,10 @@ export default function StoreDetailsPage() {
             </div>
           </Panel>
 
-          <div
-            className={cn(
-              "flex items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3",
-              dirty && "sticky bottom-4 z-20 shadow-overlay",
-            )}
-          >
-            <p className="min-w-0 truncate text-sm text-muted">
-              {dirty ? "Unsaved changes" : saved ? `Last saved ${formatDateTime(saved.updatedAt)}` : ""}
-            </p>
-            <div className="ml-auto flex shrink-0 gap-2">
-              {dirty && <Button type="button" variant="ghost" onClick={() => { setForm(toForm(saved!)); setNotice(null); setError(null); }} disabled={busy}>Discard</Button>}
-              <Button type="submit" loading={busy} disabled={!dirty || !form.name.trim()}>Save changes</Button>
-            </div>
-          </div>
+          <SaveBar dirty={dirty} status={saved && `Last saved ${formatDateTime(saved.updatedAt)}`}>
+            {dirty && <Button type="button" variant="ghost" onClick={() => { setForm(toForm(saved!)); setError(null); }} disabled={busy}>Discard</Button>}
+            <Button type="submit" loading={busy} disabled={!dirty || !form.name.trim()}>Save changes</Button>
+          </SaveBar>
         </form>
       )}
     </div>

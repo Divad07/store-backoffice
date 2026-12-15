@@ -30,6 +30,10 @@ export function useSession() {
   return ctx;
 }
 
+function showOnTop(el: HTMLDivElement | null) {
+  el?.showPopover();
+}
+
 const ACTIVITY_KEY = "backoffice:last-activity";
 const WARN_BEFORE_MS = 2 * 60_000;
 const HEARTBEAT_MS = 60_000;
@@ -148,10 +152,18 @@ export function SessionProvider({ children, requireTwoFactorDone = true }: { chi
     <SessionContext.Provider value={{ me, refresh, signOut: signOutAndLeave }}>
       {children}
       {secondsLeft !== null && (
-        <div role="alertdialog" aria-live="assertive" aria-label="You're about to be signed out" className="fixed inset-x-0 bottom-0 z-50 flex justify-center p-4">
-          <div className="flex w-full max-w-lg items-center gap-4 rounded-panel bg-ink px-5 py-4 text-white">
+        // A popover, so it also shows on top of an open dialog.
+        <div
+          ref={showOnTop}
+          popover="manual"
+          role="alertdialog"
+          aria-live="assertive"
+          aria-label="You're about to be signed out"
+          className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none border-0 bg-transparent p-4"
+        >
+          <div className="mx-auto flex w-full max-w-lg items-center gap-4 rounded-panel bg-ink px-4 py-3 text-white shadow-overlay">
             <div className="flex-1 text-sm">
-              <p className="font-semibold">Still there?</p>
+              <p className="font-medium">Still there?</p>
               <p className="text-white/70">
                 You&apos;ll be signed out in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")} to keep the store safe.
               </p>
