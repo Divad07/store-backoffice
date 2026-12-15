@@ -7,6 +7,9 @@ import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth
 import { moneyText } from "../catalog/products.js";
 import { parse } from "../common/zod.js";
 import { findCustomer, noteSchema, phoneSearch } from "../customers/customers.js";
+import { emailsOfOrder, emailSummary, kickQueue, resendEmail } from "../marketing/emails.js";
+import { manualTemplates, queueOrderEmails, sendManualEmail } from "../marketing/order-emails.js";
+import type { OrderStep } from "../marketing/templates.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import {
@@ -33,6 +36,16 @@ const ORDER: Record<z.output<typeof listSchema>["sort"], (dir: Direction) => Pri
   payment: (dir = "asc") => [{ payment: dir }, { number: "desc" }],
   fulfilment: (dir = "asc") => [{ fulfilment: dir }, { number: "desc" }],
   total: (dir = "desc") => [{ total: dir }, { number: "desc" }],
+};
+
+/** Steps the customer can get emails about, if any are switched on. */
+const EMAILS: Partial<Record<AuditAction, OrderStep>> = {
+  ORDER_PAID: "order_paid",
+  ORDER_SHIPPED: "order_shipped",
+  ORDER_DELIVERED: "order_delivered",
+  ORDER_RETURNED: "order_returned",
+  ORDER_REFUNDED: "order_refunded",
+  ORDER_CANCELLED: "order_cancelled",
 };
 
 /** "1001" or "#1001". A longer number doesn't fit the column, so it can only be a phone number. */
@@ -89,6 +102,13 @@ export class OrdersController {
     return rows.map((v) => ({ variantId: v.id, title: v.product.title, optionValues: v.optionValues, sku: v.sku, price: moneyText(v.price, digitsOf(currency)), stock: v.stock }));
   }
 
+  /** The emails staff can choose to send about an order. */
+  @Get("email-templates")
+  @RequirePermission("orders", "edit")
+  emailTemplates() {
+    return manualTemplates(prisma);
+  }
+
   /** Order history and lifetime value, for the customer page. */
   @Get("by-customer/:customerId")
   @RequirePermission("orders", "view")
@@ -115,9 +135,17 @@ export class OrdersController {
   @Post()
   @RequirePermission("orders", "edit")
   async create(@Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
-    const { currency } = await getStoreSettings();
+    const store = await getStoreSettings();
+    const { currency } = store;
     const input = parse(orderSchema(digitsOf(currency)), body);
-    const id = await prisma.$transaction((tx) => createOrder(tx, input, currency, me.user.id)).catch(rethrowCustomer);
+    const id = await prisma
+      .$transaction(async (tx) => {
+        const orderId = await createOrder(tx, input, currency, me.user.id);
+        await queueOrderEmails(tx, "order_placed", await findOrder(tx, orderId), store);
+        return orderId;
+      })
+      .catch(rethrowCustomer);
+    kickQueue();
     const order = toDetail(await findOrder(prisma, id));
     await audit({ action: "ORDER_CREATED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { number: order.number, amount: `${order.total} ${currency}` } });
     return order;
@@ -189,6 +217,38 @@ export class OrdersController {
     await audit({ action: "ORDER_NOTE_DELETED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { number } });
   }
 
+  /** Emails to the customer about this order, newest first. */
+  @Get(":id/emails")
+  @RequirePermission("orders", "view")
+  async emails(@Param("id") id: string) {
+    await findOrder(prisma, id);
+    return emailsOfOrder(id);
+  }
+
+  /** Send one of the emails that staff send themselves. */
+  @Post(":id/emails")
+  @RequirePermission("orders", "edit")
+  async sendEmail(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { template } = parse(z.object({ template: z.string("Choose an email") }), body);
+    const store = await getStoreSettings();
+    const { number } = await findOrder(prisma, id);
+    const email = emailSummary(await prisma.$transaction(async (tx) => sendManualEmail(tx, template, await findOrder(tx, id), store)));
+    kickQueue();
+    await audit({ action: "ORDER_EMAIL_SENT", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { number, email: email.name } });
+    return email;
+  }
+
+  /** Send the same email again, exactly as it was. */
+  @Post(":id/emails/:emailId/resend")
+  @RequirePermission("orders", "edit")
+  async resendEmail(@Param("id") id: string, @Param("emailId") emailId: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { number } = await findOrder(prisma, id);
+    const email = await prisma.$transaction((tx) => resendEmail(tx, id, emailId));
+    kickQueue();
+    await audit({ action: "ORDER_EMAIL_RESENT", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { number } });
+    return emailSummary(email);
+  }
+
   private async step(
     id: string,
     me: StaffContext,
@@ -197,7 +257,15 @@ export class OrdersController {
     run: (tx: Prisma.TransactionClient, order: FullOrder) => Promise<void>,
     details: (order: ReturnType<typeof toDetail>) => Prisma.InputJsonObject = () => ({}),
   ) {
-    await prisma.$transaction(async (tx) => run(tx, await findOrder(tx, id)));
+    const store = await getStoreSettings();
+    await prisma.$transaction(async (tx) => {
+      const before = await findOrder(tx, id);
+      await run(tx, before);
+      // Someone who picked up their order doesn't need an email saying so.
+      const email = action === "ORDER_DELIVERED" && !before.shippingAddress ? undefined : EMAILS[action];
+      if (email) await queueOrderEmails(tx, email, await findOrder(tx, id), store);
+    });
+    kickQueue();
     const order = toDetail(await findOrder(prisma, id));
     await audit({ action, actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { number: order.number, ...details(order) } });
     return order;

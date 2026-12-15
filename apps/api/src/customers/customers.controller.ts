@@ -5,7 +5,8 @@ import { z } from "zod";
 import { audit, clientInfo } from "../audit/audit.js";
 import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
 import { parse } from "../common/zod.js";
-import { erasePersonalDetails, ordersForExport } from "../orders/orders.js";
+import { emailsForExport } from "../marketing/emails.js";
+import { erasePersonalDetails, ordersForExport, ordersOf } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreName } from "../store/store-settings.js";
 import { changedFields, customerSchema, findCustomer, noteSchema, phoneSearch, rethrowEmail, saveCustomer, toDetail, toNote, toPersonalData, usedTags } from "./customers.js";
@@ -123,7 +124,7 @@ export class CustomersController {
   @RequirePermission("customers", "edit")
   async export(@Param("id") id: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
     const customer = await findCustomer(prisma, id);
-    const data = toPersonalData(customer, await ordersForExport(customer), await getStoreName());
+    const data = toPersonalData(customer, await ordersForExport(customer), await emailsForExport(ordersOf(customer)), await getStoreName());
     await audit({ action: "CUSTOMER_EXPORTED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id });
     return new StreamableFile(Buffer.from(JSON.stringify(data, null, 2), "utf8"), {
       type: "application/json; charset=utf-8",

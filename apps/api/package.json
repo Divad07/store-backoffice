@@ -17,7 +17,8 @@
     "test:e2e:catalog": "node scripts/e2e-catalog.mjs",
     "test:e2e:content": "node scripts/e2e-content.mjs",
     "test:e2e:customers": "node scripts/e2e-customers.mjs",
-    "test:e2e:orders": "node scripts/e2e-orders.mjs"
+    "test:e2e:orders": "node scripts/e2e-orders.mjs",
+    "test:e2e:emails": "node scripts/e2e-emails.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
@@ -32,6 +33,7 @@
     "prisma": "^6.19.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sanitize-html": "^2.18.2",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
@@ -39,6 +41,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "@types/sanitize-html": "^2.16.2",
     "typescript": "^7.0.2"
   },
   "engines": {

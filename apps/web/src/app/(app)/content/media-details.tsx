@@ -86,17 +86,17 @@ export function MediaDetails({ id, canEdit, onClose, onChanged, onDeleted }: { i
             </fieldset>
             <div className="text-sm">
               <h3 className="font-semibold">Used in</h3>
-              {media.uses.length === 0 && <p className="text-muted">No pages or posts.</p>}
+              {media.uses.length === 0 && <p className="text-muted">No pages, posts or emails.</p>}
               <ul className="max-h-32 overflow-y-auto">
                 {media.uses.map((u) => (
-                  <li key={u.id} className="truncate"><Link href={`/content/${u.kind}s/${u.id}`} className="text-shelf hover:underline">{u.title}</Link></li>
+                  <li key={u.id} className="truncate"><Link href={u.kind === "email" ? `/marketing/templates/${u.id}` : `/content/${u.kind}s/${u.id}`} className="text-shelf hover:underline">{u.title}</Link></li>
                 ))}
               </ul>
             </div>
             {canEdit && (
               <div className="flex gap-2">
                 <Button type="submit" size="sm" loading={busy} disabled={name === media.name && alt === media.alt}>Save</Button>
-                <Button type="button" variant="danger" size="sm" disabled={busy || media.uses.length > 0} title={media.uses.length ? "Remove it from the pages and posts above first" : undefined} onClick={remove}><Trash2 aria-hidden />Delete</Button>
+                <Button type="button" variant="danger" size="sm" disabled={busy || media.uses.length > 0} title={media.uses.length ? media.uses.some((u) => u.kind === "email") ? "Customers may still open emails that show it" : "Remove it from the pages and posts above first" : undefined} onClick={remove}><Trash2 aria-hidden />Delete</Button>
               </div>
             )}
           </>

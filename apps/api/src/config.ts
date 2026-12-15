@@ -28,6 +28,9 @@ const schema = z.object({
   MAIL_DRIVER: z.enum(["console", "resend"]).default("console"),
   MAIL_FROM: z.string().default("Back Office <no-reply@example.com>"),
   RESEND_API_KEY: z.string().optional(),
+  RESEND_API_URL: z.string().url().default("https://api.resend.com"),
+  // Signing secret (whsec_…) of the Resend webhook that reports deliveries, bounces and clicks. Empty = no tracking.
+  RESEND_WEBHOOK_SECRET: z.string().optional(),
   // SMS sign-in codes: "console" prints texts to the API logs. No real SMS provider is connected yet.
   SMS_DRIVER: z.enum(["console"]).default("console"),
   // Folder for uploaded product images. In Docker this is the media-data volume.

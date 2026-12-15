@@ -83,6 +83,14 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   ORDER_CANCELLED: { label: "Order cancelled", tone: "warn" },
   ORDER_NOTE_ADDED: { label: "Order note added", tone: "neutral" },
   ORDER_NOTE_DELETED: { label: "Order note deleted", tone: "warn" },
+  ORDER_EMAIL_RESENT: { label: "Order email sent again", tone: "neutral" },
+  ORDER_EMAIL_SENT: { label: "Order email sent by staff", tone: "neutral" },
+  EMAIL_TEMPLATE_CREATED: { label: "Email template created", tone: "neutral" },
+  EMAIL_TEMPLATE_RENAMED: { label: "Email template renamed", tone: "neutral" },
+  EMAIL_TEMPLATE_DELETED: { label: "Email template deleted", tone: "warn" },
+  EMAIL_TEMPLATE_PUBLISHED: { label: "Email template published", tone: "neutral" },
+  EMAIL_SWITCHED_ON: { label: "Email switched on", tone: "neutral" },
+  EMAIL_SWITCHED_OFF: { label: "Email switched off", tone: "warn" },
   STAFF_DISABLED: { label: "Account disabled", tone: "bad" },
   STAFF_ENABLED: { label: "Account enabled", tone: "neutral" },
   STAFF_SESSIONS_ENDED: { label: "Sessions ended by owner", tone: "neutral" },
@@ -181,6 +189,17 @@ export default function AuditLogPage() {
 function RecordDetail({ entry }: { entry: Entry }) {
   if (entry.action.startsWith("CUSTOMER_")) return <CustomerDetail entry={entry} />;
   if (entry.action.startsWith("ORDER_")) return <OrderDetail entry={entry} />;
+  if (entry.action.startsWith("EMAIL_")) {
+    // Entries from before emails had names only have the key, such as "order_shipped".
+    const { template = "", version, from, name = template.replaceAll("_", " ") } = (entry.metadata ?? {}) as { template?: string; name?: string; version?: number; from?: string };
+    return (
+      <p className="mt-1 max-w-[320px] break-words text-[13px] text-muted">
+        {from && `${from} → `}
+        {entry.action === "EMAIL_TEMPLATE_DELETED" ? name : <Link href={`/marketing/templates/${template}`} className="font-semibold text-shelf hover:underline">{name}</Link>}
+        {version ? `, version ${version}` : ""}
+      </p>
+    );
+  }
   if (!/^(PRODUCT_|PRICE_|CATALOG_|PAGE_|BANNER_|BLOG_POST_|MEDIA_)/.test(entry.action) || !entry.metadata) return null;
   const m = entry.metadata as { name?: string; status?: string; image?: string; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
   const prices = m.prices ?? [];
@@ -210,10 +229,11 @@ function CustomerDetail({ entry }: { entry: Entry }) {
 }
 
 function OrderDetail({ entry }: { entry: Entry }) {
-  const m = (entry.metadata ?? {}) as { number?: number; amount?: string; restocked?: boolean };
+  const m = (entry.metadata ?? {}) as { number?: number; amount?: string; email?: string; restocked?: boolean };
   return (
     <div className="mt-1 max-w-[320px] text-[13px] text-muted">
       {m.amount && <p>{m.amount}</p>}
+      {m.email && <p className="break-words">{m.email}</p>}
       {m.restocked !== undefined && <p>{m.restocked ? "Products put back in stock" : "Products not put back in stock"}</p>}
       <Link href={`/orders/${entry.targetId}`} className="font-semibold text-shelf hover:underline">Open order #{m.number}</Link>
     </div>

@@ -99,13 +99,14 @@ export const toDetail = (c: FullCustomer) => ({
  * customer, so they are included; who wrote them is staff data, so it isn't.
  * When tickets or consent are added, add them here too.
  */
-export const toPersonalData = (c: FullCustomer, orders: object[], store: string) => ({
+export const toPersonalData = (c: FullCustomer, orders: object[], emails: object[], store: string) => ({
   store,
   exportedAt: new Date(),
   customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags, createdAt: c.createdAt, updatedAt: c.updatedAt },
   addresses: c.addresses.map(toAddress).map(({ id: _, ...address }) => address),
   notes: c.notes.map((n) => ({ text: n.text, createdAt: n.createdAt })),
   orders,
+  emails,
 });
 
 /** Every tag in use, with how many customers have it. */

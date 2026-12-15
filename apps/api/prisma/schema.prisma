@@ -23,14 +23,14 @@ enum StaffStatus {
 // ---------- Better Auth core tables (staff users) ----------
 
 model User {
-  id               String      @id
+  id               String   @id
   name             String
-  email            String      @unique
-  emailVerified    Boolean     @default(false)
+  email            String   @unique
+  emailVerified    Boolean  @default(false)
   image            String?
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
-  twoFactorEnabled Boolean     @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  twoFactorEnabled Boolean  @default(false)
   // How this person gets their sign-in code: "email", "sms" or "totp" (authenticator app). Null until set up.
   twoFactorMethod  String?
   // Mobile number for SMS codes, in E.164 form (+15551234567). Set only after a texted code proves it.
@@ -38,11 +38,11 @@ model User {
 
   // Back office fields
   // Role id (see Role). Built-in roles keep fixed ids such as OWNER; custom roles get generated ids.
-  role             String      @default("SUPPORT_AGENT")
-  roleRef          Role        @relation(fields: [role], references: [id], onUpdate: Cascade, onDelete: Restrict)
-  status           StaffStatus @default(INVITED)
-  invitedById      String?
-  lastSignInAt     DateTime?
+  role         String      @default("SUPPORT_AGENT")
+  roleRef      Role        @relation(fields: [role], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  status       StaffStatus @default(INVITED)
+  invitedById  String?
+  lastSignInAt DateTime?
 
   sessions   Session[]
   accounts   Account[]
@@ -52,6 +52,7 @@ model User {
   customerNotes CustomerNote[]
   orderNotes    OrderNote[]
   orderRefunds  OrderRefund[]
+  emailVersions EmailTemplateVersion[]
 
   @@map("user")
 }
@@ -132,12 +133,12 @@ enum ModuleAccess {
 // Staff roles. The five built-in roles come from the plan; the Owner can add custom roles
 // in Settings → Roles and permissions. Built-in roles can't be renamed or deleted.
 model Role {
-  id          String           @id
+  id          String   @id
   name        String
-  builtIn     Boolean          @default(false)
-  sortOrder   Int              @default(100)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  builtIn     Boolean  @default(false)
+  sortOrder   Int      @default(100)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
   createdById String?
 
   users       User[]
@@ -550,6 +551,7 @@ model Order {
   items   OrderItem[]
   refunds OrderRefund[]
   notes   OrderNote[]
+  emails  EmailMessage[]
 
   @@index([customerId])
   @@index([email])
@@ -606,4 +608,99 @@ model OrderNote {
   @@index([orderId, createdAt])
   @@index([authorId])
   @@map("order_note")
+}
+
+// ---------- Marketing: emails to customers ----------
+
+// One row per customer email, plus "layout", the frame around all of them. The layout and six emails come
+// with the back office (original texts in src/marketing/defaults.ts); staff add the others.
+model EmailTemplate {
+  key          String    @id
+  name         String
+  // What sends it: an order step ("order_shipped"), or "manual" = staff, from the order page. "layout" for the layout.
+  // The values are in src/marketing/templates.ts. It never changes, because the fields depend on it.
+  trigger      String
+  // Off until someone switches it on. Not used for the layout.
+  enabled      Boolean   @default(false)
+  // Null = no changes waiting to be published.
+  draftSubject String?
+  draftHtml    String?
+  // Set on every draft and publish. Used to refuse a save over someone else's newer changes.
+  editedAt     DateTime  @default(now())
+  createdAt    DateTime  @default(now())
+  // Deleted ones stay for the log, and for the images in emails customers already have.
+  deletedAt    DateTime?
+
+  versions EmailTemplateVersion[]
+  emails   EmailMessage[]
+
+  @@map("email_template")
+}
+
+// What was published. The highest number is in use; without any, the original text is, if it has one.
+model EmailTemplateVersion {
+  id          String        @id @default(cuid())
+  templateKey String
+  template    EmailTemplate @relation(fields: [templateKey], references: [key], onDelete: Cascade)
+  number      Int
+  subject     String
+  html        String
+  createdAt   DateTime      @default(now())
+  createdById String?
+  createdBy   User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([templateKey, number])
+  @@index([createdById])
+  @@map("email_template_version")
+}
+
+// In the order an email goes through them; a later one is never replaced by an earlier one.
+enum EmailStatus {
+  QUEUED
+  SENDING
+  FAILED
+  SENT
+  DELIVERED
+  OPENED
+  CLICKED
+  BOUNCED
+  COMPLAINED
+}
+
+// Emails to customers: the queue, and afterwards the log. Sign-in codes, password resets and
+// staff invites are never stored here.
+model EmailMessage {
+  id            String        @id @default(cuid())
+  // The template's key
+  kind          String
+  template      EmailTemplate @relation(fields: [kind], references: [key], onDelete: Restrict)
+  orderId       String?
+  order         Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  // The address and the content are erased together with the customer.
+  toEmail       String?
+  subject       String
+  html          String?
+  text          String?
+  status        EmailStatus   @default(QUEUED)
+  attempts      Int           @default(0)
+  // When to try (again). While sending: when to assume the server stopped halfway.
+  nextAttemptAt DateTime      @default(now())
+  lastError     String?
+  // The email's id at Resend.
+  providerId    String?       @unique
+  // Sent again by hand.
+  resent        Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  sentAt        DateTime?
+  deliveredAt   DateTime?
+  openedAt      DateTime?
+  clickedAt     DateTime?
+  bouncedAt     DateTime?
+  complainedAt  DateTime?
+
+  @@index([kind])
+  @@index([status, nextAttemptAt])
+  @@index([orderId])
+  @@index([createdAt])
+  @@map("email_message")
 }

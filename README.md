@@ -151,7 +151,7 @@ Pages, homepage banners, blog posts and a media library, under *Content*. Conten
   publish date in the future is *scheduled*: nothing runs at that moment, so whatever shows posts to
   customers must check `status = LIVE` **and** `publishedAt <= now`. Several posts can be published, moved
   to draft or deleted at once.
-- **Media library:** images shared by pages and posts, with a name and a description (alt text). An
+- **Media library:** images shared by pages, posts and emails, with a name and a description (alt text). An
   image that is still used can't be deleted, alone or in bulk. Lists and grids use small WebP copies
   (`/api/content/media/<id>/thumb`), made by `sharp` on first use and kept next to the original. Banners and products keep their own images.
 - Everything is draft or live. Like products, a save is refused if someone else changed it in the
@@ -172,7 +172,7 @@ Contact details, addresses, tags, internal notes, and GDPR export and delete, un
 - **Tags** are free text, up to 20 per customer; the list can be filtered by tag.
 - **Notes** show who wrote them and when. They are saved on their own, apart from the customer.
 - **Export data** downloads everything held about one person as JSON, notes included, without staff names.
-  Their orders are included. Add tickets and consent to `toPersonalData` in [customers.ts](apps/api/src/customers/customers.ts) when they exist.
+  Their orders and the emails about them are included. Add tickets and consent to `toPersonalData` in [customers.ts](apps/api/src/customers/customers.ts) when they exist.
 - **Delete** erases the customer, addresses and notes for good. Their orders stay for the accounts, without name, contact details,
   address or notes. It is refused while an order is still open. The audit log records customers by id only,
   never by name or contact details, so nothing personal stays behind there. Database backups are not changed.
@@ -194,12 +194,52 @@ The rules are in [orders.ts](apps/api/src/orders/orders.ts).
 - **Money and goods are separate.** Payment: not paid, paid, partly refunded, refunded. Delivery: to fulfil, shipped,
   delivered, returned, cancelled. An order can ship before it is paid (cash on delivery). A paid order must be refunded before
   it is cancelled.
-- **Nothing is charged or sent.** *Mark as paid* and *Refund* only record what staff did; no payment provider is connected.
+- **Nothing is charged.** *Mark as paid* and *Refund* only record what staff did; no payment provider is connected. The customer
+  gets an email about each step if that [email is switched on](#whats-built-marketing-emails).
 - An action is refused if someone else changed the order in the meantime, so pressing Refund twice refunds once.
 - **Notes** are for staff. The audit log records each step by order number and amount, never who bought.
 
-Not built yet: card payments, shipping labels, invoices, emails to customers, and changing the products or address of a placed
+Not built yet: card payments, shipping labels, invoices, and changing the products or address of a placed
 order (cancel it and place a new one).
+
+## What's built: marketing emails
+
+Emails to customers about their orders, an HTML template editor, tracking and statistics, under *Marketing*. Marketing
+*view* can look; *edit* can change templates and switch emails on or off.
+
+- **Six emails to start with:** order placed, payment received, shipped, delivered, refunded and cancelled. **All start switched
+  off**; switch them on under *Email templates*. Orders without an email address, and orders that are picked up (for *delivered*),
+  send nothing.
+- **Your own emails.** *New template* adds one, blank or copied from another. It is sent at an order step you choose (the six above,
+  or *returned*), or by staff with Orders *edit* from the order page. It can be switched on once it is published. If several
+  emails use the same step, the customer gets each one that is switched on. Your own can be renamed and deleted; the six can be
+  renamed and switched off. What was sent stays in the log.
+- **Queue.** An email is saved in the same transaction as the order change, sent in the background, and tried again after 1, 5,
+  30, 120 and 480 minutes if Resend can't be reached. An order never fails because of its email.
+- **Template editor.** Subject and HTML beside a live preview (desktop, mobile, plain text), fields to click in, a test email to
+  yourself, drafts, and a history to go back to. One shared layout holds the header, footer and colours of every email.
+  - `{{customer_name}}` is replaced; `{{#carrier}}…{{/carrier}}` is left out when the field is empty. The fields depend on what sends the email
+    and are in [templates.ts](apps/api/src/marketing/templates.ts), the original texts in [defaults.ts](apps/api/src/marketing/defaults.ts).
+  - A misspelled or unfinished field can't be published. Values are escaped, and scripts, forms and frames are always removed.
+  - A library image is `<img src="media:<id>">`, which *Insert image* writes. Once a saved template uses an image, that image is
+    public at `/api/email-images/<id>`, and it can't be deleted. The rest of the library stays private.
+- **Log and statistics.** Every email with its status, on its own page and on the order, where staff with Orders *edit* can send it
+  again. Roles without access to Orders see how emails went, but not the address or the content.
+- **Privacy.** Sign-in codes, password resets and invites are never stored or editable. Customer emails are part of the data
+  export; deleting a customer erases the address and content and keeps only the dates.
+
+### Sending real emails
+
+With `MAIL_DRIVER=console` emails are only printed in the api logs, and the Marketing screen says so. To send them:
+
+1. Add your domain in Resend and verify it. For opens and clicks, also turn on open and click tracking for the domain there.
+2. In `.env`, set `MAIL_DRIVER=resend`, `RESEND_API_KEY` and `MAIL_FROM` (an address on that domain). Customers see the store's name
+   as the sender, and replies go to the contact email in *Settings → Store details*.
+3. Set `PUBLIC_URL` to the public `https://` address, or images in emails won't load.
+4. In Resend, add a webhook to `https://<your address>/api/webhooks/resend` with the `email.*` events, and put its signing secret in
+   `RESEND_WEBHOOK_SECRET`. Without it emails are sent, but not tracked.
+
+Open rates are approximate, because some email apps open messages automatically.
 
 ## Lists
 
@@ -238,6 +278,7 @@ apps/
     src/content/               Pages, banners, blog posts and the media library
     src/customers/             Customers, addresses, tags, notes, GDPR export and delete
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
+    src/marketing/             Emails to customers: templates, queue, log, Resend webhook
     src/dashboard/             Dashboard summary (real sales and low stock, sample support tickets)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
@@ -324,6 +365,18 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:orders
 ```
 
+### Running the end-to-end emails test
+
+Against a **throwaway** database with no orders. The test plays the part of Resend on port 4599, so the API has to run outside Docker,
+with these settings besides the usual ones:
+
+```bash
+cd apps/api
+REQUIRE_2FA=false SEED_STAFF=true MAIL_DRIVER=resend RESEND_API_KEY=test RESEND_API_URL=http://localhost:4599 \
+  RESEND_WEBHOOK_SECRET=whsec_dGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQ= npm start &
+API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:emails
+```
+
 ## Configuration
 
 See `.env.example`. The sign-in rules default to the plan (`SESSION_IDLE_MINUTES=30`,
@@ -333,11 +386,48 @@ Set `MAIL_DRIVER=resend` and `RESEND_API_KEY` to send real email.
 For production: put HTTPS in front of the `web` container, set `PUBLIC_URL=https://…`,
 use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 
+## Planned: affiliates and campaigns
+
+**Not built yet.** Phase 1, the [marketing emails](#whats-built-marketing-emails), is done; these reuse its queue, tracking and templates.
+
+### Phase 2: affiliates
+
+- **Profile.** Name, email, unique code, commission %, optional customer discount, active or paused.
+- **Sales.** Staff enter the code on the order, which applies the discount and records the commission. `/r/<code>` links count
+  clicks, but can't be matched to a sale until there is a customer-facing store.
+- **Commission.** Pending until the order is paid and the return period is over, then approved, then paid. Refunds reduce it;
+  cancelling removes it.
+- **Payouts** are recorded by staff; no money is moved.
+- **Emails to affiliates.** Welcome, new sale, payout sent.
+
+### Phase 3: campaigns
+
+- **Consent first.** When and how each customer agreed, and an unsubscribe link in every campaign. Existing customers start as
+  not subscribed.
+- **Campaigns.** Choose an audience by tag or order history, write, test, then send or schedule.
+- Bounced addresses, spam complaints and unsubscribes are skipped automatically.
+
+### Statistics
+
+| Area | Numbers |
+|---|---|
+| Affiliates | Clicks, orders, revenue after refunds, commission owed and paid, top affiliates |
+| Campaigns | Delivered, clicks, unsubscribes, orders within 7 days of a click |
+
+Campaigns should go out from their own subdomain, so spam complaints about them are less likely to affect order emails.
+
+### To be decided (before phase 2)
+
+- Who the affiliates are. Assumed: outside partners who earn commission on this store's products.
+- Commission rules. Suggested: 10% of the product total after discount, without shipping, approved 14 days after delivery.
+- Whether affiliates get their own login. Suggested: not at first.
+
 ## Next steps (from the roadmap)
 
-1. Stripe payments, shipping labels, invoices and emails to customers for orders.
-2. Discount codes, basic sales reports.
-3. More content: navigation menus, scheduled publishing for pages and banners.
+1. Stripe payments, shipping labels and invoices for orders.
+2. Affiliates, then campaigns: see [the plan](#planned-affiliates-and-campaigns).
+3. Discount codes, basic sales reports.
+4. More content: navigation menus, scheduled publishing for pages and banners.
 
 Add each module as a NestJS controller with `@RequirePermission("<module>", "view" | "edit")`,
 a Prisma migration (`npx prisma migrate dev --name <change>`), and a page under

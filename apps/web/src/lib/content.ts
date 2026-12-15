@@ -52,7 +52,7 @@ export interface PostPage extends Paged<PostSummary> {
 }
 /** An image in the media library. */
 export interface Media { id: string; name: string; alt: string; size: number; createdAt: string }
-export interface MediaDetail extends Media { uses: { kind: "page" | "post"; id: string; title: string }[] }
+export interface MediaDetail extends Media { uses: { kind: "page" | "post" | "email"; id: string; title: string }[] }
 export interface MediaPage extends Paged<Media & { used: boolean }> {
   /** The whole library, whatever the filters. */
   library: { count: number; bytes: number; unused: number; undescribed: number };

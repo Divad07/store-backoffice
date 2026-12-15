@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { moneyText } from "../catalog/products.js";
 import { addressFields, contactFields, optionalText } from "../customers/customers.js";
+import { eraseEmails } from "../marketing/emails.js";
 import { prisma } from "../prisma/prisma.js";
 
 const MAX_ITEMS = 100;
@@ -303,6 +304,7 @@ export async function erasePersonalDetails(tx: Prisma.TransactionClient, custome
   const ids = (await tx.order.findMany({ where, select: { id: true } })).map((o) => o.id);
   if (!ids.length) return;
   await tx.orderNote.deleteMany({ where: { orderId: { in: ids } } });
+  await eraseEmails(tx, ids);
   await tx.orderRefund.updateMany({ where: { orderId: { in: ids } }, data: { reason: null } });
   await tx.order.updateMany({
     where: { id: { in: ids } },

@@ -31,7 +31,7 @@ export function ImageChoice({ id, mediaId, onChange, removable = false }: { id: 
 }
 
 /** Rendered outside the editor's form, so nothing in it can submit that form. Only opens for people who can edit. */
-function MediaPicker({ selectedId, onPick, onClose }: { selectedId: string | null; onPick: (media: Media) => void; onClose: () => void }) {
+export function MediaPicker({ selectedId, onPick, onClose }: { selectedId: string | null; onPick: (media: Media) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const latest = useRef(0);

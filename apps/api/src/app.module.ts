@@ -14,6 +14,10 @@ import { PagesController } from "./content/pages.controller.js";
 import { PostsController } from "./content/posts.controller.js";
 import { CustomersController } from "./customers/customers.controller.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
+import { EmailsController } from "./marketing/emails.controller.js";
+import { EmailQueue } from "./marketing/emails.js";
+import { EmailImagesController, ResendWebhookController } from "./marketing/public.controller.js";
+import { TemplatesController } from "./marketing/templates.controller.js";
 import { OrdersController } from "./orders/orders.controller.js";
 import { prisma } from "./prisma/prisma.js";
 import { RolesController } from "./roles/roles.controller.js";
@@ -31,8 +35,8 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController],
+  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, TemplatesController, EmailsController, EmailImagesController, ResendWebhookController],
   // Every route requires a signed-in, active staff member unless marked @Public().
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, EmailQueue],
 })
 export class AppModule {}

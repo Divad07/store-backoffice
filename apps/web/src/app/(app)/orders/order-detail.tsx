@@ -16,6 +16,7 @@ import { orderError, type Order } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./order-badges";
+import { OrderEmails } from "./order-emails";
 
 type Action = "paid" | "shipped" | "delivered" | "returned" | "refunds" | "cancelled";
 const DONE: Record<Action, string> = {
@@ -164,6 +165,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
               <div className="break-words p-5 text-sm"><Address order={order} /></div>
             </Panel>
             <History order={order} />
+            <OrderEmails orderId={order.id} version={order.updatedAt} hasAddress={Boolean(order.email)} />
           </div>
         </div>
       )}

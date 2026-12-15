@@ -27,6 +27,8 @@ async function bootstrap() {
 
   // Better Auth: sign-in, sign-out, 2FA, password reset, sessions.
   server.all("/api/auth/{*splat}", toNodeHandler(auth));
+  // A webhook's signature covers its exact bytes, so they are kept as they came.
+  server.use("/api/webhooks", express.raw({ type: () => true, limit: "1mb" }));
   server.use(express.json({ limit: "1mb" }));
   // Images and CSV imports are sent as the raw file.
   server.use("/api/catalog", express.raw({ type: ["image/*", "text/csv"], limit: "8mb" }));

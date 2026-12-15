@@ -42,7 +42,11 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { key: "orders", label: "Orders", href: "/orders", icon: ShoppingBag, summary: "Order list and detail, status changes, refunds, shipping labels, invoices and notes on the order.", phase: "MVP" },
       { key: "customers", label: "Customers", href: "/customers", icon: Users, summary: "Customer profiles with order history, lifetime value, addresses, tags, internal notes, and GDPR export and delete.", phase: "MVP" },
       { key: "support", label: "Support", href: "/support", icon: LifeBuoy, summary: "Notes on customers and orders first; a ticket inbox with canned replies and returns (RMA) follows.", phase: "MVP: notes, inbox in phase 2" },
-      { key: "marketing", label: "Marketing", href: "/marketing", icon: Megaphone, summary: "Discount codes first; customer segments, newsletter consent and email tool sync follow.", phase: "MVP: discount codes" },
+      { key: "marketing", label: "Marketing", href: "/marketing", icon: Megaphone, summary: "Emails to customers about their orders; affiliates, campaigns and discount codes follow.", phase: "MVP", children: [
+        { label: "Overview", href: "/marketing" },
+        { label: "Email templates", href: "/marketing/templates" },
+        { label: "Email log", href: "/marketing/emails" },
+      ] },
     ],
   },
   {
