@@ -13,7 +13,7 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { PageHeader, SaveBar, Skeleton } from "@/components/ui/page";
 import { Badge, Panel } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
-import { ALL_NAV, type Access, type ModuleKey, type Permissions, type StaffRole } from "@/lib/permissions";
+import { moduleItem, type Access, type ModuleKey, type Permissions, type StaffRole } from "@/lib/permissions";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { cn } from "@/lib/utils";
 
@@ -71,7 +71,7 @@ export default function RolesPage() {
 
   if (me.permissions.settings !== "edit") return <ModulePlaceholder moduleKey="settings" />;
 
-  const label = (m: ModuleKey) => ALL_NAV.find((n) => n.key === m)?.label ?? m;
+  const label = (m: ModuleKey) => moduleItem(m).label;
   const set = (role: StaffRole, m: ModuleKey, a: Access) => { setError(null); setDraft((d) => ({ ...d, [role]: { ...d[role], [m]: a } })); };
   const resetToPlan = () => {
     setError(null);

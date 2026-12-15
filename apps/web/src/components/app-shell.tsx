@@ -83,7 +83,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <p className={cn("px-2 pb-1 text-xs font-medium text-muted", collapsed && "lg:sr-only")}>{group.label}</p>
                   <ul className="space-y-px">
                     {items.map((item) => (
-                      <NavEntry key={item.key} item={item} collapsed={collapsed} viewOnly={me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports"} />
+                      <NavEntry key={item.href} item={item} collapsed={collapsed} viewOnly={me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports"} />
                     ))}
                   </ul>
                 </div>
@@ -188,7 +188,8 @@ function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: bool
         >
           <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-faint group-hover:text-ink-soft")} strokeWidth={active ? 2.25 : 2} aria-hidden />
           <span className={cn("truncate", collapsed && "lg:sr-only")}>{item.label}</span>
-          {viewOnly && <span title="You can look but not change" className={cn("ml-auto", collapsed && "lg:hidden")}><Eye className="size-3.5 text-faint" aria-hidden /><span className="sr-only">, view only</span></span>}
+          {item.planned && <span className={cn("ml-auto shrink-0 text-xs font-normal text-muted", collapsed && "lg:hidden")}>Planned</span>}
+          {viewOnly && !item.planned && <span title="You can look but not change" className={cn("ml-auto", collapsed && "lg:hidden")}><Eye className="size-3.5 text-faint" aria-hidden /><span className="sr-only">, view only</span></span>}
         </Link>
         {item.children && (
           <button
@@ -213,6 +214,7 @@ function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: bool
                 className={cn("flex h-[30px] items-center rounded-control pl-[34px] pr-2 text-note", c === child ? "bg-sunken font-medium text-ink" : "text-muted hover:bg-canvas hover:text-ink")}
               >
                 <span className="truncate">{c.label}</span>
+                {c.planned && <span className="ml-auto shrink-0 pl-2 text-xs font-normal text-muted">Planned</span>}
               </Link>
             </li>
           ))}

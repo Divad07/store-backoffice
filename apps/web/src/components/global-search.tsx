@@ -61,8 +61,8 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
 
   const groups = useMemo(() => {
     const screens: Hit[] = ALL_NAV.filter((n) => canView(me.permissions, n.key)).flatMap((n) => [
-      { href: n.href, title: n.label, icon: n.icon },
-      ...(n.children ?? []).filter((c) => c.href !== n.href).map((c) => ({ href: c.href, title: c.label, detail: n.label, icon: n.icon })),
+      { href: n.href, title: n.label, detail: n.planned && "Not built yet", icon: n.icon },
+      ...(n.children ?? []).filter((c) => c.href !== n.href).map((c) => ({ href: c.href, title: c.label, detail: c.planned ? `${n.label}, not built yet` : n.label, icon: n.icon })),
     ]);
     const matching = query ? screens.filter((s) => `${s.detail ?? ""} ${s.title}`.toLowerCase().includes(query.toLowerCase())).slice(0, 5) : screens;
     return [...(query ? found?.groups ?? [] : []), ...(matching.length ? [{ label: "Go to", hits: matching }] : [])];

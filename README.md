@@ -117,6 +117,27 @@ Roles without access to Orders or Reports don't see sales. The API's
 support tickets are sample data, so the dashboard leaves them out until Support exists. Each unbuilt module has a page saying what it will do and
 which phase it belongs to.
 
+### The menu
+
+The sidebar is one list, `NAV_GROUPS` in [permissions.ts](apps/web/src/lib/permissions.ts); the breadcrumbs and the search use it too.
+Screens listed under a module need the same access as that module. Screens marked *planned* are in the menu but **not built
+yet**: they open a page that says what they will do, and have no API or data. Support is one too, without the label.
+
+| Group | Module | Working screens | Planned screens |
+|---|---|---|---|
+| Overview | Dashboard | Dashboard | |
+| E-commerce | Orders | Orders | |
+| E-commerce | Catalog | Products, Categories | Inventory |
+| E-commerce | Own menu items | | Discounts (needs Marketing access), Payments and Shipping (need Orders access) |
+| CRM | Customers | All customers | Leads, Contacts, Companies, Sales pipeline, Activities |
+| CRM | Support | | Support (whole module) |
+| CRM | Marketing | Overview, Email templates, Email log | Campaigns, Promotions |
+| CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings |
+| System | Reports | | Sales reports, Business analytics (whole module) |
+| System | Settings | Store details, Staff, Roles and permissions, Audit log | |
+
+To build a planned screen, replace its `page.tsx` and remove `planned` from its line in `NAV_GROUPS`.
+
 ## What's built: catalog
 
 Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and
@@ -428,6 +449,8 @@ Campaigns should go out from their own subdomain, so spam complaints about them 
 2. Affiliates, then campaigns: see [the plan](#planned-affiliates-and-campaigns).
 3. Discount codes, basic sales reports.
 4. More content: navigation menus, scheduled publishing for pages and banners.
+
+The other planned screens in [the menu](#the-menu) (such as Inventory, Leads and Sales pipeline) have no place in this order yet.
 
 Add each module as a NestJS controller with `@RequirePermission("<module>", "view" | "edit")`,
 a Prisma migration (`npx prisma migrate dev --name <change>`), and a page under
