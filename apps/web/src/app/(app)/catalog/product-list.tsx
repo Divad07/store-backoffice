@@ -1,13 +1,14 @@
 "use client";
 
-import { Download, FolderTree, ImageIcon, Package, Plus, Upload } from "lucide-react";
+import { Download, ImageIcon, Plus, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
-import { DataTable, rowLink, type Column } from "@/components/ui/data-table";
+import { DataTable, rowLink, type Column, type View } from "@/components/ui/data-table";
 import { Alert, Select } from "@/components/ui/form";
+import { EmptyState, PageHeader } from "@/components/ui/page";
 import { Badge } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { formatPrice, groupTree, imageUrl, type Group } from "@/lib/catalog";
@@ -33,6 +34,13 @@ interface Item {
 
 const FILTERS = ["q", "status", "stock", "group"] as const;
 
+const VIEWS: View[] = [
+  { label: "All", filters: {} },
+  { label: "Live", filters: { status: "live" } },
+  { label: "Draft", filters: { status: "draft" } },
+  { label: "Low or out of stock", filters: { stock: "low" } },
+];
+
 const columns = (currency: string): Column<Item>[] => [
   {
     label: "Product",
@@ -40,7 +48,7 @@ const columns = (currency: string): Column<Item>[] => [
     sort: { by: "title", first: "asc", asc: "A to Z", desc: "Z to A" },
     cell: (p) => (
       <div className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas">
+        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas">
           {p.image ? <img src={imageUrl(p.image.id)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
         </span>
         <span className="min-w-0 flex-1">
@@ -76,7 +84,7 @@ const columns = (currency: string): Column<Item>[] => [
     sort: { by: "stock", first: "asc", asc: "low to high", desc: "high to low" },
     cell: (p) => (
       <>
-        <span className={cn("font-semibold", (p.outOfStock > 0 || p.lowStock > 0) && "text-warning")}>{p.stock.toLocaleString("en")}</span>
+        <span className={cn("font-medium", (p.outOfStock > 0 || p.lowStock > 0) && "text-warning")}>{p.stock.toLocaleString("en")}</span>
         <StockNote item={p} />
       </>
     ),
@@ -109,19 +117,18 @@ export function ProductList() {
   const select = "w-auto min-w-[130px] max-sm:flex-1 sm:max-w-[170px]";
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Products</h1>
-          {!canEdit && <p className="mt-1 text-sm text-muted">You can look at products but not change them.</p>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" asChild><Link href="/catalog/categories"><FolderTree aria-hidden />Categories</Link></Button>
-          <Button variant="secondary" asChild><a href="/api/catalog/export" download><Download aria-hidden />Export</a></Button>
-          {canEdit && <Button variant="secondary" asChild><Link href="/catalog/import"><Upload aria-hidden />Import</Link></Button>}
-          {canEdit && <Button asChild><Link href="/catalog/new"><Plus aria-hidden />New product</Link></Button>}
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Products"
+        description={!canEdit && "You can look at products but not change them."}
+        actions={
+          <>
+            <Button variant="secondary" asChild><a href="/api/catalog/export" download><Download aria-hidden />Export</a></Button>
+            {canEdit && <Button variant="secondary" asChild><Link href="/catalog/import"><Upload aria-hidden />Import</Link></Button>}
+            {canEdit && <Button asChild><Link href="/catalog/new"><Plus aria-hidden />New product</Link></Button>}
+          </>
+        }
+      />
 
       {error != null && <Alert tone="error">The products couldn&apos;t load: {error instanceof Error ? error.message : "try again."}</Alert>}
 
@@ -131,6 +138,7 @@ export function ProductList() {
         defaultSort="updated"
         noun="product"
         searchLabel="Search by title or SKU"
+        views={VIEWS}
         filters={
           <>
             <Select aria-label="Status" value={value("status")} onChange={(e) => go({ status: e.target.value })} className={select}>
@@ -153,26 +161,24 @@ export function ProductList() {
           </>
         }
         empty={
-          <>
-            <Package className="mx-auto size-8 text-faint" aria-hidden />
-            <p className="mt-3 text-base font-semibold text-ink">No products yet</p>
-            <p className="mx-auto mt-1 max-w-[48ch]">
-              {canEdit ? "Add your first product, or import a whole list from a spreadsheet." : "Products will show here once someone adds them."}
-            </p>
-            {canEdit && (
-              <div className="mt-5 flex justify-center gap-2">
-                <Button asChild><Link href="/catalog/new">New product</Link></Button>
+          <EmptyState
+            title="No products yet"
+            action={canEdit && (
+              <>
+                <Button variant="secondary" asChild><Link href="/catalog/new">New product</Link></Button>
                 <Button variant="secondary" asChild><Link href="/catalog/import">Import a spreadsheet</Link></Button>
-              </div>
+              </>
             )}
-          </>
+          >
+            {canEdit ? "Add your first product, or import a whole list from a spreadsheet." : "Products will show here once someone adds them."}
+          </EmptyState>
         }
       />
     </div>
   );
 }
 
-const ProductStatus = ({ value }: { value: Item["status"] }) => <Badge tone={value === "live" ? "good" : "neutral"}>{value === "live" ? "Live" : "Draft"}</Badge>;
+const ProductStatus = ({ value }: { value: Item["status"] }) => <Badge dot tone={value === "live" ? "good" : "neutral"}>{value === "live" ? "Live" : "Draft"}</Badge>;
 
 const PriceRange = ({ item, currency }: { item: Item; currency: string }) => (
   <>{formatPrice(item.priceFrom, currency)}{item.priceTo !== item.priceFrom && <> – {formatPrice(item.priceTo, currency)}</>}</>

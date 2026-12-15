@@ -3,7 +3,7 @@ import type { Address, Note } from "./customers";
 
 export type Payment = "pending" | "paid" | "partially_refunded" | "refunded";
 export type Fulfilment = "unfulfilled" | "shipped" | "delivered" | "returned" | "cancelled";
-type Tone = "good" | "warn" | "bad" | "neutral";
+type Tone = "info" | "good" | "warn" | "bad" | "neutral";
 
 export const PAYMENTS: Record<Payment, { label: string; tone: Tone }> = {
   pending: { label: "Not paid", tone: "warn" },
@@ -13,10 +13,10 @@ export const PAYMENTS: Record<Payment, { label: string; tone: Tone }> = {
 };
 export const FULFILMENTS: Record<Fulfilment, { label: string; tone: Tone }> = {
   unfulfilled: { label: "To fulfil", tone: "warn" },
-  shipped: { label: "Shipped", tone: "neutral" },
+  shipped: { label: "Shipped", tone: "info" },
   delivered: { label: "Delivered", tone: "good" },
   returned: { label: "Returned", tone: "bad" },
-  cancelled: { label: "Cancelled", tone: "bad" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
 };
 
 export interface OrderSummary {

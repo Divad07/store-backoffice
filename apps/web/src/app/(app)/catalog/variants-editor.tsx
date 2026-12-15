@@ -36,17 +36,17 @@ export function VariantsEditor({ value, onChange, canEdit, currency }: { value: 
       {/* min-w-0: a fieldset won't shrink below its content otherwise, and the table couldn't scroll. */}
       <fieldset disabled={!canEdit} className="min-w-0">
         {single && (
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <Field label="Price" htmlFor="price"><Input id="price" {...input(single, "price")} placeholder="0.00" /></Field>
-            <Field label="Compare-at price" htmlFor="compareAt" hint="The higher price to show crossed out. Optional."><Input id="compareAt" {...input(single, "compareAtPrice")} /></Field>
-            <Field label="SKU" htmlFor="sku" hint="Your own code for this item. Must be unique."><Input id="sku" {...input(single, "sku")} /></Field>
-            <Field label="Stock" htmlFor="stock"><Input id="stock" {...input(single, "stock")} /></Field>
-            <Field label="Weight in grams" htmlFor="weight" hint="For shipping rates. Optional."><Input id="weight" {...input(single, "weightGrams")} /></Field>
+          <div className="grid gap-4 p-5 pt-3 sm:grid-cols-2">
+            <Field label="Price" htmlFor="price" required><Input id="price" {...input(single, "price")} placeholder="0.00" /></Field>
+            <Field label="Compare-at price" htmlFor="compareAt" optional hint="The higher price to show crossed out."><Input id="compareAt" {...input(single, "compareAtPrice")} /></Field>
+            <Field label="SKU" htmlFor="sku" required hint="Your own code for this item. Must be unique."><Input id="sku" {...input(single, "sku")} /></Field>
+            <Field label="Stock" htmlFor="stock" required><Input id="stock" {...input(single, "stock")} /></Field>
+            <Field label="Weight in grams" htmlFor="weight" optional hint="For shipping rates."><Input id="weight" {...input(single, "weightGrams")} /></Field>
           </div>
         )}
 
         {(canEdit || options.length > 0) && (
-          <div className={single ? "space-y-4 border-t border-line-soft p-5" : "space-y-4 p-5"}>
+          <div className={single ? "space-y-3 border-t border-line-soft p-5" : "space-y-3 p-5 pt-3"}>
             {options.map((option, i) => (
               <OptionRow
                 key={i}
@@ -74,10 +74,10 @@ export function VariantsEditor({ value, onChange, canEdit, currency }: { value: 
         )}
 
         {options.length > 0 && (
-          <div className="relative overflow-x-auto border-t border-line-soft">
+          <div className="relative overflow-x-auto border-t border-line">
             <table className="w-full min-w-[660px] text-sm">
               <thead>
-                <tr className="text-left text-note text-muted">
+                <tr className="bg-canvas text-left text-xs text-muted">
                   <th className="px-5 py-2.5 align-top font-medium">Variant</th>
                   <th className="px-2 py-2.5 align-top font-medium">SKU</th>
                   <ColumnHead label="Price" onCopy={canEdit && variants.length > 1 ? () => copyFirst("price") : undefined} />
@@ -93,11 +93,11 @@ export function VariantsEditor({ value, onChange, canEdit, currency }: { value: 
                   return (
                     <tr key={v.key} className="border-t border-line-soft">
                       <td className="px-5 py-2 font-medium">{name}</td>
-                      <td className="px-2 py-2"><Input aria-label={`SKU for ${name}`} className="h-9 min-w-[130px] text-sm" {...input(v, "sku")} /></td>
-                      <td className="px-2 py-2"><Input aria-label={`Price for ${name}`} className="h-9 w-24 text-right text-sm" {...input(v, "price")} /></td>
-                      <td className="px-2 py-2"><Input aria-label={`Compare-at price for ${name}`} className="h-9 w-24 text-right text-sm" {...input(v, "compareAtPrice")} /></td>
-                      <td className="px-2 py-2"><Input aria-label={`Stock for ${name}`} className="h-9 w-20 text-right text-sm" {...input(v, "stock")} /></td>
-                      <td className="px-2 py-2"><Input aria-label={`Weight for ${name}`} className="h-9 w-20 text-right text-sm" {...input(v, "weightGrams")} /></td>
+                      <td className="px-2 py-2"><Input aria-label={`SKU for ${name}`} className="min-w-[130px]" {...input(v, "sku")} /></td>
+                      <td className="px-2 py-2"><Input aria-label={`Price for ${name}`} className="w-24 text-right tabular-nums" {...input(v, "price")} /></td>
+                      <td className="px-2 py-2"><Input aria-label={`Compare-at price for ${name}`} className="w-24 text-right tabular-nums" {...input(v, "compareAtPrice")} /></td>
+                      <td className="px-2 py-2"><Input aria-label={`Stock for ${name}`} className="w-20 text-right tabular-nums" {...input(v, "stock")} /></td>
+                      <td className="px-2 py-2"><Input aria-label={`Weight for ${name}`} className="w-20 text-right tabular-nums" {...input(v, "weightGrams")} /></td>
                       <td className="px-3 py-2 text-right">
                         {canEdit && (
                           <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={variants.length === 1} onClick={() => onChange({ options, variants: variants.filter((x) => x.key !== v.key) })}>
@@ -122,7 +122,7 @@ function ColumnHead({ label, onCopy }: { label: string; onCopy?: () => void }) {
     <th className="whitespace-nowrap px-2 py-2.5 align-top font-medium">
       {label}
       {onCopy && (
-        <button type="button" onClick={onCopy} className="block text-xs font-semibold text-primary hover:underline" aria-label={`Copy the first ${label.toLowerCase()} to every variant`} title="Copy the first row to every variant">
+        <button type="button" onClick={onCopy} className="block text-xs font-medium text-primary hover:underline" aria-label={`Copy the first ${label.toLowerCase()} to every variant`} title="Copy the first row to every variant">
           Copy down
         </button>
       )}
@@ -154,8 +154,8 @@ function OptionRow({ index, name, values, canEdit, onRename, onAdd, onRemoveValu
 
   const label = name || `option ${index + 1}`;
   return (
-    <div className="flex flex-wrap items-start gap-3 rounded-control border border-line-soft bg-canvas/50 p-3">
-      <Input aria-label={`Name of option ${index + 1}`} placeholder={["Size", "Colour", "Material"][index]} value={name} maxLength={40} onChange={(e) => onRename(e.target.value)} className="h-9 w-32 text-sm" />
+    <div className="flex flex-wrap items-start gap-3 rounded-control border border-line bg-canvas p-3">
+      <Input aria-label={`Name of option ${index + 1}`} placeholder={["Size", "Colour", "Material"][index]} value={name} maxLength={40} onChange={(e) => onRename(e.target.value)} className="w-32" />
       <div className="min-w-[200px] flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           {values.map((v) => (
@@ -177,7 +177,7 @@ function OptionRow({ index, name, values, canEdit, onRename, onAdd, onRemoveValu
                 // Enter adds the value instead of saving the whole product.
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
                 onBlur={add}
-                className="h-9 w-32 text-sm"
+                className="w-32"
               />
               <Button type="button" variant="ghost" size="sm" onClick={add}>Add</Button>
             </>

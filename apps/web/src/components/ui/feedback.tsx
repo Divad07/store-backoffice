@@ -54,7 +54,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
           {question.text && <div className="text-sm text-ink-soft">{question.text}</div>}
         </Dialog>
       )}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-center gap-2 sm:left-auto sm:right-6 sm:items-end">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-center gap-2">
         {toasts.map((t) => (
           <div key={t.id} className="pointer-events-auto flex max-w-sm items-start gap-2.5 rounded-panel bg-ink py-2.5 pl-3.5 pr-2 text-sm text-white shadow-overlay">
             {t.tone === "success" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#6fd3a8]" aria-hidden /> : <AlertCircle className="mt-0.5 size-4 shrink-0 text-[#ff9d9d]" aria-hidden />}

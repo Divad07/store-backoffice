@@ -1,12 +1,13 @@
 "use client";
 
-import { Plus, ShoppingBag } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
-import { DataTable, rowLink, type Column } from "@/components/ui/data-table";
+import { DataTable, rowLink, type Column, type View } from "@/components/ui/data-table";
 import { Alert, Select } from "@/components/ui/form";
+import { EmptyState, PageHeader } from "@/components/ui/page";
 import { formatPrice } from "@/lib/catalog";
 import { FULFILMENTS, orderError, PAYMENTS, type OrderSummary } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
@@ -15,6 +16,14 @@ import { formatDate, formatDateTime } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./order-badges";
 
 const FILTERS = ["q", "payment", "fulfilment"] as const;
+
+const VIEWS: View[] = [
+  { label: "All", filters: {} },
+  { label: "To fulfil", filters: { fulfilment: "unfulfilled" } },
+  { label: "Not paid", filters: { payment: "pending" } },
+  { label: "Delivered, not paid", filters: { payment: "pending", fulfilment: "delivered" } },
+  { label: "Shipped", filters: { fulfilment: "shipped" } },
+];
 
 const COLUMNS: Column<OrderSummary>[] = [
   {
@@ -31,7 +40,7 @@ const COLUMNS: Column<OrderSummary>[] = [
   {
     label: "Customer",
     main: true,
-    className: "max-sm:pl-5",
+    className: "max-sm:pl-[var(--page-x)]",
     sort: { by: "customer", first: "asc", asc: "A to Z", desc: "Z to A" },
     cell: (o) => (
       <>
@@ -78,14 +87,12 @@ export function OrderList() {
   if (!allowed) return <ModulePlaceholder moduleKey="orders" />;
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Orders</h1>
-          {!canEdit && <p className="mt-1 text-sm text-muted">You can look at orders but not change them.</p>}
-        </div>
-        {canEdit && <Button asChild><Link href="/orders/new"><Plus aria-hidden />New order</Link></Button>}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Orders"
+        description={!canEdit && "You can look at orders but not change them."}
+        actions={canEdit && <Button asChild><Link href="/orders/new"><Plus aria-hidden />New order</Link></Button>}
+      />
 
       {error != null && <Alert tone="error">{orderError(error, "The orders couldn't load. Try again.")}</Alert>}
 
@@ -95,6 +102,7 @@ export function OrderList() {
         defaultSort="number"
         noun="order"
         searchLabel="Search by number, name, email or phone"
+        views={VIEWS}
         filters={
           <>
             <Select aria-label="Payment" value={value("payment")} onChange={(e) => go({ payment: e.target.value })} className="w-auto min-w-[150px] max-sm:flex-1">
@@ -108,12 +116,9 @@ export function OrderList() {
           </>
         }
         empty={
-          <>
-            <ShoppingBag className="mx-auto size-8 text-faint" aria-hidden />
-            <p className="mt-3 text-base font-semibold text-ink">No orders yet</p>
-            <p className="mx-auto mt-1 max-w-[46ch]">Take an order by phone, message or in person, then follow it until it is paid and delivered.</p>
-            {canEdit && <Button asChild className="mt-5"><Link href="/orders/new">Add the first order</Link></Button>}
-          </>
+          <EmptyState title="No orders yet" action={canEdit && <Button asChild variant="secondary"><Link href="/orders/new">Add the first order</Link></Button>}>
+            Take an order by phone, message or in person, then follow it until it is paid and delivered.
+          </EmptyState>
         }
       />
     </div>

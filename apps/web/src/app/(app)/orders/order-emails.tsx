@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Alert, Select } from "@/components/ui/form";
-import { Panel, PanelHeader } from "@/components/ui/panel";
+import { useConfirm } from "@/components/ui/feedback";
+import { RailSection } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { emailError, type EmailSummary } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
@@ -15,6 +16,7 @@ import { EmailBadge } from "../marketing/marketing-heading";
 /** Emails the customer got about this order. `version` changes with the order, so a new email shows up by itself. */
 export function OrderEmails({ orderId, version, hasAddress }: { orderId: string; version: string; hasAddress: boolean }) {
   const { me } = useSession();
+  const confirm = useConfirm();
   const canEdit = me.permissions.orders === "edit";
   const [emails, setEmails] = useState<EmailSummary[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export function OrderEmails({ orderId, version, hasAddress }: { orderId: string;
 
   async function send() {
     const name = choices.find((c) => c.key === choice)?.name;
-    if (!name || !window.confirm(`Send "${name}" to the customer now?`)) return;
+    if (!name || !(await confirm({ title: `Send “${name}” now?`, text: "The customer gets this email straight away.", confirm: "Send email" }))) return;
     setBusy("new");
     setError(null);
     try {
@@ -68,9 +70,8 @@ export function OrderEmails({ orderId, version, hasAddress }: { orderId: string;
   }
 
   return (
-    <Panel>
-      <PanelHeader title="Emails to the customer" />
-      <div className="space-y-3 p-5 text-sm">
+    <RailSection title="Emails to the customer">
+      <div className="space-y-3">
         {error && <Alert tone="error">{error}</Alert>}
         {emails?.length === 0 && <p className="text-muted">{hasAddress ? "None sent about this order." : "This customer gave no email address."}</p>}
         {emails && emails.length > 0 && (
@@ -78,20 +79,20 @@ export function OrderEmails({ orderId, version, hasAddress }: { orderId: string;
             {emails.map((e) => (
               <li key={e.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
                 <p className="flex flex-wrap items-center justify-between gap-2">
-                  {canView(me.permissions, "marketing") ? <Link href={`/marketing/emails/${e.id}`} className="font-semibold hover:underline">{e.name}</Link> : <span className="font-semibold">{e.name}</span>}
+                  {canView(me.permissions, "marketing") ? <Link href={`/marketing/emails/${e.id}`} className="font-medium hover:underline">{e.name}</Link> : <span className="font-medium">{e.name}</span>}
                   <EmailBadge value={e.status} />
                 </p>
                 <p className="text-note text-muted">{formatDateTime(e.createdAt)}{e.resent && ", sent again"}</p>
                 {e.lastError && <p className="break-words text-note text-danger">{e.lastError}</p>}
                 {canEdit && e.toEmail && e.status !== "queued" && (
-                  <button type="button" disabled={busy !== null} onClick={() => resend(e)} className="text-note font-semibold text-primary hover:underline disabled:opacity-55">{busy === e.id ? "Sending…" : "Send again"}</button>
+                  <button type="button" disabled={busy !== null} onClick={() => resend(e)} className="text-note font-medium text-primary hover:underline disabled:opacity-55">{busy === e.id ? "Sending…" : "Send again"}</button>
                 )}
               </li>
             ))}
           </ul>
         )}
         {choices.length > 0 && (
-          <div className="flex gap-2 border-t border-line-soft pt-4">
+          <div className="flex gap-2 pt-1">
             <Select aria-label="Email to send" value={choice} onChange={(e) => setChoice(e.target.value)} className="min-w-0 flex-1">
               <option value="">Choose an email</option>
               {choices.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
@@ -100,6 +101,6 @@ export function OrderEmails({ orderId, version, hasAddress }: { orderId: string;
           </div>
         )}
       </div>
-    </Panel>
+    </RailSection>
   );
 }

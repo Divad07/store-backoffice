@@ -133,7 +133,7 @@ function Breadcrumbs() {
   const crumbs: { label: string; href?: string }[] = [];
   if (item) crumbs.push({ label: item.label, href: item.href });
   if (item && child) crumbs.push({ label: child.label, href: child.href });
-  if (title && !crumbs.some((c) => c.label === title)) crumbs.push({ label: title });
+  if (title && crumbs.at(-1)?.href !== pathname) crumbs.push({ label: title });
   const up = crumbs.at(-2);
 
   return (

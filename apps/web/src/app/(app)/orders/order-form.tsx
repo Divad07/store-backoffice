@@ -6,15 +6,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
-import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Alert, Field, Input } from "@/components/ui/form";
+import { PageHeader, PageMessage } from "@/components/ui/page";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { formatPrice } from "@/lib/catalog";
 import type { Customer, CustomerPage, CustomerSummary } from "@/lib/customers";
 import { orderError, type Order, type OrderProduct } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
+import { useUnsavedWarning } from "@/lib/use-unsaved";
+import { cn } from "@/lib/utils";
 import { AddressFields, emptyAddress, toDraft } from "../customers/addresses-editor";
 
 interface Line extends OrderProduct { quantity: string }
@@ -63,12 +65,7 @@ export function OrderForm() {
   const products = useResults<OrderProduct[]>(canEdit ? `/orders/products?q=${encodeURIComponent(productQuery.trim())}` : null);
 
   const started = Boolean(lines.length || contact.name || contact.email || contact.phone);
-  useEffect(() => {
-    if (!started || busy) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [started, busy]);
+  useUnsavedWarning(started && !busy);
 
   async function choose(id: string) {
     try {
@@ -90,13 +87,7 @@ export function OrderForm() {
 
   if (!canEdit) {
     if (!canView(me.permissions, "orders")) return <ModulePlaceholder moduleKey="orders" />;
-    return (
-      <div className="mx-auto max-w-xl py-16 text-center">
-        <h1 className="text-xl font-semibold">You can&apos;t add orders</h1>
-        <p className="mt-2 text-muted">Your role can look at orders but not change them. Ask the store owner if you need to.</p>
-        <Button asChild className="mt-6"><Link href="/orders">Back to orders</Link></Button>
-      </div>
-    );
+    return <PageMessage title="You can't add orders" href="/orders" link="Back to orders">Your role can look at orders but not change them. Ask the store owner if you need to.</PageMessage>;
   }
 
   function fail(text: string) {
@@ -169,11 +160,8 @@ export function OrderForm() {
   });
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-6">
-      <div>
-        <BackLink href="/orders">Back to orders</BackLink>
-        <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">New order</h1>
-      </div>
+    <div className="mx-auto max-w-[1200px] space-y-6">
+      <PageHeader title="New order" description="For an order taken by phone, message or in person." />
 
       <div ref={messages} className="empty:hidden">{error && <Alert tone="error">{error}</Alert>}</div>
 
@@ -182,11 +170,11 @@ export function OrderForm() {
           <Panel>
             <PanelHeader title="Products" description="Only live products can be ordered. Their stock goes down when you place the order." />
             {lines.length > 0 && (
-              <ul>
+              <ul className="mt-3 divide-y divide-line-soft border-y border-line-soft">
                 {lines.map((l) => (
-                  <li key={l.variantId} className="flex flex-wrap items-center gap-3 border-b border-line-soft px-5 py-3 text-sm">
+                  <li key={l.variantId} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
                     <span className="min-w-0 flex-1 basis-40">
-                      <span className="block break-words font-semibold">{nameOf(l)}</span>
+                      <span className="block break-words font-medium">{nameOf(l)}</span>
                       <span className="block text-note text-muted">{l.sku}, {formatPrice(l.price, me.currency)} each</span>
                       {quantityOf(l) > l.stock && <span className="block text-note text-warning">Only {l.stock} in stock</span>}
                     </span>
@@ -198,13 +186,13 @@ export function OrderForm() {
                       onChange={(e) => setLines(lines.map((other) => (other === l ? { ...l, quantity: e.target.value.trim() } : other)))}
                       className="w-20 text-right"
                     />
-                    <span className="min-w-[90px] text-right font-semibold">{money(Number(l.price) * quantityOf(l))}</span>
+                    <span className="min-w-[90px] text-right font-medium tabular-nums">{money(Number(l.price) * quantityOf(l))}</span>
                     <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${nameOf(l)}`} onClick={() => setLines(lines.filter((other) => other !== l))}><Trash2 aria-hidden /></Button>
                   </li>
                 ))}
               </ul>
             )}
-            <div className="space-y-3 p-5">
+            <div className="space-y-3 p-5 pt-3">
               <Input
                 type="search"
                 aria-label="Find a product"
@@ -217,12 +205,12 @@ export function OrderForm() {
               {products.error && <Alert tone="error">{products.error}</Alert>}
               {products.results?.length === 0 && <p className="text-sm text-muted">{productQuery.trim() ? "No live products match." : "There are no live products yet. Add them in the catalog first."}</p>}
               {products.results && products.results.length > 0 && (
-                <ul className="max-h-72 divide-y divide-line-soft overflow-y-auto rounded-control border border-line-soft">
+                <ul className="max-h-72 divide-y divide-line-soft overflow-y-auto rounded-control border border-line">
                   {products.results.map((p) => (
                     <li key={p.variantId} className="flex items-center gap-3 px-3 py-2 text-sm">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{nameOf(p)}</span>
-                        <span className={`block truncate text-note ${p.stock ? "text-muted" : "text-warning"}`}>{p.sku}, {p.stock ? `${p.stock.toLocaleString("en")} in stock` : "out of stock"}</span>
+                        <span className={cn("block truncate text-note", p.stock ? "text-muted" : "text-warning")}>{p.sku}, {p.stock ? `${p.stock.toLocaleString("en")} in stock` : "out of stock"}</span>
                       </span>
                       <span className="whitespace-nowrap">{formatPrice(p.price, me.currency)}</span>
                       <Button type="button" variant="secondary" size="sm" aria-label={`Add ${nameOf(p)}`} disabled={!p.stock} onClick={() => add(p)}><Plus aria-hidden />Add</Button>
@@ -235,7 +223,7 @@ export function OrderForm() {
 
           <Panel>
             <PanelHeader title="Customer" description={seesCustomers ? "Find someone you know, or type the details of a new buyer." : undefined} />
-            <div className="space-y-4 p-5">
+            <div className="space-y-4 p-5 pt-3">
               {seesCustomers && (
                 <div className="space-y-2">
                   <Input
@@ -249,7 +237,7 @@ export function OrderForm() {
                   {customers.error && <Alert tone="error">{customers.error}</Alert>}
                   {customers.results?.items.length === 0 && <p className="text-sm text-muted">No customers match. Type their details below.</p>}
                   {customers.results && customers.results.items.length > 0 && (
-                    <ul className="divide-y divide-line-soft rounded-control border border-line-soft">
+                    <ul className="divide-y divide-line-soft rounded-control border border-line">
                       {customers.results.items.map((c: CustomerSummary) => (
                         <li key={c.id}>
                           <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-canvas" onClick={() => choose(c.id)}>
@@ -263,13 +251,13 @@ export function OrderForm() {
                   {customerId && (
                     <p className="text-sm text-ink-soft">
                       This order will be linked to a saved customer.{" "}
-                      <button type="button" className="font-semibold text-primary hover:underline" onClick={() => { setCustomerId(null); setContact({ name: "", email: "", phone: "" }); setAddress(emptyAddress()); }}>Someone else</button>
+                      <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setCustomerId(null); setContact({ name: "", email: "", phone: "" }); setAddress(emptyAddress()); }}>Someone else</button>
                     </p>
                   )}
                 </div>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2"><Field label="Name" htmlFor="name"><Input {...contactInput("name")} maxLength={120} /></Field></div>
+                <div className="sm:col-span-2"><Field label="Name" htmlFor="name" required><Input {...contactInput("name")} maxLength={120} /></Field></div>
                 <Field label="Email" htmlFor="email"><Input {...contactInput("email")} type="email" maxLength={254} /></Field>
                 <Field label="Phone" htmlFor="phone"><Input {...contactInput("phone")} type="tel" maxLength={40} /></Field>
               </div>
@@ -278,7 +266,7 @@ export function OrderForm() {
 
           <Panel>
             <PanelHeader title="Delivery" />
-            <div className="space-y-5 p-5">
+            <div className="space-y-4 p-5 pt-3">
               <fieldset className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                 <legend className="sr-only">How the customer gets the order</legend>
                 <label className="flex items-center gap-2"><input type="radio" name="delivery" checked={deliver} onChange={() => setDeliver(true)} />Send to an address</label>
@@ -289,14 +277,14 @@ export function OrderForm() {
           </Panel>
         </div>
 
-        <Panel className="lg:sticky lg:top-6">
-          <PanelHeader title="Total" />
-          <div className="space-y-4 p-5">
+        <Panel className="lg:sticky lg:top-20">
+          <PanelHeader title="Summary" />
+          <div className="space-y-4 p-5 pt-3">
             <Field label="Shipping cost" htmlFor="shippingCost"><Input id="shippingCost" inputMode="decimal" placeholder="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></Field>
             <Field label="Discount" htmlFor="discount" hint="An amount to take off, not a percentage."><Input id="discount" inputMode="decimal" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
-            <dl className="space-y-1.5 border-t border-line-soft pt-4 text-sm">
+            <dl className="space-y-1.5 border-t border-line-soft pt-4 text-sm tabular-nums">
               <div className="flex justify-between gap-4"><dt className="text-muted">Products</dt><dd>{money(subtotal)}</dd></div>
-              <div className="flex justify-between gap-4 text-base font-semibold"><dt>Total</dt><dd>{total === null ? "—" : money(total)}</dd></div>
+              <div className="flex justify-between gap-4 border-t border-line pt-2 font-semibold"><dt>Total</dt><dd>{total === null ? "—" : money(total)}</dd></div>
             </dl>
             <Button type="submit" loading={busy} className="w-full">Place order</Button>
             <p className="text-note text-muted">The order starts as not paid. Mark it as paid when the money arrives.</p>

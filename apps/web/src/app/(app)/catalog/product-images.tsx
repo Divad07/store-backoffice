@@ -3,6 +3,7 @@
 import { ArrowLeft, ArrowRight, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/feedback";
 import { Alert, Input } from "@/components/ui/form";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
@@ -12,6 +13,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 /** Uploading, ordering and describing images. Every change is saved straight away. */
 export function ProductImages({ productId, images, onChange, canEdit }: { productId: string | null; images: ProductImage[]; onChange: (images: ProductImage[]) => void; canEdit: boolean }) {
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -56,6 +58,10 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
     void arrange(next);
   }
 
+  async function remove(image: ProductImage) {
+    if (await confirm({ title: "Delete this image?", text: "This can't be undone.", confirm: "Delete image", danger: true })) void run(() => api(`/catalog/images/${image.id}`, { method: "DELETE" }));
+  }
+
   return (
     <Panel>
       <PanelHeader
@@ -81,7 +87,7 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
           if (files.length) void upload(files);
         }}
       />
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 p-5 pt-3">
         {error && <Alert tone="error">{error}</Alert>}
         {!productId && <p className="text-sm text-muted">Create the product first, then add its images here.</p>}
         {productId && images.length === 0 && <p className="text-sm text-muted">No images yet.</p>}
@@ -109,15 +115,15 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
                 />
                 {canEdit && (
                   <div className="flex gap-1">
-                    <Button type="button" variant="ghost" size="icon" className="size-8" disabled={busy || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move image ${i + 1} earlier`}><ArrowLeft /></Button>
-                    <Button type="button" variant="ghost" size="icon" className="size-8" disabled={busy || i === images.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move image ${i + 1} later`}><ArrowRight /></Button>
+                    <Button type="button" variant="ghost" size="icon" disabled={busy || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move image ${i + 1} earlier`}><ArrowLeft /></Button>
+                    <Button type="button" variant="ghost" size="icon" disabled={busy || i === images.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move image ${i + 1} later`}><ArrowRight /></Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="ml-auto size-8 hover:text-danger"
+                      className="ml-auto hover:text-danger"
                       disabled={busy}
-                      onClick={() => { if (window.confirm("Delete this image?")) void run(() => api(`/catalog/images/${image.id}`, { method: "DELETE" })); }}
+                      onClick={() => remove(image)}
                       aria-label={`Delete image ${i + 1}`}
                     >
                       <Trash2 />
