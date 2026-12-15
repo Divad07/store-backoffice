@@ -5,10 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Alert, Input } from "@/components/ui/form";
+import { Pager } from "@/components/ui/pager";
 import { api } from "@/lib/api";
 import { contentError, mediaThumbUrl, mediaUrl, type Media, type MediaPage } from "@/lib/content";
 import { cn } from "@/lib/utils";
-import { Pager } from "./content-heading";
 import { IMAGE_TYPES, useMediaUpload } from "./use-media-upload";
 
 /** Shows the chosen library image, with buttons to choose another. Inside a disabled fieldset it is view only. */

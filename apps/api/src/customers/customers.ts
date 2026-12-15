@@ -12,15 +12,20 @@ const MAX_TAGS = 20;
 
 const requiredText = (max: number, label: string) =>
   z.string(`Enter ${label}`).trim().min(1, `Enter ${label}`).max(max, `Use ${max} characters or fewer for ${label}`);
-const optionalText = (max: number, label: string) =>
+export const optionalText = (max: number, label: string) =>
   z.string().trim().max(max, `Use ${max} characters or fewer for ${label}`).nullish().transform((v) => v || null);
 
 /** "+63 (917) 123-4567" → "+639171234567" */
 export const plainPhone = (text: string) => (text.trim().startsWith("+") ? "+" : "") + text.replace(/\D/g, "");
 export const looksLikePhone = (text: string) => /^[+()\d\s.-]+$/.test(text);
 
-const addressSchema = z.object({
-  id: z.string().optional(),
+/** Numbers are stored as digits. Without the leading 0, "0917 123" also finds +63917123…. */
+export function phoneSearch(q: string): string | null {
+  const digits = looksLikePhone(q) ? q.replace(/\D/g, "").replace(/^0+/, "") : "";
+  return digits.length >= 3 ? digits : null;
+}
+
+export const addressFields = {
   recipient: optionalText(120, "the recipient"),
   line1: requiredText(120, "the street address"),
   line2: optionalText(120, "the apartment, suite or floor"),
@@ -28,17 +33,23 @@ const addressSchema = z.object({
   region: optionalText(80, "the state, province or region"),
   postalCode: optionalText(20, "the postal code"),
   country: z.string("Choose a country").trim().toUpperCase().refine(isCountry, "Choose a country from the list"),
-});
+};
+const addressSchema = z.object({ id: z.string().optional(), ...addressFields });
+
+/** Shared with orders, which keep their own copy of these. */
+export const contactFields = {
+  name: requiredText(120, "a name"),
+  email: optionalText(254, "the email address")
+    .transform((v) => v?.toLowerCase() ?? null)
+    .refine((v) => v === null || z.email().safeParse(v).success, "Enter a valid email address"),
+  phone: optionalText(40, "the phone number")
+    .refine((v) => v === null || (looksLikePhone(v) && v.replace(/\D/g, "").length >= 5), "Enter a valid phone number: digits, spaces and + ( ) - only")
+    .transform((v) => v && plainPhone(v)),
+};
 
 export const customerSchema = z
   .object({
-    name: requiredText(120, "a name"),
-    email: optionalText(254, "the email address")
-      .transform((v) => v?.toLowerCase() ?? null)
-      .refine((v) => v === null || z.email().safeParse(v).success, "Enter a valid email address"),
-    phone: optionalText(40, "the phone number")
-      .refine((v) => v === null || (looksLikePhone(v) && v.replace(/\D/g, "").length >= 5), "Enter a valid phone number: digits, spaces and + ( ) - only")
-      .transform((v) => v && plainPhone(v)),
+    ...contactFields,
     tags: z
       .array(requiredText(40, "a tag"))
       .max(MAX_TAGS, `A customer can have up to ${MAX_TAGS} tags`)
@@ -86,14 +97,15 @@ export const toDetail = (c: FullCustomer) => ({
 /**
  * Everything the store holds about one person, for a GDPR access request. Notes are about the
  * customer, so they are included; who wrote them is staff data, so it isn't.
- * When orders, tickets or consent are added, add them here too.
+ * When tickets or consent are added, add them here too.
  */
-export const toPersonalData = (c: FullCustomer, store: string) => ({
+export const toPersonalData = (c: FullCustomer, orders: object[], store: string) => ({
   store,
   exportedAt: new Date(),
   customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags, createdAt: c.createdAt, updatedAt: c.updatedAt },
   addresses: c.addresses.map(toAddress).map(({ id: _, ...address }) => address),
   notes: c.notes.map((n) => ({ text: n.text, createdAt: n.createdAt })),
+  orders,
 });
 
 /** Every tag in use, with how many customers have it. */

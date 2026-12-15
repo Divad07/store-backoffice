@@ -98,7 +98,7 @@ async function signInWith2fa(c, email, password, secret) {
 
   const { secret: ownerSecret } = await enable2fa(owner, OWNER.password);
   r = await owner.req("GET", "/api/dashboard/summary");
-  ok(r.status === 200 && r.json?.sample === true, "Dashboard opens after 2FA setup", r.status);
+  ok(r.status === 200 && r.json?.salesByDay?.length === 14, "Dashboard opens after 2FA setup", r.status);
 
   // --- Logout ends the session on the server ---
   const tokenBefore = owner.jar.get("backoffice.session_token");

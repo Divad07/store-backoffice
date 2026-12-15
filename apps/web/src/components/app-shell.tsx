@@ -5,7 +5,7 @@ import { ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ALL_NAV, NAV_GROUPS, canView } from "@/lib/permissions";
+import { ALL_NAV, NAV_GROUPS, canView, type NavItem } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { useSession } from "./session-provider";
 import { StoreMark } from "./store-mark";
@@ -74,26 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div key={group.label}>
                 <p className="px-3 pb-1.5 text-xs font-medium text-white/40">{group.label}</p>
                 <ul className="space-y-0.5">
-                  {items.map((item) => {
-                    const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-                    const Icon = item.icon;
-                    return (
-                      <li key={item.key}>
-                        <Link
-                          href={item.href}
-                          aria-current={active ? "page" : undefined}
-                          className={cn(
-                            "group flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium",
-                            active ? "bg-white/[0.09] text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white",
-                          )}
-                        >
-                          <Icon className={cn("size-[18px]", active ? "text-[#7fc4ae]" : "text-white/40 group-hover:text-white/70")} aria-hidden />
-                          {item.label}
-                          {me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports" && <span className="ml-auto text-[11px] text-white/35">view only</span>}
-                        </Link>
-                      </li>
-                    );
-                  })}
+                  {items.map((item) => <NavEntry key={item.key} item={item} viewOnly={me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports"} />)}
                 </ul>
               </div>
             );
@@ -138,6 +119,71 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="px-4 py-6 sm:px-8 sm:py-8">{children}</main>
       </div>
     </div>
+  );
+}
+
+const isUnder = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+/** A sidebar link. One with sub-items opens when you go there, and can be opened or closed with its arrow. */
+function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
+  const pathname = usePathname();
+  const active = item.href === "/" ? pathname === "/" : isUnder(pathname, item.href);
+  const [open, setOpen] = useState(active);
+  useEffect(() => setOpen(active), [active]);
+  // The closest match: a product's page belongs to Products, the category page only to Categories.
+  const child = item.children?.filter((c) => isUnder(pathname, c.href)).sort((a, b) => b.href.length - a.href.length)[0];
+  const highlighted = active && !(child && open);
+  const Icon = item.icon;
+
+  return (
+    <li>
+      <div className="relative">
+        <Link
+          href={item.href}
+          aria-current={active && !child ? "page" : undefined}
+          className={cn(
+            "group flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium",
+            item.children && "pr-10",
+            highlighted && "bg-white/[0.09]",
+            active ? "text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white",
+          )}
+        >
+          <Icon className={cn("size-[18px]", active ? "text-[#7fc4ae]" : "text-white/40 group-hover:text-white/70")} aria-hidden />
+          {item.label}
+          {viewOnly && <span className="ml-auto text-[11px] text-white/35">view only</span>}
+        </Link>
+        {item.children && (
+          <button
+            type="button"
+            className="absolute right-1 top-1 grid size-7 place-items-center rounded text-white/45 hover:bg-white/[0.08] hover:text-white"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            aria-controls={`nav-${item.key}`}
+            aria-label={`${item.label} submenu`}
+          >
+            <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden />
+          </button>
+        )}
+      </div>
+      {item.children && (
+        <ul id={`nav-${item.key}`} hidden={!open} className="ml-[21px] mt-0.5 space-y-0.5 border-l border-white/10 pl-3">
+          {item.children.map((c) => (
+            <li key={c.href}>
+              <Link
+                href={c.href}
+                aria-current={c === child ? "page" : undefined}
+                className={cn(
+                  "block rounded-[var(--radius-control)] px-3 py-1.5 text-[13px] font-medium",
+                  c === child ? "bg-white/[0.09] text-white" : "text-white/60 hover:bg-white/[0.05] hover:text-white",
+                )}
+              >
+                {c.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 

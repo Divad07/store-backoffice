@@ -94,8 +94,11 @@ const total = async (query) => (await owner("GET", `/catalog/products?${query}`)
 ok((await total("q=tee-m")) === 1, "Search finds a SKU, ignoring case");
 ok((await total(`group=${clothing}`)) === 1, "A category also finds products in its sub-categories");
 ok((await total("status=draft")) === 1 && (await total("stock=low")) === 2 && (await total("stock=out")) === 1, "Status and stock filters work");
+const skus = async (query) => (await owner("GET", `/catalog/products?${query}`)).json?.items.map((p) => p.sku ?? "TEE").join();
+ok((await skus("sort=price")) === "CAP,TEE" && (await skus("sort=price&dir=desc")) === "TEE,CAP" && (await skus("sort=stock")) === "CAP,TEE" && (await skus("sort=stock&dir=desc")) === "TEE,CAP", "Products sort by lowest price and total stock");
+ok((await skus("sort=status")) === "CAP,TEE" && (await skus("sort=status&dir=desc")) === "TEE,CAP" && (await skus("sort=stock&q=tee-m")) === "TEE" && (await skus("sort=price&pageSize=1&page=2")) === "TEE", "Sorting works together with search and pages");
 r = await owner("GET", "/dashboard/summary");
-ok(r.json?.kpis?.lowStockCount === 1 && r.json.lowStock[0].sku === "TEE-S", "The dashboard shows real low stock, without drafts", r.json?.lowStock);
+ok(r.json?.lowStockCount === 1 && r.json.lowStock[0].sku === "TEE-S", "The dashboard shows real low stock, without drafts", r.json?.lowStock);
 
 // --- Images ---
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");

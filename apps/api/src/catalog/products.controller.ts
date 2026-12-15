@@ -17,20 +17,46 @@ const listSchema = z.object({
   status: z.enum(["draft", "live"]).optional(),
   stock: z.enum(["low", "out"]).optional(),
   group: z.string().optional(),
-  sort: z.enum(["updated", "title", "newest"]).default("updated"),
+  sort: z.enum(["updated", "title", "newest", "status", "price", "stock"]).default("updated"),
+  // Left out = the usual direction for that column.
+  dir: z.enum(["asc", "desc"]).optional(),
 });
-const ORDER: Record<"updated" | "title" | "newest", Prisma.ProductOrderByWithRelationInput[]> = {
-  updated: [{ updatedAt: "desc" }, { id: "asc" }],
-  title: [{ title: "asc" }, { id: "asc" }],
-  newest: [{ createdAt: "desc" }, { id: "asc" }],
+type Direction = Prisma.SortOrder | undefined;
+const ORDER: Record<"updated" | "title" | "newest" | "status", (dir: Direction) => Prisma.ProductOrderByWithRelationInput[]> = {
+  updated: (dir = "desc") => [{ updatedAt: dir }, { id: "asc" }],
+  title: (dir = "asc") => [{ title: dir }, { id: "asc" }],
+  newest: (dir = "desc") => [{ createdAt: dir }, { id: "asc" }],
+  status: (dir = "asc") => [{ status: dir }, { title: "asc" }, { id: "asc" }],
 };
+const listInclude = {
+  variants: { select: { sku: true, price: true, stock: true } },
+  images: { select: { id: true, alt: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: 1 },
+  groups: { where: { group: { kind: "CATEGORY" } }, select: { group: { select: { name: true } } } },
+} satisfies Prisma.ProductInclude;
+
+/**
+ * One page of products by lowest price or total stock. Both belong to the variants, so the database
+ * adds those up first. Every product has a variant, so none is missed.
+ */
+async function byVariants(where: Prisma.ProductWhereInput, sort: "price" | "stock", dir: Prisma.SortOrder, skip: number, take: number) {
+  const ranked = await prisma.productVariant.groupBy({
+    by: ["productId"],
+    where: { product: where },
+    orderBy: [sort === "price" ? { _min: { price: dir } } : { _sum: { stock: dir } }, { productId: "asc" }],
+    skip,
+    take,
+  });
+  const ids = ranked.map((r) => r.productId);
+  const found = new Map((await prisma.product.findMany({ where: { id: { in: ids } }, include: listInclude })).map((p) => [p.id, p]));
+  return ids.flatMap((id) => found.get(id) ?? []);
+}
 
 @Controller("catalog/products")
 export class ProductsController {
   @Get()
   @RequirePermission("catalog", "view")
   async list(@Query() query: unknown) {
-    const { page, pageSize, q, status, stock, group, sort } = parse(listSchema, query);
+    const { page, pageSize, q, status, stock, group, sort, dir } = parse(listSchema, query);
     const where: Prisma.ProductWhereInput = {
       ...(status ? { status: status === "live" ? "LIVE" : "DRAFT" } : {}),
       // Any variant counts. "Low" includes sold out, like "Running low" on the dashboard.
@@ -46,19 +72,12 @@ export class ProductsController {
           }
         : {}),
     };
+    const skip = (page - 1) * pageSize;
     const [total, rows, digits] = await Promise.all([
       prisma.product.count({ where }),
-      prisma.product.findMany({
-        where,
-        orderBy: ORDER[sort],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        include: {
-          variants: { select: { sku: true, price: true, stock: true } },
-          images: { select: { id: true, alt: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: 1 },
-          groups: { where: { group: { kind: "CATEGORY" } }, select: { group: { select: { name: true } } } },
-        },
-      }),
+      sort === "price" || sort === "stock"
+        ? byVariants(where, sort, dir ?? "asc", skip, pageSize)
+        : prisma.product.findMany({ where, orderBy: ORDER[sort](dir), skip, take: pageSize, include: listInclude }),
       currencyDigits(),
     ]);
     const items = rows.map((p) => {

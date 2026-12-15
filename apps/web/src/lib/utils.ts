@@ -14,6 +14,10 @@ export function formatDateTime(value: string | Date | null | undefined) {
   return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
+export function formatDate(value: string | Date) {
+  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(value));
+}
+
 export function timeAgo(value: string | Date) {
   const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60_000);
   if (minutes < 1) return "just now";

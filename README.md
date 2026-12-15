@@ -112,9 +112,10 @@ label stays on `STORE_NAME`, so existing 2FA entries on staff phones keep their 
 
 The dashboard shell has all nine modules in the sidebar (filtered by role). The home screen
 shows today's orders and revenue, a 14-day revenue chart, latest orders, low stock and open
-tickets. Low stock is real, from the catalog. **The other numbers are sample data** from
-`GET /api/dashboard/summary`, clearly labelled on screen, until Orders and Support exist. Each unbuilt module
-has a page saying what it will do and which phase it belongs to.
+tickets. Days follow the store's time zone, and revenue counts on the day an order was marked as paid.
+Roles without access to Orders or Reports don't see sales. **Support tickets are sample data**,
+labelled on screen, until Support exists. Each unbuilt module has a page saying what it will do and
+which phase it belongs to.
 
 ## What's built: catalog
 
@@ -171,13 +172,41 @@ Contact details, addresses, tags, internal notes, and GDPR export and delete, un
 - **Tags** are free text, up to 20 per customer; the list can be filtered by tag.
 - **Notes** show who wrote them and when. They are saved on their own, apart from the customer.
 - **Export data** downloads everything held about one person as JSON, notes included, without staff names.
-  Add orders, tickets and consent to `toPersonalData` in [customers.ts](apps/api/src/customers/customers.ts) when they exist.
-- **Delete** erases the customer, addresses and notes for good. The audit log records customers by id only,
+  Their orders are included. Add tickets and consent to `toPersonalData` in [customers.ts](apps/api/src/customers/customers.ts) when they exist.
+- **Delete** erases the customer, addresses and notes for good. Their orders stay for the accounts, without name, contact details,
+  address or notes. It is refused while an order is still open. The audit log records customers by id only,
   never by name or contact details, so nothing personal stays behind there. Database backups are not changed.
 - Like products, a save is refused if someone else changed the customer in the meantime.
 
-Order history and lifetime value need the Orders module; the customer page has a place for them. Customers are
+The customer page shows order history and lifetime value (paid, after refunds) to roles that can see Orders. Customers are
 added by staff: there is no store sign-up or CSV import yet.
+
+## What's built: orders
+
+Orders taken by staff (phone, message, in person), under *Orders*. Orders *view* can look; *edit* can do the rest.
+The rules are in [orders.ts](apps/api/src/orders/orders.ts).
+
+- **Placing.** Live products only, at the catalog price, plus a shipping cost and a discount amount. Names, address and
+  prices are copied into the order, so later changes to the customer or product don't alter it. Numbers start at #1001.
+- **Stock** goes down when the order is placed and can't go below 0, even if two people sell the last one at once. It
+  comes back when the order is cancelled, or returned if staff choose so. A product screen opened before
+  a sale must be reloaded before saving, so it can't put the old stock back.
+- **Money and goods are separate.** Payment: not paid, paid, partly refunded, refunded. Delivery: to fulfil, shipped,
+  delivered, returned, cancelled. An order can ship before it is paid (cash on delivery). A paid order must be refunded before
+  it is cancelled.
+- **Nothing is charged or sent.** *Mark as paid* and *Refund* only record what staff did; no payment provider is connected.
+- An action is refused if someone else changed the order in the meantime, so pressing Refund twice refunds once.
+- **Notes** are for staff. The audit log records each step by order number and amount, never who bought.
+
+Not built yet: card payments, shipping labels, invoices, emails to customers, and changing the products or address of a placed
+order (cancel it and place a new one).
+
+## Lists
+
+Orders, customers and products share one table, [data-table.tsx](apps/web/src/components/ui/data-table.tsx): click a column
+to sort, click again to reverse. Searching, sorting and paging happen in the database over every row, and the browser gets
+one page (25, 50 or 100 rows), so lists stay quick with thousands of rows. Use it with
+[useList](apps/web/src/lib/use-list.ts) for new lists.
 
 ## Development mode: see changes as you save
 
@@ -208,7 +237,8 @@ apps/
     src/catalog/               Products, variants, images, categories, CSV import and export
     src/content/               Pages, banners, blog posts and the media library
     src/customers/             Customers, addresses, tags, notes, GDPR export and delete
-    src/dashboard/             Dashboard summary (real low stock, sample data for the rest)
+    src/orders/                Orders, stock, payment, refunds, fulfilment, notes
+    src/dashboard/             Dashboard summary (real sales and low stock, sample support tickets)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
   web/                         Next.js dashboard
@@ -284,6 +314,16 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:customers
 ```
 
+### Running the end-to-end orders test
+
+Like the catalog test, against a **throwaway** stack with no orders or products. Run it on the day it was started, since it
+checks today's numbers on the dashboard:
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:orders
+```
+
 ## Configuration
 
 See `.env.example`. The sign-in rules default to the plan (`SESSION_IDLE_MINUTES=30`,
@@ -295,7 +335,7 @@ use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 
 ## Next steps (from the roadmap)
 
-1. Orders, with Stripe payments, shipping labels and transactional email; then order history and lifetime value on customers.
+1. Stripe payments, shipping labels, invoices and emails to customers for orders.
 2. Discount codes, basic sales reports.
 3. More content: navigation menus, scheduled publishing for pages and banners.
 

@@ -54,7 +54,17 @@ export type AuditAction =
   | "CUSTOMER_DELETED"
   | "CUSTOMER_EXPORTED"
   | "CUSTOMER_NOTE_ADDED"
-  | "CUSTOMER_NOTE_DELETED";
+  | "CUSTOMER_NOTE_DELETED"
+  // Order entries hold the number and amounts, never who bought.
+  | "ORDER_CREATED"
+  | "ORDER_PAID"
+  | "ORDER_REFUNDED"
+  | "ORDER_SHIPPED"
+  | "ORDER_DELIVERED"
+  | "ORDER_RETURNED"
+  | "ORDER_CANCELLED"
+  | "ORDER_NOTE_ADDED"
+  | "ORDER_NOTE_DELETED";
 
 export interface AuditEntry {
   action: AuditAction;

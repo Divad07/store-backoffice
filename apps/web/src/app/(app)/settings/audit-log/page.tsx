@@ -74,6 +74,15 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   CUSTOMER_EXPORTED: { label: "Customer data exported", tone: "warn" },
   CUSTOMER_NOTE_ADDED: { label: "Customer note added", tone: "neutral" },
   CUSTOMER_NOTE_DELETED: { label: "Customer note deleted", tone: "warn" },
+  ORDER_CREATED: { label: "Order placed", tone: "neutral" },
+  ORDER_PAID: { label: "Order paid", tone: "good" },
+  ORDER_REFUNDED: { label: "Order refunded", tone: "warn" },
+  ORDER_SHIPPED: { label: "Order shipped", tone: "neutral" },
+  ORDER_DELIVERED: { label: "Order delivered", tone: "neutral" },
+  ORDER_RETURNED: { label: "Order returned", tone: "warn" },
+  ORDER_CANCELLED: { label: "Order cancelled", tone: "warn" },
+  ORDER_NOTE_ADDED: { label: "Order note added", tone: "neutral" },
+  ORDER_NOTE_DELETED: { label: "Order note deleted", tone: "warn" },
   STAFF_DISABLED: { label: "Account disabled", tone: "bad" },
   STAFF_ENABLED: { label: "Account enabled", tone: "neutral" },
   STAFF_SESSIONS_ENDED: { label: "Sessions ended by owner", tone: "neutral" },
@@ -171,6 +180,7 @@ export default function AuditLogPage() {
 /** What a catalog or content event was about: the product, page, post, banner or image, and for prices the old and new amounts. */
 function RecordDetail({ entry }: { entry: Entry }) {
   if (entry.action.startsWith("CUSTOMER_")) return <CustomerDetail entry={entry} />;
+  if (entry.action.startsWith("ORDER_")) return <OrderDetail entry={entry} />;
   if (!/^(PRODUCT_|PRICE_|CATALOG_|PAGE_|BANNER_|BLOG_POST_|MEDIA_)/.test(entry.action) || !entry.metadata) return null;
   const m = entry.metadata as { name?: string; status?: string; image?: string; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
   const prices = m.prices ?? [];
@@ -195,6 +205,17 @@ function CustomerDetail({ entry }: { entry: Entry }) {
       {entry.action === "CUSTOMER_DELETED"
         ? <p className="break-all">Record {entry.targetId}</p>
         : <Link href={`/customers/${entry.targetId}`} className="font-semibold text-shelf hover:underline">Open customer</Link>}
+    </div>
+  );
+}
+
+function OrderDetail({ entry }: { entry: Entry }) {
+  const m = (entry.metadata ?? {}) as { number?: number; amount?: string; restocked?: boolean };
+  return (
+    <div className="mt-1 max-w-[320px] text-[13px] text-muted">
+      {m.amount && <p>{m.amount}</p>}
+      {m.restocked !== undefined && <p>{m.restocked ? "Products put back in stock" : "Products not put back in stock"}</p>}
+      <Link href={`/orders/${entry.targetId}`} className="font-semibold text-shelf hover:underline">Open order #{m.number}</Link>
     </div>
   );
 }

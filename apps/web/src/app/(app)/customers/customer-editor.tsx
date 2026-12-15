@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
+import { Notes } from "@/components/notes";
 import { useSession } from "@/components/session-provider";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { customerError, type Customer, type Tag } from "@/lib/customers";
 import { canView } from "@/lib/permissions";
 import { cn, formatDateTime } from "@/lib/utils";
 import { AddressesEditor, toDraft, type AddressDraft } from "./addresses-editor";
-import { CustomerNotes } from "./customer-notes";
+import { CustomerOrdersPanel } from "./customer-orders";
 import { TagsField } from "./tags-field";
 
 interface Form {
@@ -193,14 +194,9 @@ export function CustomerEditor({ customerId }: { customerId: string | null }) {
 
               <AddressesEditor addresses={form.addresses} onChange={(addresses) => change({ addresses })} canEdit={canEdit} />
 
-              {saved && (
-                <Panel>
-                  <PanelHeader title="Orders" />
-                  <p className="px-5 py-5 text-sm text-muted">Order history and lifetime value will show here once Orders is built.</p>
-                </Panel>
-              )}
+              {saved && canView(me.permissions, "orders") && <CustomerOrdersPanel customerId={saved.id} canAdd={me.permissions.orders === "edit"} />}
 
-              {saved && <CustomerNotes customerId={saved.id} initial={saved.notes} canEdit={canEdit} />}
+              {saved && <Notes path={`/customers/${saved.id}/notes`} initial={saved.notes} canEdit={canEdit} placeholder="Prefers deliveries after 5 pm" description="Only staff see these, but they are part of the customer's data export." />}
             </div>
 
             <div className="space-y-6">
@@ -217,7 +213,7 @@ export function CustomerEditor({ customerId }: { customerId: string | null }) {
                   <div className="space-y-3 p-5 text-sm">
                     {confirmDelete ? (
                       <>
-                        <p><strong className="font-semibold">Delete {saved.name}?</strong> Their contact details, addresses, tags and notes are erased. This can&apos;t be undone.</p>
+                        <p><strong className="font-semibold">Delete {saved.name}?</strong> Their contact details, addresses, tags and notes are erased. Their orders stay for your accounts, without their name or contact details. This can&apos;t be undone.</p>
                         <div className="flex flex-wrap gap-2">
                           <Button type="button" variant="danger" size="sm" loading={busy} onClick={remove}>Delete customer</Button>
                           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmDelete(false)}>Keep them</Button>

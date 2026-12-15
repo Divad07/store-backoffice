@@ -26,6 +26,8 @@ export interface NavItem {
   /** What this module will do, shown until the module is built. */
   summary: string;
   phase: string;
+  /** Screens listed under this one in the sidebar. They need the same access. */
+  children?: { label: string; href: string }[];
 }
 
 /** The nine modules from the plan, grouped the way staff think about them. */
@@ -46,15 +48,27 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Store",
     items: [
-      { key: "catalog", label: "Catalog", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP" },
-      { key: "content", label: "Content", href: "/content", icon: FileText, summary: "Pages, homepage banners, blog posts and a media library; menus follow.", phase: "MVP" },
+      { key: "catalog", label: "Catalog", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP", children: [
+        { label: "Products", href: "/catalog" },
+        { label: "Categories", href: "/catalog/categories" },
+      ] },
+      { key: "content", label: "Content", href: "/content", icon: FileText, summary: "Pages, homepage banners, blog posts and a media library; menus follow.", phase: "MVP", children: [
+        { label: "Pages and banners", href: "/content" },
+        { label: "Blog posts", href: "/content/posts" },
+        { label: "Media library", href: "/content/media" },
+      ] },
     ],
   },
   {
     label: "Manage",
     items: [
       { key: "reports", label: "Reports", href: "/reports", icon: BarChart3, summary: "Sales by day and product first; customer cohorts and channel reports follow, all exportable to CSV.", phase: "MVP: basic sales" },
-      { key: "settings", label: "Settings", href: "/settings", icon: Settings, summary: "", phase: "MVP" },
+      { key: "settings", label: "Settings", href: "/settings", icon: Settings, summary: "", phase: "MVP", children: [
+        { label: "Store details", href: "/settings/store" },
+        { label: "Staff", href: "/settings/staff" },
+        { label: "Roles and permissions", href: "/settings/roles" },
+        { label: "Audit log", href: "/settings/audit-log" },
+      ] },
     ],
   },
 ];

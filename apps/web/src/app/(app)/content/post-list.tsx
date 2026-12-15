@@ -9,11 +9,12 @@ import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Alert, Input, Select } from "@/components/ui/form";
 import { Panel } from "@/components/ui/panel";
+import { Pager } from "@/components/ui/pager";
 import { api } from "@/lib/api";
 import { contentError, isScheduled, mediaThumbUrl, type PostPage, type PostSummary } from "@/lib/content";
 import { canView } from "@/lib/permissions";
 import { cn, formatDateTime, timeAgo } from "@/lib/utils";
-import { ContentHeading, Pager, StatusBadge } from "./content-heading";
+import { ContentHeading, StatusBadge } from "./content-heading";
 import { FilterChips, PageCheckbox } from "./list-tools";
 
 const FILTERS = ["q", "status", "category", "sort", "page"] as const;

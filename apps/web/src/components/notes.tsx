@@ -9,8 +9,8 @@ import { api } from "@/lib/api";
 import { customerError, type Note } from "@/lib/customers";
 import { formatDateTime } from "@/lib/utils";
 
-/** Notes are saved straight away, apart from the rest of the customer. */
-export function CustomerNotes({ customerId, initial, canEdit }: { customerId: string; initial: Note[]; canEdit: boolean }) {
+/** Internal notes on a customer or an order, saved straight away. `path` is where the API keeps them. */
+export function Notes({ path, initial, canEdit, placeholder, description }: { path: string; initial: Note[]; canEdit: boolean; placeholder: string; description: string }) {
   const [notes, setNotes] = useState(initial);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export function CustomerNotes({ customerId, initial, canEdit }: { customerId: st
     setBusy("add");
     setError(null);
     try {
-      const note = await api<Note>(`/customers/${customerId}/notes`, { method: "POST", json: { text } });
+      const note = await api<Note>(path, { method: "POST", json: { text } });
       setNotes((list) => [note, ...list]);
       setText("");
     } catch (err) {
@@ -42,7 +42,7 @@ export function CustomerNotes({ customerId, initial, canEdit }: { customerId: st
     setBusy(note.id);
     setError(null);
     try {
-      await api(`/customers/${customerId}/notes/${note.id}`, { method: "DELETE" });
+      await api(`${path}/${note.id}`, { method: "DELETE" });
       setNotes((list) => list.filter((n) => n.id !== note.id));
     } catch (err) {
       setError(customerError(err, "The note couldn't be deleted. Try again."));
@@ -52,12 +52,12 @@ export function CustomerNotes({ customerId, initial, canEdit }: { customerId: st
 
   return (
     <Panel>
-      <PanelHeader title="Notes" description="Only staff see these, but they are part of the customer's data export." />
+      <PanelHeader title="Notes" description={description} />
       <div className="space-y-3 p-5">
         {error && <Alert tone="error">{error}</Alert>}
         {canEdit && (
           <>
-            <Textarea aria-label="New note" rows={3} maxLength={5000} placeholder="Prefers deliveries after 5 pm" value={text} disabled={busy === "add"} onChange={(e) => setText(e.target.value)} />
+            <Textarea aria-label="New note" rows={3} maxLength={5000} placeholder={placeholder} value={text} disabled={busy === "add"} onChange={(e) => setText(e.target.value)} />
             <Button type="button" variant="secondary" size="sm" loading={busy === "add"} disabled={!unsaved || busy !== null} onClick={add}>Add note</Button>
           </>
         )}

@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/utils";
 interface Point {
   date: string;
   revenue: number;
-  orders: number;
+  paidOrders: number;
 }
 
 const H = 240;
@@ -29,7 +29,8 @@ export function SalesChart({ data, currency }: { data: Point[]; currency: string
   const labelEvery = W < 520 ? 4 : 2;
 
   const { xs, ys, ticks, path, area } = useMemo(() => {
-    const max = Math.max(...data.map((d) => d.revenue));
+    // Before the first sale every day is 0; the axis still needs a height.
+    const max = Math.max(...data.map((d) => d.revenue)) || 100;
     const step = niceStep(max / 4);
     const top = Math.ceil(max / step) * step;
     const innerW = W - PAD.left - PAD.right;
@@ -105,7 +106,7 @@ export function SalesChart({ data, currency }: { data: Point[]; currency: string
           style={{ left: `${(xs[hover]! / W) * 100}%`, transform: `translateX(${hover > data.length / 2 ? "calc(-100% - 12px)" : "12px"})` }}
         >
           <p className="font-semibold">{new Date(active.date + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</p>
-          <p className="text-ink-soft">{formatMoney(active.revenue, currency)} from {active.orders} orders</p>
+          <p className="text-ink-soft">{formatMoney(active.revenue, currency)} from {active.paidOrders} {active.paidOrders === 1 ? "order" : "orders"}</p>
         </div>
       )}
     </div>

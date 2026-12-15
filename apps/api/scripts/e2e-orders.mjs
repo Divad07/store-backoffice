@@ -1,0 +1,208 @@
+// End-to-end check of orders: placing, stock, payment, shipping, refunds, returns, cancelling, search, permissions, dashboard, GDPR, audit log.
+// Usage: API_URL=http://localhost:3000 node scripts/e2e-orders.mjs
+// Expects no orders or products, REQUIRE_2FA=false and SEED_STAFF=true (see README). Use a throwaway database.
+const API = process.env.API_URL ?? "http://localhost:4000";
+const ORIGIN = process.env.ORIGIN ?? API;
+const OWNER = { email: process.env.SEED_OWNER_EMAIL ?? "owner@example.com", password: process.env.SEED_OWNER_PASSWORD ?? "ChangeMe-123!" };
+const STAFF_PASSWORD = process.env.SEED_STAFF_PASSWORD ?? "Staff-Demo-123!";
+
+let failures = 0;
+const ok = (cond, label, extra) => {
+  console.log(`${cond ? "PASS" : "FAIL"}  ${label}${!cond && extra !== undefined ? `  -> ${JSON.stringify(extra)?.slice(0, 600)}` : ""}`);
+  if (!cond) failures++;
+};
+
+async function signIn(email, password) {
+  const res = await fetch(`${API}/api/auth/sign-in/email`, { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ email, password }) });
+  if (!res.ok) throw new Error(`Sign-in failed for ${email}: ${res.status} ${await res.text()}`);
+  const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  return async (method, path, body) => {
+    const headers = { Origin: ORIGIN, Cookie: cookie, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
+    const r = await fetch(`${API}/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: r.status, json, text };
+  };
+}
+
+const owner = await signIn(OWNER.email, OWNER.password);
+const support = await signIn("support@example.com", STAFF_PASSWORD);
+const marketer = await signIn("marketing@example.com", STAFF_PASSWORD);
+const editor = await signIn("catalog@example.com", STAFF_PASSWORD);
+let r;
+
+// --- Something to sell ---
+const product = (title, status, variants, options = []) => owner("POST", "/catalog/products", { title, status, options, variants });
+r = await product("Tee", "live", [{ sku: "TEE-S", optionValues: ["S"], price: "19.99", stock: 10 }, { sku: "TEE-M", optionValues: ["M"], price: "19.99", stock: 1 }], [{ name: "Size", values: ["S", "M"] }]);
+const tee = r.json;
+ok(r.status === 201, "A live product is ready", r);
+const mug = (await product("Mug", "live", [{ sku: "MUG", optionValues: [], price: "0.10", stock: 100 }])).json;
+const draft = (await product("Secret", "draft", [{ sku: "SECRET", optionValues: [], price: "5", stock: 5 }])).json;
+const [teeS, teeM] = tee.variants;
+const stock = async (p, i = 0) => (await owner("GET", `/catalog/products/${p.id}`)).json.variants[i].stock;
+
+r = await support("GET", "/orders/products?q=tee");
+ok(r.json?.length === 2 && r.json[0].price === "19.99" && r.json[0].stock === 10, "Products can be found by name", r);
+ok((await support("GET", "/orders/products?q=secret")).json?.length === 0, "Drafts can't be ordered");
+
+// --- Placing ---
+const ana = (await owner("POST", "/customers", { name: "Ana Reyes", email: "ana@example.com", phone: "+63 917 123 4567" })).json;
+const address = { line1: "12 Mabini St", city: "Manila", country: "ph" };
+const base = { name: "Ana Reyes", email: "ANA@example.com", phone: "", shippingAddress: address };
+const teeLine = { variantId: teeS.id, quantity: 2, unitPrice: "19.99" };
+const mugLine = { variantId: mug.variants[0].id, quantity: 3, unitPrice: "0.10" };
+r = await support("POST", "/orders", { ...base, items: [teeLine, mugLine], shippingCost: "5", discount: "1.28" });
+let order = r.json;
+ok(r.status === 201 && order.number === 1001, "A support agent can place an order, and the first is #1001", r);
+ok(order.subtotal === "40.28" && order.total === "44.00", "The total adds up exactly", order);
+ok(order.payment === "pending" && order.fulfilment === "unfulfilled" && order.shippingAddress.country === "PH", "It starts as not paid and not sent", order);
+ok(order.customerId === ana.id, "A known email address links the customer", order);
+ok((await stock(tee)) === 8 && (await stock(mug)) === 97, "Stock goes down");
+
+const refused = async (body, code, label) => {
+  const x = await owner("POST", "/orders", { ...base, items: [teeLine], ...body });
+  ok(x.status >= 400 && x.status < 500 && x.json?.code === code, label, x);
+};
+await refused({ items: [] }, "VALIDATION_ERROR", "An order needs a product");
+await refused({ items: [teeLine, teeLine] }, "VALIDATION_ERROR", "The same product can't be listed twice");
+await refused({ items: [{ ...teeLine, quantity: 1.5 }] }, "VALIDATION_ERROR", "Half a product is refused");
+await refused({ items: [{ ...teeLine, quantity: -1 }] }, "VALIDATION_ERROR", "A negative quantity is refused");
+await refused({ name: "" }, "VALIDATION_ERROR", "An order needs a name");
+await refused({ email: "", phone: "" }, "VALIDATION_ERROR", "An order needs an email address or a phone number");
+await refused({ shippingAddress: { ...address, city: "" } }, "VALIDATION_ERROR", "An address needs a city");
+await refused({ shippingCost: "-5" }, "VALIDATION_ERROR", "A negative shipping cost is refused");
+await refused({ discount: "1000" }, "DISCOUNT_TOO_HIGH", "A discount above the total is refused");
+await refused({ items: [{ ...teeLine, unitPrice: "1.00" }] }, "PRICE_CHANGED", "A price other than the catalog's is refused");
+await refused({ items: [{ variantId: draft.variants[0].id, quantity: 1, unitPrice: "5" }] }, "PRODUCT_UNAVAILABLE", "A draft product is refused");
+await refused({ items: [{ ...mugLine, quantity: 1 }, { ...teeLine, quantity: 9 }] }, "OUT_OF_STOCK", "More than the stock is refused");
+await refused({ customerId: "nope" }, "CUSTOMER_NOT_FOUND", "An unknown customer is refused");
+ok((await stock(tee)) === 8 && (await stock(mug)) === 97, "A refused order takes no stock at all");
+
+const lastOne = { ...base, name: "Ben Ortiz", email: "", phone: "0918 555 0000", shippingAddress: null, items: [{ variantId: teeM.id, quantity: 1, unitPrice: "19.99" }] };
+const race = await Promise.all([1, 2, 3, 4].map(() => owner("POST", "/orders", lastOne)));
+ok(race.filter((x) => x.status === 201).length === 1 && race.filter((x) => x.json?.code === "OUT_OF_STOCK").length === 3 && (await stock(tee, 1)) === 0, "Four people selling the last one at once makes one order", race.map((x) => [x.status, x.json?.code]));
+const ben = race.find((x) => x.status === 201).json;
+ok(ben.customerId === null && ben.shippingAddress === null, "An order can be for someone new who picks it up", ben);
+const crossing = await Promise.all(Array.from({ length: 6 }, (_, i) => owner("POST", "/orders", { ...base, items: i % 2 ? [{ ...teeLine, quantity: 1 }, { ...mugLine, quantity: 1 }] : [{ ...mugLine, quantity: 1 }, { ...teeLine, quantity: 1 }] })));
+ok(crossing.every((x) => x.status === 201) && (await stock(tee)) === 2, "Orders for the same products at once don't block each other", crossing.map((x) => x.status));
+
+r = await owner("PUT", `/catalog/products/${tee.id}`, tee);
+ok(r.status === 409 && r.json?.code === "PRODUCT_CHANGED", "A product screen opened before the sale can't put the old stock back", r);
+
+// --- Steps ---
+const step = (who, o, name, body = {}) => who("POST", `/orders/${o.id}/${name}`, { updatedAt: o.updatedAt, ...body });
+ok((await step(owner, order, "refunds", { amount: "1" })).json?.code === "NOT_POSSIBLE", "An unpaid order can't be refunded");
+ok((await step(owner, order, "delivered")).json?.code === "NOT_POSSIBLE", "An order with an address must ship before it is delivered");
+const opened = order;
+r = await step(support, order, "paid", { method: "Bank transfer" });
+order = r.json;
+ok(r.status === 201 && order.payment === "paid" && order.paymentMethod === "Bank transfer" && order.paidAt, "An order can be marked as paid", r);
+ok((await step(owner, opened, "shipped")).json?.code === "ORDER_CHANGED", "Acting on an order someone else just changed is refused");
+ok((await step(owner, order, "paid")).json?.code === "NOT_POSSIBLE", "An order can't be paid twice");
+ok((await step(owner, order, "cancelled")).json?.code === "NOT_POSSIBLE", "A paid order must be refunded before it is cancelled");
+order = (await step(owner, order, "shipped", { carrier: "LBC", trackingNumber: "T-1" })).json;
+ok(order.fulfilment === "shipped" && order.carrier === "LBC" && order.trackingNumber === "T-1", "An order can be shipped with a tracking number", order);
+ok((await step(owner, order, "refunds", { amount: "44.01" })).json?.code === "NOT_POSSIBLE" && (await step(owner, order, "refunds", { amount: "0" })).json?.code === "NOT_POSSIBLE", "A refund can't be more than was paid, or nothing");
+const twice = await Promise.all([1, 2].map(() => step(owner, order, "refunds", { amount: "10", reason: "Late delivery" })));
+ok(twice.filter((x) => x.status === 201).length === 1 && twice.filter((x) => x.status === 409).length === 1, "Pressing Refund twice refunds once", twice.map((x) => [x.status, x.json?.code]));
+order = twice.find((x) => x.status === 201).json;
+ok(order.payment === "partially_refunded" && order.refundedTotal === "10.00" && order.refundable === "34.00" && order.refunds.length === 1, "A part refund leaves the rest", order);
+order = (await step(owner, order, "delivered")).json;
+ok(order.fulfilment === "delivered" && order.deliveredAt, "A shipped order can be delivered", order);
+const beforeReturn = await stock(tee);
+order = (await step(owner, order, "returned", { restock: true })).json;
+ok(order.fulfilment === "returned" && (await stock(tee)) === beforeReturn + 2, "Returned products go back in stock when asked", order);
+order = (await step(owner, order, "refunds", { amount: "34" })).json;
+ok(order.payment === "refunded" && order.refundable === "0.00", "Refunding the rest makes it refunded", order);
+
+r = await step(owner, ben, "cancelled");
+ok(r.json?.fulfilment === "cancelled" && (await stock(tee, 1)) === 1, "Cancelling puts the stock back", r);
+ok((await step(owner, r.json, "cancelled")).json?.code === "NOT_POSSIBLE" && (await stock(tee, 1)) === 1, "Cancelling twice doesn't add stock twice");
+ok((await step(owner, r.json, "paid")).json?.code === "NOT_POSSIBLE", "A cancelled order can't be paid");
+
+let pickup = (await owner("POST", "/orders", lastOne)).json;
+ok((await step(owner, pickup, "shipped")).json?.code === "NOT_POSSIBLE", "A picked-up order isn't shipped");
+pickup = (await step(owner, pickup, "delivered")).json;
+pickup = (await step(owner, pickup, "returned", { restock: false })).json;
+ok(pickup.fulfilment === "returned" && (await stock(tee, 1)) === 0, "Damaged returns can stay out of stock", pickup);
+
+// --- Finding ---
+const find = async (query) => (await support("GET", `/orders?${query}`)).json;
+ok((await find("q=%231001")).items[0].number === 1001 && (await find("q=1001")).total === 1, "Orders are found by number");
+ok((await find("q=ortiz")).total === 2 && (await find(`q=${encodeURIComponent("+63 918")}`)).total === 0 && (await find("q=0918-555")).total === 2, "Orders are found by name and phone number");
+ok((await find("payment=refunded")).total === 1 && (await find("fulfilment=cancelled")).total === 1 && (await find("fulfilment=unfulfilled")).total === 6, "Orders can be filtered");
+ok((await find("q=99999999999")).total === 0 && (await support("GET", "/orders?payment=nope")).status === 400, "Odd searches don't break the list");
+const sorted = async (query, pick, compare) => {
+  const up = (await find(`pageSize=100&sort=${query}&dir=asc`)).items.map(pick);
+  const down = (await find(`pageSize=100&sort=${query}&dir=desc`)).items.map(pick);
+  const inOrder = (list, sign) => list.every((v, i) => !i || sign * compare(list[i - 1], v) <= 0);
+  return up.length > 2 && new Set(up).size > 1 && inOrder(up, 1) && inOrder(down, -1);
+};
+const PAYMENT_STEPS = ["pending", "paid", "partially_refunded", "refunded"];
+const DELIVERY_STEPS = ["unfulfilled", "shipped", "delivered", "returned", "cancelled"];
+ok(
+  (await sorted("number", (o) => o.number, (a, b) => a - b)) &&
+    (await sorted("placed", (o) => o.createdAt, (a, b) => a.localeCompare(b))) &&
+    (await sorted("customer", (o) => o.customerName, (a, b) => a.localeCompare(b))) &&
+    (await sorted("total", (o) => Number(o.total), (a, b) => a - b)) &&
+    (await sorted("payment", (o) => PAYMENT_STEPS.indexOf(o.payment), (a, b) => a - b)) &&
+    (await sorted("fulfilment", (o) => DELIVERY_STEPS.indexOf(o.fulfilment), (a, b) => a - b)),
+  "Orders can be sorted by every column, both ways",
+);
+ok((await support("GET", "/orders?sort=nope")).status === 400 && (await support("GET", "/orders?sort=total&dir=up")).status === 400, "An unknown sort is refused");
+
+// --- Notes ---
+r = await support("POST", `/orders/${order.id}/notes`, { text: "Gift wrap" });
+ok(r.status === 201 && r.json.author === "Sam Support", "A note shows who wrote it", r);
+ok((await support("DELETE", `/orders/${pickup.id}/notes/${r.json.id}`)).status === 404, "A note can't be deleted through another order");
+
+// --- Customer page and dashboard ---
+const paid = (await step(owner, crossing[0].json, "paid")).json;
+r = await support("GET", `/orders/by-customer/${ana.id}`);
+ok(r.json?.count === 7 && r.json.lifetimeValue === paid.total && paid.total === "20.09", "Lifetime value is what was paid after refunds", r);
+r = await support("GET", "/dashboard/summary");
+const today = r.json?.salesByDay?.at(-1);
+ok(r.json?.salesByDay?.length === 14 && today.orders === 8 && today.paidOrders === 2 && Math.abs(today.revenue - 64.09) < 0.001, "The dashboard counts today's orders and revenue", today);
+ok(r.json?.recentOrders.length === 5 && r.json.recentOrders[0].id === pickup.id, "The dashboard shows the latest orders");
+r = await editor("GET", "/dashboard/summary");
+ok(r.status === 200 && r.json.salesByDay === null && r.json.recentOrders.length === 0, "The dashboard hides sales from roles without orders or reports", r);
+r = await marketer("GET", "/dashboard/summary");
+ok(r.json?.salesByDay?.length === 14 && r.json.recentOrders.length === 0, "A role with reports sees revenue but not who bought", r);
+
+// --- Permissions ---
+const version = { updatedAt: order.updatedAt };
+const calls = [["GET", "/orders"], ["GET", "/orders/products"], ["GET", `/orders/${order.id}`], ["GET", `/orders/by-customer/${ana.id}`], ["POST", "/orders", base], ["POST", `/orders/${order.id}/notes`, { text: "No" }],
+  ...["paid", "shipped", "delivered", "returned", "refunds", "cancelled"].map((s) => ["POST", `/orders/${order.id}/${s}`, version])];
+const statuses = async (who) => (await Promise.all(calls.map((c) => who(...c)))).map((x) => x.status);
+ok((await statuses(editor)).every((s) => s === 403) && (await statuses(marketer)).every((s) => s === 403), "Roles without access to orders get nothing");
+ok((await fetch(`${API}/api/orders`)).status === 401, "Signed-out visitors see nothing");
+
+// --- The catalog and customers change; orders don't ---
+await owner("DELETE", `/catalog/products/${mug.id}`);
+r = await owner("GET", `/orders/${order.id}`);
+ok(r.json?.items.length === 2 && r.json.items[1].title === "Mug" && r.json.items[1].productId === null, "Deleting a product keeps it on old orders", r);
+r = await support("GET", `/customers/${ana.id}/export`);
+ok(r.json?.orders.length === 7 && r.json.orders[0].notes[0].text === "Gift wrap" && !r.text.includes("Sam Support") && !r.text.includes("Store Owner"), "The data export has the orders, without staff names", r.json?.orders?.[0]);
+r = await owner("DELETE", `/customers/${ana.id}`);
+ok(r.status === 409 && r.json?.code === "CUSTOMER_HAS_OPEN_ORDERS" && (await owner("GET", `/customers/${ana.id}`)).status === 200, "A customer with open orders can't be deleted", r);
+for (const { json: o } of crossing) {
+  const current = (await owner("GET", `/orders/${o.id}`)).json;
+  const refunded = current.payment === "paid" ? (await step(owner, current, "refunds", { amount: current.refundable })).json : current;
+  await step(owner, refunded, "cancelled");
+}
+ok((await owner("DELETE", `/customers/${ana.id}`)).status === 204, "Once they are closed, the customer can be deleted");
+r = await owner("GET", `/orders/${order.id}`);
+ok(r.json?.customerName === "Deleted customer" && r.json.total === "44.00" && !/ana|reyes|mabini|gift|late delivery|T-1"/i.test(r.text), "Their orders keep the amounts but nothing personal", r);
+
+// --- Audit log ---
+let log = "";
+for (const action of ["ORDER_CREATED", "ORDER_PAID", "ORDER_SHIPPED", "ORDER_DELIVERED", "ORDER_RETURNED", "ORDER_REFUNDED", "ORDER_NOTE_ADDED"]) {
+  r = await owner("GET", `/audit-logs?pageSize=100&action=${action}`);
+  ok(r.json?.items.some((e) => e.targetId === order.id && e.metadata.number === 1001), `${action} is in the audit log`, r.json);
+  log += r.text;
+}
+ok(!/reyes|mabini|ana@/i.test(log), "The audit log doesn't say who bought");
+
+console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
+process.exit(failures ? 1 : 0);

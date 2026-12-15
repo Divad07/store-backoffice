@@ -6,22 +6,24 @@ import { useEffect, useState } from "react";
 import { SalesChart } from "@/components/sales-chart";
 import { useSession } from "@/components/session-provider";
 import { Alert } from "@/components/ui/form";
-import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
+import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
+import { formatPrice } from "@/lib/catalog";
+import type { OrderSummary } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import { formatMoney, timeAgo } from "@/lib/utils";
+import { FulfilmentBadge, PaymentBadge } from "./orders/order-badges";
 
 interface Summary {
-  sample: boolean;
   currency: string;
-  kpis: { ordersToday: number; ordersYesterday: number; revenueToday: number; revenueYesterday: number; averageOrderValue: number; openTickets: number; lowStockCount: number };
-  salesByDay: { date: string; revenue: number; orders: number }[];
-  recentOrders: { number: string; customer: string; total: number; status: string; fulfilment: string; placedAt: string }[];
+  /** Oldest day first, the last is today. Null for roles that see neither orders nor reports. */
+  salesByDay: { date: string; revenue: number; orders: number; paidOrders: number }[] | null;
+  recentOrders: OrderSummary[];
+  lowStockCount: number;
   lowStock: { sku: string; productId: string; product: string; stock: number }[];
+  openTicketCount: number;
   openTickets: { id: string; subject: string; customer: string; age: string }[];
 }
-
-const statusTone: Record<string, "good" | "warn" | "bad" | "neutral"> = { Paid: "good", Pending: "warn", Refunded: "bad" };
 
 export default function DashboardPage() {
   const { me } = useSession();
@@ -38,47 +40,57 @@ export default function DashboardPage() {
   if (error) return <Alert tone="error">The dashboard couldn&apos;t load: {error}</Alert>;
   if (!data) return <DashboardSkeleton />;
 
-  const { kpis, currency } = data;
-  const revenueChange = kpis.revenueYesterday ? (kpis.revenueToday - kpis.revenueYesterday) / kpis.revenueYesterday : 0;
-  const up = revenueChange >= 0;
+  const { currency, salesByDay: sales } = data;
+  const seesTickets = canView(me.permissions, "support");
+  const now = sales?.at(-1);
+  const before = sales?.at(-2);
+  // Nothing sold yesterday means there is no percentage to show.
+  const change = now && before && before.revenue > 0 ? (now.revenue - before.revenue) / before.revenue : null;
+  const up = (change ?? 0) >= 0;
+  const paidOrders = sales?.reduce((sum, d) => sum + d.paidOrders, 0) ?? 0;
+  const revenue = sales?.reduce((sum, d) => sum + d.revenue, 0) ?? 0;
 
   return (
     <div className="mx-auto max-w-[1180px] space-y-8">
-      {data.sample && (
-        <Alert tone="info">
-          Orders, revenue and support tickets are sample numbers until those modules are built. Stock is real, from your catalog.
-        </Alert>
-      )}
+      {seesTickets && <Alert tone="info">Support tickets are sample data until Support is built. Orders, revenue and stock are real.</Alert>}
 
       {/* The day at a glance, written as a sentence rather than a row of tiles. */}
       <section aria-labelledby="today">
         <p className="text-sm text-muted">{today}</p>
         <h1 id="today" className="mt-2 max-w-[26ch] text-[clamp(28px,4vw,44px)] font-semibold leading-[1.08] tracking-[-0.025em] text-ink">
-          Good {greeting()}, {firstName}. {kpis.ordersToday} orders and {formatMoney(kpis.revenueToday, currency)} so far today.
+          Good {greeting()}, {firstName}.{now && ` ${now.orders} ${now.orders === 1 ? "order" : "orders"} and ${formatMoney(now.revenue, currency)} so far today.`}
         </h1>
         <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-t border-line pt-5 text-sm">
-          <Stat label="Against yesterday">
-            <span className={`inline-flex items-center gap-1 font-semibold ${up ? "text-shelf" : "text-danger"}`}>
-              {up ? <ArrowUpRight className="size-4" aria-hidden /> : <ArrowDownRight className="size-4" aria-hidden />}
-              {up ? "+" : ""}{(revenueChange * 100).toFixed(1)}% revenue
-            </span>
-          </Stat>
-          <Stat label="Average order">{formatMoney(kpis.averageOrderValue, currency)}</Stat>
-          <Stat label="Open support tickets">{kpis.openTickets}</Stat>
+          {sales && (
+            <>
+              <Stat label="Against yesterday">
+                {change === null ? "No sales yesterday" : (
+                  <span className={`inline-flex items-center gap-1 font-semibold ${up ? "text-shelf" : "text-danger"}`}>
+                    {up ? <ArrowUpRight className="size-4" aria-hidden /> : <ArrowDownRight className="size-4" aria-hidden />}
+                    {up ? "+" : ""}{(change * 100).toFixed(1)}% revenue
+                  </span>
+                )}
+              </Stat>
+              <Stat label="Average order, 14 days">{paidOrders ? formatPrice(String(revenue / paidOrders), currency) : "—"}</Stat>
+            </>
+          )}
+          {seesTickets && <Stat label="Open support tickets (sample)">{data.openTicketCount}</Stat>}
           {canView(me.permissions, "catalog") && (
             <Stat label="Variants low on stock">
-              <span className={kpis.lowStockCount ? "font-semibold text-amber" : undefined}>{kpis.lowStockCount}</span>
+              <span className={data.lowStockCount ? "font-semibold text-amber" : undefined}>{data.lowStockCount}</span>
             </Stat>
           )}
         </dl>
       </section>
 
-      <Panel>
-        <PanelHeader title="Revenue, last 14 days" description="Paid orders, before refunds." />
-        <div className="px-3 pb-3 pt-2 sm:px-5">
-          <SalesChart data={data.salesByDay} currency={currency} />
-        </div>
-      </Panel>
+      {sales && (
+        <Panel>
+          <PanelHeader title="Revenue, last 14 days" description="Orders by the day they were paid, before refunds." />
+          <div className="px-3 pb-3 pt-2 sm:px-5">
+            <SalesChart data={sales} currency={currency} />
+          </div>
+        </Panel>
+      )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {canView(me.permissions, "orders") && (
@@ -91,21 +103,23 @@ export default function DashboardPage() {
                     <th className="px-5 py-2.5 font-medium">Order</th>
                     <th className="px-3 py-2.5 font-medium">Customer</th>
                     <th className="px-3 py-2.5 font-medium">Payment</th>
-                    <th className="px-3 py-2.5 font-medium">Fulfilment</th>
+                    <th className="px-3 py-2.5 font-medium">Delivery</th>
                     <th className="px-5 py-2.5 text-right font-medium">Total</th>
                   </tr>
                 </thead>
                 <tbody>
+                  {data.recentOrders.length === 0 && <tr><td colSpan={5} className="border-t border-line-soft px-5 py-4 text-muted">No orders yet.</td></tr>}
                   {data.recentOrders.map((o) => (
-                    <tr key={o.number} className="border-t border-line-soft">
+                    <tr key={o.id} className="relative border-t border-line-soft hover:bg-canvas/60">
                       <td className="px-5 py-3">
-                        <span className="font-semibold">{o.number}</span>
-                        <span className="block text-[12px] text-faint">{timeAgo(o.placedAt)}</span>
+                        {/* The link covers the whole row. */}
+                        <Link href={`/orders/${o.id}`} className="font-semibold after:absolute after:inset-0">#{o.number}</Link>
+                        <span className="block text-[12px] text-faint">{timeAgo(o.createdAt)}</span>
                       </td>
-                      <td className="px-3 py-3">{o.customer}</td>
-                      <td className="px-3 py-3"><Badge tone={statusTone[o.status] ?? "neutral"}>{o.status}</Badge></td>
-                      <td className="px-3 py-3 text-ink-soft">{o.fulfilment}</td>
-                      <td className="px-5 py-3 text-right font-semibold">{formatMoney(o.total, currency)}</td>
+                      <td className="max-w-[200px] truncate px-3 py-3">{o.customerName}</td>
+                      <td className="px-3 py-3"><PaymentBadge value={o.payment} /></td>
+                      <td className="px-3 py-3"><FulfilmentBadge value={o.fulfilment} /></td>
+                      <td className="px-5 py-3 text-right font-semibold">{formatPrice(o.total, o.currency)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -135,7 +149,7 @@ export default function DashboardPage() {
           )}
           {canView(me.permissions, "support") && (
             <Panel>
-              <PanelHeader title="Waiting for a reply" />
+              <PanelHeader title="Waiting for a reply" description="Sample data until Support is built." />
               <ul>
                 {data.openTickets.map((t) => (
                   <li key={t.id} className="border-t border-line-soft px-5 py-3 first:border-t-0 text-sm">

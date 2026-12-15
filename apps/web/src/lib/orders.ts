@@ -1,0 +1,68 @@
+import { ApiError } from "./api";
+import type { Address, Note } from "./customers";
+
+export type Payment = "pending" | "paid" | "partially_refunded" | "refunded";
+export type Fulfilment = "unfulfilled" | "shipped" | "delivered" | "returned" | "cancelled";
+type Tone = "good" | "warn" | "bad" | "neutral";
+
+export const PAYMENTS: Record<Payment, { label: string; tone: Tone }> = {
+  pending: { label: "Not paid", tone: "warn" },
+  paid: { label: "Paid", tone: "good" },
+  partially_refunded: { label: "Partly refunded", tone: "neutral" },
+  refunded: { label: "Refunded", tone: "neutral" },
+};
+export const FULFILMENTS: Record<Fulfilment, { label: string; tone: Tone }> = {
+  unfulfilled: { label: "To fulfil", tone: "warn" },
+  shipped: { label: "Shipped", tone: "neutral" },
+  delivered: { label: "Delivered", tone: "good" },
+  returned: { label: "Returned", tone: "bad" },
+  cancelled: { label: "Cancelled", tone: "bad" },
+};
+
+export interface OrderSummary {
+  id: string;
+  number: number;
+  customerName: string;
+  email: string | null;
+  phone: string | null;
+  currency: string;
+  total: string;
+  payment: Payment;
+  fulfilment: Fulfilment;
+  createdAt: string;
+}
+
+export interface Order extends OrderSummary {
+  customerId: string | null;
+  /** Null = picked up. */
+  shippingAddress: Address | null;
+  subtotal: string;
+  shippingCost: string;
+  discount: string;
+  refundedTotal: string;
+  /** What can still be given back. */
+  refundable: string;
+  paymentMethod: string | null;
+  paidAt: string | null;
+  carrier: string | null;
+  trackingNumber: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  returnedAt: string | null;
+  cancelledAt: string | null;
+  updatedAt: string;
+  items: { id: string; productId: string | null; title: string; sku: string; optionValues: string[]; unitPrice: string; quantity: number; lineTotal: string }[];
+  refunds: { id: string; amount: string; reason: string | null; by: string | null; createdAt: string }[];
+  notes: Note[];
+}
+
+/** A variant that can be added to an order. */
+export interface OrderProduct { variantId: string; title: string; optionValues: string[]; sku: string; price: string; stock: number }
+export interface CustomerOrders { count: number; latest: OrderSummary[]; currency: string; lifetimeValue: string }
+
+/** Drop the field names from the API's "email: Enter …". */
+export function orderError(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiError)) return fallback;
+  if (err.code !== "VALIDATION_ERROR") return err.message;
+  return err.message.split("; ").map((m) => m.replace(/^[\w.]+: /, "")).join(". ");
+}

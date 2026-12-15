@@ -5,9 +5,10 @@ import { z } from "zod";
 import { audit, clientInfo } from "../audit/audit.js";
 import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
 import { parse } from "../common/zod.js";
+import { erasePersonalDetails, ordersForExport } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreName } from "../store/store-settings.js";
-import { changedFields, customerSchema, findCustomer, looksLikePhone, noteSchema, rethrowEmail, saveCustomer, toDetail, toNote, toPersonalData, usedTags } from "./customers.js";
+import { changedFields, customerSchema, findCustomer, noteSchema, phoneSearch, rethrowEmail, saveCustomer, toDetail, toNote, toPersonalData, usedTags } from "./customers.js";
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -15,25 +16,22 @@ const listSchema = z.object({
   q: z.string().trim().max(200).optional(),
   tag: z.string().optional(),
   sort: z.enum(["newest", "name", "updated"]).default("newest"),
+  // Left out = the usual direction for that column.
+  dir: z.enum(["asc", "desc"]).optional(),
 });
-const ORDER: Record<z.output<typeof listSchema>["sort"], Prisma.CustomerOrderByWithRelationInput[]> = {
-  newest: [{ createdAt: "desc" }, { id: "asc" }],
-  name: [{ name: "asc" }, { id: "asc" }],
-  updated: [{ updatedAt: "desc" }, { id: "asc" }],
+type Direction = Prisma.SortOrder | undefined;
+const ORDER: Record<z.output<typeof listSchema>["sort"], (dir: Direction) => Prisma.CustomerOrderByWithRelationInput[]> = {
+  newest: (dir = "desc") => [{ createdAt: dir }, { id: "asc" }],
+  name: (dir = "asc") => [{ name: dir }, { id: "asc" }],
+  updated: (dir = "desc") => [{ updatedAt: dir }, { id: "asc" }],
 };
-
-/** Numbers are stored as digits. Without the leading 0, "0917 123" also finds +63917123…. */
-function phoneSearch(q: string): string | null {
-  const digits = looksLikePhone(q) ? q.replace(/\D/g, "").replace(/^0+/, "") : "";
-  return digits.length >= 3 ? digits : null;
-}
 
 @Controller("customers")
 export class CustomersController {
   @Get()
   @RequirePermission("customers", "view")
   async list(@Query() query: unknown) {
-    const { page, pageSize, q, tag, sort } = parse(listSchema, query);
+    const { page, pageSize, q, tag, sort, dir } = parse(listSchema, query);
     const phone = q ? phoneSearch(q) : null;
     const where: Prisma.CustomerWhereInput = {
       ...(tag ? { tags: { has: tag } } : {}),
@@ -51,7 +49,7 @@ export class CustomersController {
       prisma.customer.count({ where }),
       prisma.customer.findMany({
         where,
-        orderBy: ORDER[sort],
+        orderBy: ORDER[sort](dir),
         skip: (page - 1) * pageSize,
         take: pageSize,
         select: {
@@ -105,22 +103,27 @@ export class CustomersController {
 
   /**
    * GDPR erasure: the customer, their addresses and notes are gone for good.
-   * When orders exist, they must stay for the accounts but lose the link and the personal details.
+   * Their orders stay for the accounts, without the link and the personal details.
    */
   @Delete(":id")
   @HttpCode(204)
   @RequirePermission("customers", "edit")
   async remove(@Param("id") id: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
-    await findCustomer(prisma, id);
-    const { count } = await prisma.customer.deleteMany({ where: { id } });
-    if (count) await audit({ action: "CUSTOMER_DELETED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id });
+    await prisma.$transaction(async (tx) => {
+      // Locked first, so no order can be placed for them while their details are being erased.
+      await tx.$queryRaw`SELECT id FROM customer WHERE id = ${id} FOR UPDATE`;
+      await erasePersonalDetails(tx, await findCustomer(tx, id));
+      await tx.customer.delete({ where: { id } });
+    });
+    await audit({ action: "CUSTOMER_DELETED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id });
   }
 
   /** GDPR access request: everything the store holds about this person, as a file to send them. */
   @Get(":id/export")
   @RequirePermission("customers", "edit")
   async export(@Param("id") id: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
-    const data = toPersonalData(await findCustomer(prisma, id), await getStoreName());
+    const customer = await findCustomer(prisma, id);
+    const data = toPersonalData(customer, await ordersForExport(customer), await getStoreName());
     await audit({ action: "CUSTOMER_EXPORTED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id });
     return new StreamableFile(Buffer.from(JSON.stringify(data, null, 2), "utf8"), {
       type: "application/json; charset=utf-8",

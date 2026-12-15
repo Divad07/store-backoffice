@@ -22,10 +22,43 @@ export const toDraft = (a: Address): AddressDraft => ({
   id: a.id,
 });
 
+export const emptyAddress = (country = ""): AddressDraft => ({ key: newKey(), recipient: "", line1: "", line2: "", city: "", region: "", postalCode: "", country });
+
+/** The fields of one address. Also used for where an order goes. */
+export function AddressFields({ address: a, onChange, canEdit = true }: { address: AddressDraft; onChange: (patch: Partial<Record<AddressField, string>>) => void; canEdit?: boolean }) {
+  const input = (field: AddressField, maxLength: number) => ({
+    id: `${a.key}-${field}`,
+    value: a[field],
+    maxLength,
+    // Staff type someone else's address here; the browser shouldn't offer their own.
+    autoComplete: "off",
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange({ [field]: e.target.value }),
+  });
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div className="sm:col-span-2">
+        <Field label="Street address" htmlFor={`${a.key}-line1`}><Input {...input("line1", 120)} /></Field>
+      </div>
+      <Field label="Apartment, suite, floor" htmlFor={`${a.key}-line2`}><Input {...input("line2", 120)} /></Field>
+      <Field label="City" htmlFor={`${a.key}-city`}><Input {...input("city", 80)} /></Field>
+      <Field label="State, province or region" htmlFor={`${a.key}-region`}><Input {...input("region", 80)} /></Field>
+      <Field label="Postal code" htmlFor={`${a.key}-postalCode`}><Input {...input("postalCode", 20)} /></Field>
+      <Field label="Country" htmlFor={`${a.key}-country`}>
+        <Select id={`${a.key}-country`} value={a.country} onChange={(e) => onChange({ country: e.target.value })}>
+          <option value="">Choose a country</option>
+          {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+        </Select>
+      </Field>
+      <Field label="Recipient" htmlFor={`${a.key}-recipient`} hint={canEdit && "Only if someone else receives the parcel."}>
+        <Input {...input("recipient", 120)} />
+      </Field>
+    </div>
+  );
+}
+
 export function AddressesEditor({ addresses, onChange, canEdit }: { addresses: AddressDraft[]; onChange: (addresses: AddressDraft[]) => void; canEdit: boolean }) {
-  const set = (key: string, field: AddressField, value: string) => onChange(addresses.map((a) => (a.key === key ? { ...a, [field]: value } : a)));
-  const add = () =>
-    onChange([...addresses, { key: newKey(), recipient: "", line1: "", line2: "", city: "", region: "", postalCode: "", country: addresses[0]?.country ?? "" }]);
+  const change = (key: string, patch: Partial<Record<AddressField, string>>) => onChange(addresses.map((a) => (a.key === key ? { ...a, ...patch } : a)));
+  const add = () => onChange([...addresses, emptyAddress(addresses[0]?.country)]);
 
   return (
     <Panel>
@@ -35,14 +68,6 @@ export function AddressesEditor({ addresses, onChange, canEdit }: { addresses: A
       />
       {addresses.length === 0 && <p className="px-5 py-5 text-sm text-muted">No addresses yet.</p>}
       {addresses.map((a, i) => {
-        const input = (field: AddressField, maxLength: number) => ({
-          id: `${a.key}-${field}`,
-          value: a[field],
-          maxLength,
-          // Staff type someone else's address here; the browser shouldn't offer their own.
-          autoComplete: "off",
-          onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(a.key, field, e.target.value),
-        });
         return (
           <fieldset key={a.key} disabled={!canEdit} className="border-b border-line-soft p-5 last:border-b-0">
             <legend className="sr-only">Address {i + 1}</legend>
@@ -56,24 +81,7 @@ export function AddressesEditor({ addresses, onChange, canEdit }: { addresses: A
                 </div>
               )}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Field label="Street address" htmlFor={`${a.key}-line1`}><Input {...input("line1", 120)} /></Field>
-              </div>
-              <Field label="Apartment, suite, floor" htmlFor={`${a.key}-line2`}><Input {...input("line2", 120)} /></Field>
-              <Field label="City" htmlFor={`${a.key}-city`}><Input {...input("city", 80)} /></Field>
-              <Field label="State, province or region" htmlFor={`${a.key}-region`}><Input {...input("region", 80)} /></Field>
-              <Field label="Postal code" htmlFor={`${a.key}-postalCode`}><Input {...input("postalCode", 20)} /></Field>
-              <Field label="Country" htmlFor={`${a.key}-country`}>
-                <Select id={`${a.key}-country`} value={a.country} onChange={(e) => set(a.key, "country", e.target.value)}>
-                  <option value="">Choose a country</option>
-                  {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                </Select>
-              </Field>
-              <Field label="Recipient" htmlFor={`${a.key}-recipient`} hint={canEdit && "Only if someone else receives the parcel."}>
-                <Input {...input("recipient", 120)} />
-              </Field>
-            </div>
+            <AddressFields address={a} onChange={(patch) => change(a.key, patch)} canEdit={canEdit} />
           </fieldset>
         );
       })}

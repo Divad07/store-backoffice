@@ -1,6 +1,6 @@
 // Back office database schema.
 // Phase 1: staff login and logout (Better Auth tables + audit log + lockout).
-// Phase 2: catalog, content and customers. Orders etc. are added in later migrations.
+// Phase 2: catalog, content, customers and orders.
 
 generator client {
   provider        = "prisma-client-js"
@@ -50,6 +50,8 @@ model User {
   auditLogs  AuditLog[]  @relation("AuditActor")
 
   customerNotes CustomerNote[]
+  orderNotes    OrderNote[]
+  orderRefunds  OrderRefund[]
 
   @@map("user")
 }
@@ -267,6 +269,8 @@ model ProductVariant {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  orderItems OrderItem[]
+
   @@index([productId])
   @@index([stock])
   @@map("product_variant")
@@ -443,6 +447,7 @@ model Customer {
 
   addresses CustomerAddress[]
   notes     CustomerNote[]
+  orders    Order[]
 
   @@index([createdAt])
   @@index([name])
@@ -483,4 +488,122 @@ model CustomerNote {
   @@index([customerId, createdAt])
   @@index([authorId])
   @@map("customer_note")
+}
+
+// ---------- Orders ----------
+
+enum OrderPayment {
+  PENDING
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+// Where the goods are. Money is separate, in OrderPayment: an order can ship before it is paid (cash on delivery).
+enum OrderFulfilment {
+  UNFULFILLED
+  SHIPPED
+  DELIVERED
+  RETURNED
+  CANCELLED
+}
+
+// Names, addresses and prices are copied in, so an order keeps saying what was agreed
+// when the customer or the product changes later.
+model Order {
+  id              String          @id @default(cuid())
+  // What people call it: #1001. Starts at 1001, see the migration.
+  number          Int             @unique @default(autoincrement())
+  // Null when the buyer isn't in Customers, or was deleted (then the details below are erased too).
+  customerId      String?
+  customer        Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName    String
+  email           String?
+  phone           String?
+  // { recipient, line1, line2, city, region, postalCode, country }. Null = picked up, nothing to send.
+  shippingAddress Json?
+  // ISO 4217, the store currency when the order was placed.
+  currency        String
+  subtotal        Decimal         @db.Decimal(14, 3)
+  shippingCost    Decimal         @default(0) @db.Decimal(14, 3)
+  discount        Decimal         @default(0) @db.Decimal(14, 3)
+  // subtotal + shippingCost - discount
+  total           Decimal         @db.Decimal(14, 3)
+  // The sum of refunds.
+  refundedTotal   Decimal         @default(0) @db.Decimal(14, 3)
+  payment         OrderPayment    @default(PENDING)
+  // Free text, e.g. "Cash" or "Bank transfer".
+  paymentMethod   String?
+  paidAt          DateTime?
+  fulfilment      OrderFulfilment @default(UNFULFILLED)
+  carrier         String?
+  trackingNumber  String?
+  shippedAt       DateTime?
+  deliveredAt     DateTime?
+  returnedAt      DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime        @default(now())
+  // Also used to refuse an action on an order someone else just changed.
+  updatedAt       DateTime        @updatedAt
+  updatedById     String?
+
+  items   OrderItem[]
+  refunds OrderRefund[]
+  notes   OrderNote[]
+
+  @@index([customerId])
+  @@index([email])
+  @@index([createdAt])
+  @@index([paidAt])
+  @@map("order")
+}
+
+model OrderItem {
+  id           String          @id @default(cuid())
+  orderId      String
+  order        Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // Null once the variant is deleted from the catalog.
+  variantId    String?
+  variant      ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  title        String
+  sku          String
+  optionValues String[]
+  unitPrice    Decimal         @db.Decimal(14, 3)
+  quantity     Int
+  sortOrder    Int             @default(0)
+
+  @@index([orderId])
+  @@index([variantId])
+  @@map("order_item")
+}
+
+// A record that money was given back. It doesn't move any money itself.
+model OrderRefund {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount      Decimal  @db.Decimal(14, 3)
+  reason      String?
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([orderId])
+  @@index([createdById])
+  @@map("order_refund")
+}
+
+// Internal notes: staff only. They are part of a personal data export.
+model OrderNote {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([authorId])
+  @@map("order_note")
 }

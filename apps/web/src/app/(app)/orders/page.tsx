@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/module-placeholder";
+import { Suspense } from "react";
+import { OrderList } from "./order-list";
 
 export const metadata: Metadata = { title: "Orders" };
 
 export default function OrdersPage() {
-  return <ModulePlaceholder moduleKey="orders" />;
+  return (
+    <Suspense>
+      <OrderList />
+    </Suspense>
+  );
 }

@@ -68,6 +68,10 @@ await owner("DELETE", `/customers/${race.find((x) => x.status === 201)?.json.id}
 // --- Finding ---
 const names = async (query) => (await marketer("GET", `/customers?${query}`)).json?.items.map((c) => c.name).join();
 ok((await names("")) === "Cleo Tan,Ben Ortiz,Ana Reyes" && (await names("sort=name")) === "Ana Reyes,Ben Ortiz,Cleo Tan", "The list is newest first, or by name");
+ok((await names("sort=name&dir=desc")) === "Cleo Tan,Ben Ortiz,Ana Reyes" && (await names("sort=newest&dir=asc")) === "Ana Reyes,Ben Ortiz,Cleo Tan", "The list can be sorted the other way round");
+const lower = (await owner("POST", "/customers", { name: "bea lower", phone: "0999 000 1111" })).json;
+ok((await names("sort=name")) === "Ana Reyes,bea lower,Ben Ortiz,Cleo Tan", "Names sort the same in capitals and small letters", await names("sort=name"));
+await owner("DELETE", `/customers/${lower.id}`);
 ok((await names("q=reyes")) === "Ana Reyes" && (await names("q=CLEO@")) === "Cleo Tan", "Search finds names and email addresses");
 for (const typed of ["+63 917 123", "0917-123-4567", "(917) 1234567"]) ok((await names(`q=${encodeURIComponent(typed)}`)) === "Ana Reyes", `Search finds a phone number typed as ${typed}`);
 ok((await names("tag=VIP&sort=name")) === "Ana Reyes,Ben Ortiz" && (await names("tag=VIP&q=ben")) === "Ben Ortiz" && (await names("tag=nobody")) === "", "The list can be filtered by tag");
