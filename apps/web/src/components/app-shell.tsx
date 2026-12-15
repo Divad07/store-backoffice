@@ -27,9 +27,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
   const [searching, setSearching] = useState(false);
-  // Large screens: the sidebar can shrink to its icons; the choice is remembered in this browser.
+  // Large screens: the sidebar can be hidden; the choice is remembered in this browser.
   // The shell only renders once the session has loaded, so there is no server markup to disagree with.
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === "hidden");
+  const [hidden, setHidden] = useState(() => localStorage.getItem(SIDEBAR_KEY) === "hidden");
 
   useEffect(() => setNavOpen(false), [pathname]);
   useEffect(() => {
@@ -46,62 +46,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   function toggleSidebar() {
-    localStorage.setItem(SIDEBAR_KEY, collapsed ? "shown" : "hidden");
-    setCollapsed(!collapsed);
+    localStorage.setItem(SIDEBAR_KEY, hidden ? "shown" : "hidden");
+    setHidden(!hidden);
+    // The button that was pressed goes away: its counterpart takes the focus.
+    requestAnimationFrame(() => document.getElementById(hidden ? "hide-sidebar" : "open-sidebar")?.focus());
   }
 
   return (
     <CrumbProvider>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:shadow-overlay">Skip to content</a>
-      <div className={cn("min-h-screen lg:grid", collapsed ? "lg:grid-cols-[56px_minmax(0,1fr)]" : "lg:grid-cols-[236px_minmax(0,1fr)]")}>
+      <div className={cn("min-h-screen", !hidden && "lg:grid lg:grid-cols-[236px_minmax(0,1fr)]")}>
         <aside
           id="app-sidebar"
           className={cn(
             "fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col border-r border-line bg-surface transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0",
             navOpen ? "translate-x-0" : "-translate-x-full max-lg:invisible",
+            hidden && "lg:hidden",
           )}
           aria-label="Back office navigation"
         >
-          <div className={cn("flex h-14 shrink-0 items-center gap-2.5 px-3.5", collapsed && "lg:justify-center lg:px-0")}>
+          <div className="flex h-14 shrink-0 items-center gap-2.5 px-3.5">
             <StoreMark />
-            <span className={cn("min-w-0 truncate text-sm font-semibold", collapsed && "lg:hidden")}>{me.storeName}</span>
+            <span className="min-w-0 truncate text-sm font-semibold">{me.storeName}</span>
             <button type="button" className={cn(iconButton, "ml-auto lg:hidden")} onClick={() => setNavOpen(false)} aria-label="Close menu"><X className="size-5" aria-hidden /></button>
+            <button type="button" id="hide-sidebar" className={cn(iconButton, "-mr-1 ml-auto max-lg:hidden")} onClick={toggleSidebar} aria-label="Hide sidebar" title="Hide sidebar" aria-expanded aria-controls="app-sidebar">
+              <PanelLeftClose className="size-[18px]" aria-hidden />
+            </button>
           </div>
-          <nav className={cn("flex-1 overflow-y-auto px-2.5 pb-4 pt-1", collapsed && "lg:px-2")} aria-label="Modules">
+          <nav className="flex-1 overflow-y-auto px-2.5 pb-4 pt-1" aria-label="Modules">
             {NAV_GROUPS.map((group) => {
               const items = group.items.filter((i) => canView(me.permissions, i.key));
               if (!items.length) return null;
               return (
-                <div key={group.label} className={cn("mt-4 first:mt-0", collapsed && "lg:mt-2 lg:border-t lg:border-line-soft lg:pt-2 lg:first:border-t-0 lg:first:pt-0")}>
-                  <p className={cn("px-2 pb-1 text-xs font-medium text-muted", collapsed && "lg:sr-only")}>{group.label}</p>
+                <div key={group.label} className="mt-4 first:mt-0">
+                  <p className="px-2 pb-1 text-xs font-medium text-muted">{group.label}</p>
                   <ul className="space-y-px">
                     {items.map((item) => (
-                      <NavEntry key={item.key} item={item} collapsed={collapsed} viewOnly={me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports"} />
+                      <NavEntry key={item.key} item={item} viewOnly={me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports"} />
                     ))}
                   </ul>
                 </div>
               );
             })}
           </nav>
-          <div className={cn("hidden border-t border-line p-2.5 lg:block", collapsed && "lg:px-2")}>
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-controls="app-sidebar"
-              aria-expanded={!collapsed}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={collapsed ? "Expand sidebar" : undefined}
-              className={cn("flex h-8 w-full items-center gap-2.5 rounded-control px-2 text-sm text-muted hover:bg-sunken hover:text-ink", collapsed && "justify-center px-0")}
-            >
-              {collapsed ? <PanelLeftOpen className="size-4" aria-hidden /> : <><PanelLeftClose className="size-4" aria-hidden />Collapse</>}
-            </button>
-          </div>
         </aside>
         {navOpen && <div className="fixed inset-0 z-30 bg-ink/35 lg:hidden" onClick={() => setNavOpen(false)} aria-hidden />}
 
         <div className="min-w-0 [--page-x:1rem] sm:[--page-x:1.5rem] xl:[--page-x:2rem]">
           <header className="page-x sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-surface">
             <button type="button" className={cn(iconButton, "-ml-1.5 lg:hidden")} onClick={() => setNavOpen(true)} aria-label="Open menu" aria-expanded={navOpen} aria-controls="app-sidebar"><MenuIcon className="size-5" aria-hidden /></button>
+            {hidden && (
+              <button type="button" id="open-sidebar" className={cn(iconButton, "-ml-2 max-lg:hidden")} onClick={toggleSidebar} aria-label="Open sidebar" title="Open sidebar" aria-expanded={false} aria-controls="app-sidebar">
+                <PanelLeftOpen className="size-[18px]" aria-hidden />
+              </button>
+            )}
             <Breadcrumbs />
             <button
               type="button"
@@ -161,7 +159,7 @@ function Breadcrumbs() {
 }
 
 /** A sidebar link. One with sub-items opens when you go there, and can be opened or closed with its arrow. */
-function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: boolean; collapsed: boolean }) {
+function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
   const pathname = usePathname();
   const active = isActive(pathname, item);
   const [open, setOpen] = useState(active);
@@ -176,25 +174,22 @@ function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: bool
       <div className="relative">
         <Link
           href={item.href}
-          title={collapsed ? item.label : undefined}
           aria-current={active && !child ? "page" : undefined}
           className={cn(
             "group flex h-8 items-center gap-2.5 rounded-control px-2 text-sm font-medium",
             item.children && "pr-9",
-            collapsed && "lg:justify-center lg:px-0",
             active ? "text-ink" : "text-ink-soft hover:bg-canvas hover:text-ink",
             active && !childShown && "bg-sunken",
-            active && collapsed && "lg:bg-sunken",
           )}
         >
           <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-faint group-hover:text-ink-soft")} strokeWidth={active ? 2.25 : 2} aria-hidden />
-          <span className={cn("truncate", collapsed && "lg:sr-only")}>{item.label}</span>
-          {viewOnly && <span title="You can look but not change" className={cn("ml-auto", collapsed && "lg:hidden")}><Eye className="size-3.5 text-faint" aria-hidden /><span className="sr-only">, view only</span></span>}
+          <span className="truncate">{item.label}</span>
+          {viewOnly && <span title="You can look but not change" className="ml-auto"><Eye className="size-3.5 text-faint" aria-hidden /><span className="sr-only">, view only</span></span>}
         </Link>
         {item.children && (
           <button
             type="button"
-            className={cn("absolute right-1 top-1 grid size-6 place-items-center rounded text-faint hover:bg-line-soft hover:text-ink", collapsed && "lg:hidden")}
+            className="absolute right-1 top-1 grid size-6 place-items-center rounded text-faint hover:bg-line-soft hover:text-ink"
             onClick={() => setOpen(!open)}
             aria-expanded={open}
             aria-controls={`nav-${item.key}`}
@@ -205,7 +200,7 @@ function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: bool
         )}
       </div>
       {item.children && (
-        <ul id={`nav-${item.key}`} hidden={!open} className={cn("mt-px space-y-px", collapsed && "lg:hidden")}>
+        <ul id={`nav-${item.key}`} hidden={!open} className="mt-px space-y-px">
           {item.children.map((c) => (
             <li key={c.href}>
               <Link
