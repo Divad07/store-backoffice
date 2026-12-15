@@ -9,7 +9,7 @@ const H = 220;
 const PAD = { top: 12, right: 8, bottom: 28, left: 36 };
 const day = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", options);
 
-/** Emails sent per day. One series, so no legend; the details of a day show when you point at it. */
+/** Emails sent per day. One series, so no legend; the details of a day show when you point at it or use the arrow keys. */
 export function EmailChart({ data, tracking }: { data: Day[]; tracking: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   // Draw at the real pixel width so axis text stays the same size on every screen.
@@ -40,7 +40,8 @@ export function EmailChart({ data, tracking }: { data: Day[]; tracking: boolean 
         viewBox={`0 0 ${W} ${H}`}
         width={W}
         height={H}
-        className="block max-w-full select-none"
+        tabIndex={0}
+        className="block max-w-full touch-pan-y select-none rounded"
         role="img"
         aria-label={`Emails sent per day, last ${data.length} days: ${data.reduce((n, d) => n + d.sent, 0)} in all`}
         onPointerMove={(e) => {
@@ -49,6 +50,13 @@ export function EmailChart({ data, tracking }: { data: Day[]; tracking: boolean 
           setHover(i >= 0 && i < data.length ? i : null);
         }}
         onPointerLeave={() => setHover(null)}
+        onBlur={() => setHover(null)}
+        onKeyDown={(e) => {
+          const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (!by) return;
+          e.preventDefault();
+          setHover((h) => Math.max(0, Math.min(data.length - 1, (h ?? (by > 0 ? -1 : data.length)) + by)));
+        }}
       >
         {Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).map((value) => (
           <g key={value}>
@@ -71,10 +79,10 @@ export function EmailChart({ data, tracking }: { data: Day[]; tracking: boolean 
       </svg>
       {active && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 whitespace-nowrap rounded-control border border-line bg-surface px-3 py-2 text-note shadow-overlay"
+          className="pointer-events-none absolute top-2 z-10 whitespace-nowrap rounded-control bg-surface px-3 py-2 text-note shadow-overlay"
           style={{ left: center(hover), transform: `translateX(${hover > data.length / 2 ? "calc(-100% - 12px)" : "12px"})` }}
         >
-          <p className="font-semibold">{day(active.date, { weekday: "short", day: "numeric", month: "short" })}</p>
+          <p className="font-medium">{day(active.date, { weekday: "short", day: "numeric", month: "short" })}</p>
           <p className="text-ink-soft">{active.sent.toLocaleString("en")} sent{tracking && `, ${active.delivered.toLocaleString("en")} delivered`}</p>
           {active.problems > 0 && <p className="text-ink-soft">{active.problems.toLocaleString("en")} bounced or failed</p>}
         </div>

@@ -1,12 +1,12 @@
 "use client";
 
-import { Mail } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { DataTable, rowLink, type Column } from "@/components/ui/data-table";
 import { Alert, Select } from "@/components/ui/form";
+import { EmptyState } from "@/components/ui/page";
 import { api } from "@/lib/api";
 import { emailError, STATUSES, type LoggedEmail, type TemplateSummary } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
@@ -55,7 +55,7 @@ export function EmailList() {
   if (!allowed) return <ModulePlaceholder moduleKey="marketing" />;
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-5">
+    <div className="space-y-5">
       <MarketingHeading current="/marketing/emails" />
       {!seesOrders && <Alert>Your role can&apos;t see orders, so addresses and contents are hidden.</Alert>}
       {error != null && <Alert tone="error">{emailError(error, "The emails couldn't load. Try again.")}</Alert>}
@@ -79,11 +79,9 @@ export function EmailList() {
           </>
         }
         empty={
-          <>
-            <Mail className="mx-auto size-8 text-faint" aria-hidden />
-            <p className="mt-3 text-base font-semibold text-ink">No emails yet</p>
-            <p className="mx-auto mt-1 max-w-[46ch]">Emails to customers about their orders show up here. <Link href="/marketing/templates" className="font-semibold text-primary hover:underline">Choose which ones to send</Link></p>
-          </>
+          <EmptyState title="No emails yet">
+            Emails to customers about their orders show up here. <Link href="/marketing/templates" className="font-medium text-primary hover:underline">Choose which ones to send</Link>
+          </EmptyState>
         }
       />
     </div>

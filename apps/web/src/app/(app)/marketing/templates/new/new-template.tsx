@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
-import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Alert, Field, Input, Select } from "@/components/ui/form";
+import { PageHeader } from "@/components/ui/page";
 import { Panel } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { emailError, TRIGGERS, type Template, type TemplateSummary, type Trigger } from "@/lib/emails";
@@ -45,18 +45,14 @@ export function NewTemplate() {
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <div>
-        <BackLink href="/marketing/templates">Back to email templates</BackLink>
-        <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">New email template</h1>
-        <p className="mt-1 text-sm text-muted">You write the text in the next step. Nothing is sent until you publish it and switch it on.</p>
-      </div>
+      <PageHeader title="New email template" description="You write the text in the next step. Nothing is sent until you publish it and switch it on." />
       {error && <Alert tone="error">{error}</Alert>}
       <Panel>
-        <form onSubmit={create} className="space-y-5 p-5">
-          <Field label="Name" htmlFor="name" hint="Only staff see it.">
+        <form onSubmit={create} className="space-y-4 p-5">
+          <Field label="Name" htmlFor="name" required hint="Only staff see it.">
             <Input id="name" value={name} maxLength={80} required autoFocus onChange={(e) => setName(e.target.value)} />
           </Field>
-          <Field label="When to send it" htmlFor="trigger" hint="You can't change this later, because the fields you can use depend on it.">
+          <Field label="When to send it" htmlFor="trigger" required hint="You can't change this later, because the fields you can use depend on it.">
             <Select id="trigger" value={trigger} required onChange={(e) => setTrigger(e.target.value as Trigger)}>
               <option value="">Choose</option>
               {Object.entries(TRIGGERS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

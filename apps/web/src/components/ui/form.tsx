@@ -93,3 +93,20 @@ export function Alert({ tone = "info", children, className }: { tone?: keyof typ
     </div>
   );
 }
+
+/** On or off, and it happens straight away. For something that is saved with a form, use a checkbox. */
+export function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={cn("relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50", checked ? "bg-primary" : "bg-faint")}
+    >
+      <span className={cn("absolute left-0.5 top-0.5 size-4 rounded-full bg-white transition-transform", checked && "translate-x-4")} />
+    </button>
+  );
+}

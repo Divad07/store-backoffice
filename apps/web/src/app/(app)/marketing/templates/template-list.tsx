@@ -6,12 +6,13 @@ import { useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/form";
+import { Alert, Switch } from "@/components/ui/form";
+import { Skeleton } from "@/components/ui/page";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { emailError, TRIGGERS, type TemplateSummary, type Trigger } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
-import { cn, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { MarketingHeading } from "../marketing-heading";
 
 export function TemplateList() {
@@ -47,53 +48,42 @@ export function TemplateList() {
   ];
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-6">
-      <MarketingHeading current="/marketing/templates" />
-      {canEdit && <div className="flex justify-end"><Button asChild><Link href="/marketing/templates/new"><Plus aria-hidden />New template</Link></Button></div>}
+    <div className="space-y-6">
+      <MarketingHeading current="/marketing/templates" actions={canEdit && <Button asChild><Link href="/marketing/templates/new"><Plus aria-hidden />New template</Link></Button>} />
       {error && <Alert tone="error">{error}</Alert>}
-      {!items ? !error && <Panel><p className="px-5 py-6 text-sm text-muted">Loading emails…</p></Panel> : (
+      {!items ? !error && <div role="status" aria-label="Loading emails" className="space-y-3">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div> : (
         <>
           {groups.map((g) => g.emails.length > 0 && (
             <Panel key={g.title}>
               <PanelHeader title={g.title} description={g.description} />
-              <ul>
+              <ul className="mt-3 divide-y divide-line-soft border-t border-line">
                 {g.emails.map((t) => (
-                  <li key={t.key} className="flex items-center gap-4 border-t border-line-soft px-5 py-3.5 first:border-t-0">
-                    <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-2">
-                        <Link href={`/marketing/templates/${t.key}`} className="min-w-0 break-words font-semibold hover:underline">{t.name}</Link>
-                        {t.hasDraft && <Badge tone="warn">Unpublished draft</Badge>}
-                      </p>
-                      <p className="text-note text-muted">{TRIGGERS[t.trigger as Trigger]}</p>
+                  <li key={t.key} className="flex items-center gap-4 px-5 py-2.5">
+                    <div className="grid min-w-0 flex-1 gap-x-6 text-sm lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:items-center">
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2">
+                          <Link href={`/marketing/templates/${t.key}`} className="min-w-0 break-words font-medium hover:underline">{t.name}</Link>
+                          {t.hasDraft && <Badge tone="warn">Unpublished draft</Badge>}
+                        </p>
+                        <p className="text-note text-muted">{TRIGGERS[t.trigger as Trigger]}</p>
+                      </div>
                       <p className="text-note text-muted">{inUse(t)}</p>
                     </div>
-                    <span aria-hidden className={cn("text-sm", t.enabled ? "font-semibold text-primary-strong" : "text-muted")}>{t.enabled ? "On" : "Off"}</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={t.enabled}
-                      aria-label={`Use the ${t.name} email`}
-                      disabled={!canEdit || busy !== null || !usable(t)}
-                      onClick={() => toggle(t)}
-                      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-55", t.enabled ? "border-primary bg-primary" : "border-faint bg-faint")}
-                    >
-                      <span className={cn("absolute left-0.5 top-0.5 size-[18px] rounded-full bg-white transition-transform", t.enabled && "translate-x-5")} />
-                    </button>
+                    <span aria-hidden className="w-6 text-right text-note text-muted">{t.enabled ? "On" : "Off"}</span>
+                    <Switch label={`Use the ${t.name} email`} checked={t.enabled} disabled={!canEdit || busy !== null || !usable(t)} onChange={() => toggle(t)} />
                   </li>
                 ))}
-            </ul>
-          </Panel>
+              </ul>
+            </Panel>
           ))}
 
           {layout && (
-            <Panel className="flex flex-wrap items-center gap-4 px-5 py-4">
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2">
-                  <Link href="/marketing/templates/layout" className="font-semibold hover:underline">{layout.name}</Link>
-                  {layout.hasDraft && <Badge tone="warn">Unpublished draft</Badge>}
-                </p>
-                <p className="text-note text-muted">The logo, colours, header and footer around every email. Change it once and all of them follow.</p>
-                <p className="text-note text-muted">{inUse(layout)}</p>
+            <Panel>
+              <PanelHeader title="Around every email" description="The logo, colours, header and footer. Change it once and all emails follow." />
+              <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3 text-sm">
+                <Link href="/marketing/templates/layout" className="font-medium hover:underline">{layout.name}</Link>
+                {layout.hasDraft && <Badge tone="warn">Unpublished draft</Badge>}
+                <span className="text-note text-muted">{inUse(layout)}</span>
               </div>
             </Panel>
           )}

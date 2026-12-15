@@ -3,7 +3,7 @@ import { ApiError } from "./api";
 /** What sends an email: a step of the order, or staff from the order page. */
 export type Trigger = "order_placed" | "order_paid" | "order_shipped" | "order_delivered" | "order_returned" | "order_refunded" | "order_cancelled" | "manual";
 export type EmailStatus = "queued" | "failed" | "sent" | "delivered" | "opened" | "clicked" | "bounced" | "complained";
-type Tone = "good" | "warn" | "bad" | "neutral";
+type Tone = "info" | "good" | "warn" | "bad" | "neutral";
 
 export const TRIGGERS: Record<Trigger, string> = {
   order_placed: "When an order is placed",
@@ -18,7 +18,7 @@ export const TRIGGERS: Record<Trigger, string> = {
 
 export const STATUSES: Record<EmailStatus, { label: string; tone: Tone }> = {
   queued: { label: "Waiting", tone: "warn" },
-  sent: { label: "Sent", tone: "neutral" },
+  sent: { label: "Sent", tone: "info" },
   delivered: { label: "Delivered", tone: "good" },
   opened: { label: "Opened", tone: "good" },
   clicked: { label: "Clicked", tone: "good" },

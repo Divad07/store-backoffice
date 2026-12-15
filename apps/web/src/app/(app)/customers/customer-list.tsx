@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
@@ -8,6 +8,7 @@ import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, rowLink, type Column } from "@/components/ui/data-table";
 import { Alert, Select } from "@/components/ui/form";
+import { EmptyState, PageHeader } from "@/components/ui/page";
 import { Badge } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { countryName } from "@/lib/countries";
@@ -82,14 +83,12 @@ export function CustomerList() {
   const tagOptions = value("tag") && !tags.some((t) => t.tag === value("tag")) ? [...tags, { tag: value("tag"), count: 0 }] : tags;
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Customers</h1>
-          {!canEdit && <p className="mt-1 text-sm text-muted">You can look at customers but not change them.</p>}
-        </div>
-        {canEdit && <Button asChild><Link href="/customers/new"><Plus aria-hidden />New customer</Link></Button>}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Customers"
+        description={!canEdit && "You can look at customers but not change them."}
+        actions={canEdit && <Button asChild><Link href="/customers/new"><Plus aria-hidden />New customer</Link></Button>}
+      />
 
       {error != null && <Alert tone="error">{customerError(error, "The customers couldn't load. Try again.")}</Alert>}
 
@@ -106,12 +105,9 @@ export function CustomerList() {
           </Select>
         }
         empty={
-          <>
-            <Users className="mx-auto size-8 text-faint" aria-hidden />
-            <p className="mt-3 text-base font-semibold text-ink">No customers yet</p>
-            <p className="mx-auto mt-1 max-w-[46ch]">Keep contact details, addresses and notes for the people who buy from you.</p>
-            {canEdit && <Button asChild className="mt-5"><Link href="/customers/new">Add the first customer</Link></Button>}
-          </>
+          <EmptyState title="No customers yet" action={canEdit && <Button asChild variant="secondary"><Link href="/customers/new">Add the first customer</Link></Button>}>
+            Keep contact details, addresses and notes for the people who buy from you.
+          </EmptyState>
         }
       />
     </div>

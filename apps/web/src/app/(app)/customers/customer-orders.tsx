@@ -1,50 +1,54 @@
-"use client";
-
-import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { EmptyState, Skeleton } from "@/components/ui/page";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { api } from "@/lib/api";
 import { formatPrice } from "@/lib/catalog";
-import { orderError, type CustomerOrders } from "@/lib/orders";
-import { formatDateTime } from "@/lib/utils";
+import type { CustomerOrders } from "@/lib/orders";
+import { formatDate } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "../orders/order-badges";
 
-/** Order history and lifetime value. */
-export function CustomerOrdersPanel({ customerId, canAdd }: { customerId: string; canAdd: boolean }) {
-  const [data, setData] = useState<CustomerOrders | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api<CustomerOrders>(`/orders/by-customer/${customerId}`).then(setData).catch((e) => setError(orderError(e, "The orders couldn't load. Try again.")));
-  }, [customerId]);
-
+/** What a customer spent and their latest orders. `search` finds all of them in the order list. */
+export function CustomerOrdersPanel({ data, error, search }: { data: CustomerOrders | null; error: string | null; search: string }) {
+  if (!data) {
+    return (
+      <Panel>
+        <PanelHeader title="Orders" />
+        {error ? <p className="p-5 pt-3 text-sm text-muted">{error}</p> : <div className="space-y-3 p-5 pt-3" role="status" aria-label="Loading orders"><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
+      </Panel>
+    );
+  }
+  const last = data.latest[0];
   return (
     <Panel>
-      <PanelHeader
-        title="Orders"
-        description={data && data.count > 0 && `${data.count.toLocaleString("en")} ${data.count === 1 ? "order" : "orders"}, ${formatPrice(data.lifetimeValue, data.currency)} paid after refunds`}
-        action={canAdd && <Button variant="secondary" size="sm" asChild><Link href={`/orders/new?customer=${customerId}`}><Plus aria-hidden />New order</Link></Button>}
-      />
-      {!data && <p className="px-5 py-5 text-sm text-muted">{error ?? "Loading orders…"}</p>}
-      {data?.count === 0 && <p className="px-5 py-5 text-sm text-muted">No orders yet.</p>}
-      {data && data.count > 0 && (
-        <ul>
-          {data.latest.map((o) => (
-            <li key={o.id} className="relative flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-5 py-3 text-sm last:border-b-0 hover:bg-canvas/60">
-              <span className="min-w-0 flex-1 basis-40">
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-4 border-b border-line px-5 py-4 sm:grid-cols-3">
+        <div><dt className="text-note text-muted">Paid after refunds</dt><dd className="mt-0.5 text-lg font-semibold">{formatPrice(data.lifetimeValue, data.currency)}</dd></div>
+        <div><dt className="text-note text-muted">Orders</dt><dd className="mt-0.5 text-lg font-semibold">{data.count.toLocaleString("en")}</dd></div>
+        <div><dt className="text-note text-muted">Last order</dt><dd className="mt-0.5 text-lg font-semibold">{last ? formatDate(last.createdAt) : "—"}</dd></div>
+      </dl>
+      <PanelHeader title="Orders" action={data.count > data.latest.length && <Link href={`/orders?q=${encodeURIComponent(search)}`} className="text-note font-medium leading-6 text-primary hover:underline">Find all {data.count.toLocaleString("en")}</Link>} />
+      {!last ? <EmptyState title="No orders yet" /> : (
+        <table className="mt-2 w-full text-sm">
+          <thead className="border-y border-line-soft bg-canvas text-left text-xs text-muted">
+            <tr>
+              <th scope="col" className="h-8 pl-5 pr-3 font-medium">Order</th>
+              <th scope="col" className="px-3 font-medium max-sm:hidden">Placed</th>
+              <th scope="col" className="px-3 font-medium">Payment</th>
+              <th scope="col" className="px-3 font-medium max-sm:hidden">Delivery</th>
+              <th scope="col" className="pl-3 pr-5 text-right font-medium">Total</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line-soft">
+            {data.latest.map((o) => (
+              <tr key={o.id} className="relative h-11 whitespace-nowrap hover:bg-canvas">
                 {/* The link covers the whole row. */}
-                <Link href={`/orders/${o.id}`} className="font-semibold after:absolute after:inset-0">#{o.number}</Link>
-                <span className="block text-note text-muted">{formatDateTime(o.createdAt)}</span>
-              </span>
-              <PaymentBadge value={o.payment} />
-              <FulfilmentBadge value={o.fulfilment} />
-              <span className="min-w-[90px] text-right font-semibold">{formatPrice(o.total, o.currency)}</span>
-            </li>
-          ))}
-          {data.count > data.latest.length && <li className="px-5 py-3 text-note text-muted">Showing the latest {data.latest.length}. Search in Orders for the rest.</li>}
-        </ul>
+                <td className="pl-5 pr-3"><Link href={`/orders/${o.id}`} className="font-medium after:absolute after:inset-0">#{o.number}</Link></td>
+                <td className="w-full px-3 text-ink-soft max-sm:hidden">{formatDate(o.createdAt)}</td>
+                <td className="px-3"><PaymentBadge value={o.payment} /></td>
+                <td className="px-3 max-sm:hidden"><FulfilmentBadge value={o.fulfilment} /></td>
+                <td className="pl-3 pr-5 text-right">{formatPrice(o.total, o.currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </Panel>
   );
