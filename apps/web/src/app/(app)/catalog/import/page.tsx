@@ -67,7 +67,7 @@ export default function ImportPage() {
       <div>
         <BackLink href="/catalog">Back to products</BackLink>
         <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">Import products</h1>
-        <p className="mt-2 max-w-[68ch] text-[15px] text-ink-soft">Add or change many products at once with a spreadsheet saved as CSV. You see what will change before anything is saved.</p>
+        <p className="mt-2 max-w-[68ch] text-sm text-ink-soft">Add or change many products at once with a spreadsheet saved as CSV. You see what will change before anything is saved.</p>
       </div>
 
       {error && <Alert tone="error">{error}</Alert>}
@@ -92,7 +92,7 @@ export default function ImportPage() {
               </Button>
               {file && <span className="min-w-0 truncate text-sm text-ink-soft">{file.name}</span>}
             </div>
-            <ul className="list-disc space-y-1 border-t border-line-soft py-4 pl-10 pr-5 text-[13px] text-muted">
+            <ul className="list-disc space-y-1 border-t border-line-soft py-4 pl-10 pr-5 text-note text-muted">
               <li>One row per variant. Rows with the same slug are one product.</li>
               <li>Existing products are matched by slug and variants by SKU. To change many at once, export, edit and import the same file.</li>
               <li>Nothing is deleted: products and variants that aren&apos;t in the file stay as they are.</li>
@@ -112,7 +112,7 @@ export default function ImportPage() {
                   </li>
                 ))}
               </ul>
-              {result.errorCount > result.errors.length && <p className="border-t border-line-soft px-5 py-3 text-[13px] text-muted">Showing the first {result.errors.length}.</p>}
+              {result.errorCount > result.errors.length && <p className="border-t border-line-soft px-5 py-3 text-note text-muted">Showing the first {result.errors.length}.</p>}
             </Panel>
           )}
 
@@ -131,7 +131,7 @@ export default function ImportPage() {
                   ))}
                 </ul>
               )}
-              {changes > result.changes.length && <p className="border-t border-line-soft px-5 py-3 text-[13px] text-muted">Showing the first {result.changes.length}.</p>}
+              {changes > result.changes.length && <p className="border-t border-line-soft px-5 py-3 text-note text-muted">Showing the first {result.changes.length}.</p>}
               <div className="border-t border-line-soft p-5">
                 {changes ? (
                   <Button loading={busy} onClick={() => file && void send(file.data, true)}>Import {count(changes, "product")}</Button>

@@ -139,7 +139,7 @@ export function SessionProvider({ children, requireTwoFactorDone = true }: { chi
   if (!me) {
     return (
       <div className="grid min-h-screen place-items-center" aria-busy="true">
-        <span className="size-6 animate-spin rounded-full border-2 border-line border-t-shelf" aria-label="Loading" />
+        <span className="size-6 animate-spin rounded-full border-2 border-line border-t-primary" aria-label="Loading" />
       </div>
     );
   }
@@ -149,7 +149,7 @@ export function SessionProvider({ children, requireTwoFactorDone = true }: { chi
       {children}
       {secondsLeft !== null && (
         <div role="alertdialog" aria-live="assertive" aria-label="You're about to be signed out" className="fixed inset-x-0 bottom-0 z-50 flex justify-center p-4">
-          <div className="flex w-full max-w-lg items-center gap-4 rounded-[var(--radius-panel)] bg-ink px-5 py-4 text-white">
+          <div className="flex w-full max-w-lg items-center gap-4 rounded-panel bg-ink px-5 py-4 text-white">
             <div className="flex-1 text-sm">
               <p className="font-semibold">Still there?</p>
               <p className="text-white/70">

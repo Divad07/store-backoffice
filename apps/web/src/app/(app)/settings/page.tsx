@@ -31,7 +31,7 @@ export default function SettingsPage() {
           {READY.map(({ href, title, text, icon: Icon }) => (
             <li key={href} className="border-t border-line-soft first:border-t-0">
               <Link href={href} className="flex items-center gap-4 px-5 py-4 hover:bg-canvas/70">
-                <Icon className="size-5 text-shelf" aria-hidden />
+                <Icon className="size-5 text-primary" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{title}</span>
                   <span className="block text-sm text-muted">{text}</span>
@@ -43,7 +43,7 @@ export default function SettingsPage() {
         </ul>
       </Panel>
       <section>
-        <h2 className="mb-3 text-[15px] font-semibold text-ink-soft">Coming with the MVP</h2>
+        <h2 className="mb-3 text-sm font-semibold text-ink-soft">Coming with the MVP</h2>
         <Panel>
           <ul>
             {LATER.map(({ title, text, icon: Icon }) => (

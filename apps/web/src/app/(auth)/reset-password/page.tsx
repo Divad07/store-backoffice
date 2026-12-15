@@ -49,7 +49,7 @@ function ResetPasswordForm() {
     return (
       <div className="space-y-6">
         <Alert tone="error">This link is missing its token. Open the link from your email again, or ask for a new one.</Alert>
-        <Link href="/forgot-password" className="text-sm font-semibold text-shelf hover:underline">Ask for a new link</Link>
+        <Link href="/forgot-password" className="text-sm font-semibold text-primary hover:underline">Ask for a new link</Link>
       </div>
     );
   }
@@ -58,7 +58,7 @@ function ResetPasswordForm() {
     <form onSubmit={submit} className="space-y-6" noValidate>
       <div>
         <h1 className="text-2xl font-semibold tracking-[-0.015em]">{isInvite ? "Choose your password" : "Choose a new password"}</h1>
-        <p className="mt-2 text-[15px] text-muted">
+        <p className="mt-2 text-sm text-muted">
           {isInvite
             ? "Welcome to the back office. After this you'll set up two-step sign-in with an authenticator app."
             : "Saving a new password signs you out on every device."}

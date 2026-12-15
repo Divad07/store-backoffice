@@ -267,7 +267,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
                     <option value="draft">Draft</option>
                     <option value="live">Live</option>
                   </Select>
-                  <p className="mt-2 text-[13px] text-muted">{form.status === "live" ? "Customers can see and buy it." : "Only staff can see it."}</p>
+                  <p className="mt-2 text-note text-muted">{form.status === "live" ? "Customers can see and buy it." : "Only staff can see it."}</p>
                 </div>
               </Panel>
               <GroupPicker
@@ -305,8 +305,8 @@ export function ProductEditor({ productId }: { productId: string | null }) {
           {canEdit && (
             <div
               className={cn(
-                "mt-6 flex items-center gap-3 rounded-[var(--radius-panel)] border border-line bg-surface px-4 py-3",
-                dirty && "sticky bottom-4 z-20 shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]",
+                "mt-6 flex items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3",
+                dirty && "sticky bottom-4 z-20 shadow-overlay",
               )}
             >
               <p className="min-w-0 truncate text-sm text-muted">{dirty ? "Unsaved changes" : saved ? `Last saved ${formatDateTime(saved.updatedAt)}` : ""}</p>
@@ -331,7 +331,7 @@ function GroupPicker({ title, rows, selected, onChange, canEdit }: {
 }) {
   return (
     <Panel>
-      <PanelHeader title={title} action={canEdit && <Link href="/catalog/categories" target="_blank" className="text-sm font-semibold text-shelf hover:underline">Manage</Link>} />
+      <PanelHeader title={title} action={canEdit && <Link href="/catalog/categories" target="_blank" className="text-sm font-semibold text-primary hover:underline">Manage</Link>} />
       <fieldset disabled={!canEdit} className="max-h-64 overflow-y-auto px-5 py-3">
         <legend className="sr-only">{title}</legend>
         {rows === null && <p className="py-1 text-sm text-muted">Loading…</p>}
@@ -340,7 +340,7 @@ function GroupPicker({ title, rows, selected, onChange, canEdit }: {
           <label key={group.id} className="flex cursor-pointer items-center gap-2.5 py-1 text-sm" style={{ paddingLeft: depth * 18 }}>
             <input
               type="checkbox"
-              className="size-4 accent-shelf"
+              className="size-4 accent-primary"
               checked={selected.includes(group.id)}
               onChange={(e) => onChange(e.target.checked ? [...selected, group.id] : selected.filter((id) => id !== group.id))}
             />

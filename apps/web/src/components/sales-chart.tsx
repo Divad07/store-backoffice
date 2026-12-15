@@ -1,117 +1,138 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { formatMoney } from "@/lib/utils";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-interface Point {
+export interface ChartPoint {
   date: string;
-  revenue: number;
-  paidOrders: number;
+  value: number;
+  /** The same weekday a week earlier, when it is known. */
+  before?: number;
 }
 
-const H = 240;
-const PAD = { top: 16, right: 20, bottom: 30, left: 44 };
+const H = 232;
+const PAD = { top: 12, right: 12, bottom: 28, left: 52 };
+const day = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", options);
 
-/** Single-series revenue line with a hover crosshair. One series, so no legend. */
-export function SalesChart({ data, currency }: { data: Point[]; currency: string }) {
+/**
+ * One measure per day as a line, with the week before as a dashed line behind it when there is one.
+ * Point at a day, or use the arrow keys, to read its values.
+ */
+export function SalesChart({ data, label, format, whole }: { data: ChartPoint[]; label: string; format: (value: number) => string; whole?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
-  const gradientId = useId();
   // Draw at the real pixel width so axis text stays the same size on every screen.
   const wrap = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(720);
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setW(Math.max(280, Math.round(entry!.contentRect.width))));
+    const ro = new ResizeObserver(([entry]) => setW(Math.max(260, Math.round(entry!.contentRect.width))));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const labelEvery = W < 520 ? 4 : 2;
 
-  const { xs, ys, ticks, path, area } = useMemo(() => {
+  const compared = data.some((d) => d.before !== undefined);
+  const { x, y, ticks } = useMemo(() => {
     // Before the first sale every day is 0; the axis still needs a height.
-    const max = Math.max(...data.map((d) => d.revenue)) || 100;
-    const step = niceStep(max / 4);
+    const max = Math.max(...data.flatMap((d) => [d.value, d.before ?? 0])) || (whole ? 4 : 100);
+    const step = whole ? Math.max(1, niceStep(max / 4)) : niceStep(max / 4);
     const top = Math.ceil(max / step) * step;
     const innerW = W - PAD.left - PAD.right;
     const innerH = H - PAD.top - PAD.bottom;
-    const xs = data.map((_, i) => PAD.left + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW));
-    const ys = data.map((d) => PAD.top + innerH - (d.revenue / top) * innerH);
-    const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => ({ value: i * step, y: PAD.top + innerH - ((i * step) / top) * innerH }));
-    const path = xs.map((x, i) => `${i ? "L" : "M"}${x.toFixed(1)},${ys[i]!.toFixed(1)}`).join("");
-    const area = `${path}L${xs[xs.length - 1]},${PAD.top + innerH}L${xs[0]},${PAD.top + innerH}Z`;
-    return { xs, ys, ticks, path, area };
-  }, [data, W]);
+    const y = (v: number) => PAD.top + innerH - (v / top) * innerH;
+    return {
+      x: (i: number) => PAD.left + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW),
+      y,
+      ticks: Array.from({ length: Math.round(top / step) + 1 }, (_, i) => ({ value: i * step, y: y(i * step) })),
+    };
+  }, [data, W, whole]);
+
+  const line = (value: (d: ChartPoint) => number) => data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(value(d)).toFixed(1)}`).join("");
+  const labelEvery = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor((W - PAD.left) / 76))));
+  const last = data.length - 1;
+  const active = hover === null ? null : data[hover];
 
   function onMove(e: React.PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * W;
-    let nearest = 0;
-    xs.forEach((px, i) => {
-      if (Math.abs(px - x) < Math.abs(xs[nearest]! - x)) nearest = i;
-    });
-    setHover(nearest);
+    const at = ((e.clientX - rect.left) / rect.width) * W;
+    setHover(Math.max(0, Math.min(last, Math.round(((at - PAD.left) / (W - PAD.left - PAD.right)) * last))));
   }
 
-  const active = hover !== null ? data[hover] : null;
-  const label = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-
   return (
-    <div ref={wrap} className="relative">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        width={W}
-        height={H}
-        className="block max-w-full touch-none select-none"
-        role="img"
-        aria-label={`Revenue for the last ${data.length} days`}
-        onPointerMove={onMove}
-        onPointerLeave={() => setHover(null)}
-      >
-        <defs>
-          <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="var(--color-shelf)" stopOpacity="0.14" />
-            <stop offset="1" stopColor="var(--color-shelf)" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {ticks.map((t) => (
-          <g key={t.value}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={t.y} y2={t.y} stroke="var(--color-line-soft)" />
-            <text x={PAD.left - 10} y={t.y + 4} textAnchor="end" className="fill-faint text-[12px]">
-              {t.value >= 1000 ? `${t.value / 1000}k` : t.value}
-            </text>
-          </g>
-        ))}
-        {data.map((d, i) =>
-          (data.length - 1 - i) % labelEvery === 0 ? (
-            <text key={d.date} x={xs[i]} y={H - 8} textAnchor={i === data.length - 1 ? "end" : "middle"} className="fill-faint text-[12px]">
-              {label(d.date)}
-            </text>
-          ) : null,
-        )}
-        <path d={area} fill={`url(#${gradientId})`} />
-        <path d={path} fill="none" stroke="var(--color-shelf)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        {hover !== null && (
-          <g>
-            <line x1={xs[hover]} x2={xs[hover]} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--color-faint)" strokeDasharray="3 3" />
-            <circle cx={xs[hover]} cy={ys[hover]} r="5" fill="var(--color-shelf)" stroke="white" strokeWidth="2" />
-          </g>
-        )}
-        {/* Today's point is always marked. */}
-        <circle cx={xs[xs.length - 1]} cy={ys[ys.length - 1]} r="4" fill="var(--color-shelf)" stroke="white" strokeWidth="2" />
-      </svg>
-      {active && hover !== null && (
-        <div
-          className="pointer-events-none absolute top-2 rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2 text-[13px] shadow-[0_6px_18px_-10px_rgba(22,32,42,0.4)]"
-          style={{ left: `${(xs[hover]! / W) * 100}%`, transform: `translateX(${hover > data.length / 2 ? "calc(-100% - 12px)" : "12px"})` }}
-        >
-          <p className="font-semibold">{new Date(active.date + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</p>
-          <p className="text-ink-soft">{formatMoney(active.revenue, currency)} from {active.paidOrders} {active.paidOrders === 1 ? "order" : "orders"}</p>
-        </div>
+    <div>
+      {compared && (
+        <ul className="mb-2 flex gap-5 text-note text-muted">
+          <li className="flex items-center gap-2"><span className="h-0.5 w-4 rounded bg-primary" aria-hidden />Last 7 days</li>
+          <li className="flex items-center gap-2"><span className="w-4 border-t-2 border-dashed border-faint" aria-hidden />7 days before</li>
+        </ul>
       )}
+      <div ref={wrap} className="relative">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          width={W}
+          height={H}
+          tabIndex={0}
+          className="block max-w-full touch-pan-y select-none rounded"
+          role="img"
+          aria-label={`${label}, last ${data.length} days. The table below has the numbers.`}
+          onPointerMove={onMove}
+          onPointerLeave={() => setHover(null)}
+          onBlur={() => setHover(null)}
+          onKeyDown={(e) => {
+            const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+            if (!by) return;
+            e.preventDefault();
+            setHover((h) => Math.max(0, Math.min(last, (h ?? (by > 0 ? -1 : last + 1)) + by)));
+          }}
+        >
+          {ticks.map((t) => (
+            <g key={t.value}>
+              <line x1={PAD.left} x2={W - PAD.right} y1={t.y} y2={t.y} stroke={t.value ? "var(--color-line-soft)" : "var(--color-line-strong)"} />
+              <text x={PAD.left - 10} y={t.y + 4} textAnchor="end" className="fill-muted text-xs">{compact(t.value)}</text>
+            </g>
+          ))}
+          {data.map((d, i) =>
+            (last - i) % labelEvery === 0 ? (
+              <text key={d.date} x={x(i)} y={H - 8} textAnchor={i === last ? "end" : i === 0 ? "start" : "middle"} className="fill-muted text-xs">{i === last ? "Today" : day(d.date, { day: "numeric", month: "short" })}</text>
+            ) : null,
+          )}
+          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--color-line-strong)" />}
+          {compared && <path d={line((d) => d.before ?? 0)} fill="none" stroke="var(--color-faint)" strokeWidth="2" strokeDasharray="4 4" strokeLinejoin="round" />}
+          <path d={line((d) => d.value)} fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+          <circle cx={x(hover ?? last)} cy={y(data[hover ?? last]!.value)} r="4.5" fill="var(--color-primary)" stroke="var(--color-surface)" strokeWidth="2" />
+        </svg>
+        {active && hover !== null && (
+          <div
+            className="pointer-events-none absolute top-1 z-10 whitespace-nowrap rounded-control bg-surface px-3 py-2 text-note shadow-overlay"
+            style={{ left: x(hover), transform: `translateX(${hover > last / 2 ? "calc(-100% - 12px)" : "12px"})` }}
+          >
+            <p className="font-medium">{day(active.date, { weekday: "short", day: "numeric", month: "short" })}</p>
+            <p className="text-ink-soft">{format(active.value)}</p>
+            {active.before !== undefined && <p className="text-muted">{format(active.before)} a week earlier</p>}
+          </div>
+        )}
+      </div>
+      <details className="mt-1 text-note">
+        <summary className="inline-block rounded text-muted hover:text-ink">Show as a table</summary>
+        <div className="mt-2 max-h-64 overflow-y-auto border-t border-line-soft">
+          <table className="w-full">
+            <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 font-medium">Day</th><th className="py-1.5 text-right font-medium">{label}</th>{compared && <th className="py-1.5 text-right font-medium">A week earlier</th>}</tr></thead>
+            <tbody>
+              {data.map((d) => (
+                <tr key={d.date} className="border-t border-line-soft">
+                  <td className="py-1.5">{day(d.date, { weekday: "short", day: "numeric", month: "short" })}</td>
+                  <td className="py-1.5 text-right">{format(d.value)}</td>
+                  {compared && <td className="py-1.5 text-right text-muted">{d.before === undefined ? "—" : format(d.before)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
   );
 }
+
+const compact = (value: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
 
 function niceStep(raw: number) {
   const pow = 10 ** Math.floor(Math.log10(raw));

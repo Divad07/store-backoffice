@@ -1,34 +1,60 @@
 @import "tailwindcss";
-@import "@fontsource-variable/public-sans";
+@import "@fontsource-variable/inter";
 
 /*
- * Back office design tokens.
- * Cool stockroom paper, deep slate ink, one shelf-green for actions and sales,
- * amber reserved for stock warnings, red for errors only.
+ * Back office design tokens. Screens use these names, never raw colours.
+ *
+ * Neutral surfaces, one blue for actions and links, and three status colours that are
+ * never used for decoration. Every text colour has at least 4.5:1 contrast on canvas,
+ * surface and sunken.
  */
 @theme {
-  --font-sans: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
-  --color-canvas: #eef1f4;
+  /* Surfaces: the page, what sits on it, and wells, table heads and hover states. */
+  --color-canvas: #f7f8fa;
   --color-surface: #ffffff;
-  --color-ink: #16202a;
-  --color-ink-soft: #2a3642;
-  --color-muted: #5a6672;
-  --color-faint: #8a95a0;
-  --color-line: #d8dee4;
-  --color-line-soft: #e7ebef;
+  --color-sunken: #f1f3f5;
 
-  --color-shelf: #1d6b57;
-  --color-shelf-strong: #155443;
-  --color-shelf-tint: #e3efeb;
+  --color-ink: #171a21;
+  --color-ink-soft: #3d4452;
+  --color-muted: #596273;
+  /* Icons, empty values and chart axes. */
+  --color-faint: #667084;
 
-  --color-amber: #9a4d0b;
-  --color-amber-tint: #fbeedd;
-  --color-danger: #b42318;
-  --color-danger-tint: #fdecea;
+  --color-line: #e2e5ea;
+  --color-line-soft: #eceef1;
+  /* Edges of fields and buttons, which need to stand out from dividers. */
+  --color-line-strong: #cdd2da;
+
+  --color-primary: #315fe8;
+  --color-primary-strong: #234bc4;
+  --color-primary-tint: #edf2fe;
+
+  --color-success: #11714c;
+  --color-success-tint: #e8f5ef;
+  --color-warning: #8a5a0b;
+  --color-warning-tint: #fdf4e1;
+  --color-danger: #b93232;
+  --color-danger-tint: #fcefef;
+
+  /* Page title 24, section title 16, body and tables 14, secondary 13, labels 12. */
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-title--letter-spacing: -0.018em;
+  --text-title--font-weight: 600;
+  --text-section: 1rem;
+  --text-section--line-height: 1.5rem;
+  --text-section--letter-spacing: -0.008em;
+  --text-section--font-weight: 600;
+  --text-note: 0.8125rem;
+  --text-note--line-height: 1.25rem;
 
   --radius-control: 6px;
-  --radius-panel: 10px;
+  --radius-panel: 8px;
+
+  --shadow-control: 0 1px 1px rgb(23 26 33 / 0.04);
+  --shadow-overlay: 0 0 0 1px rgb(23 26 33 / 0.04), 0 10px 28px -8px rgb(23 26 33 / 0.2);
 }
 
 @layer base {
@@ -37,14 +63,31 @@
     color: var(--color-ink);
     background: var(--color-canvas);
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: "tnum" 1, "lnum" 1;
+    /* An l that can be told apart from 1 in SKUs. */
+    font-feature-settings: "cv05" 1;
+  }
+  /* Digits line up in number columns only: equal widths also stretch the hyphens in names. */
+  td.text-right,
+  svg text {
+    font-variant-numeric: tabular-nums;
   }
   ::selection {
-    background: var(--color-shelf-tint);
+    background: #d5e0fc;
   }
   :focus-visible {
-    outline: 2px solid var(--color-shelf);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-primary);
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -59,8 +102,16 @@
 /* Dropdowns draw their own arrow: the browser's sits too close to the border and can't be moved. */
 @utility select-arrow {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235a6672' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596273' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 16px;
+  background-position: right 10px center;
+  background-size: 14px;
+}
+
+/* Lists run from edge to edge of the page. Matches the padding of <main> in the app shell. */
+@utility page-bleed {
+  margin-inline: calc(var(--page-x) * -1);
+}
+@utility page-x {
+  padding-inline: var(--page-x);
 }

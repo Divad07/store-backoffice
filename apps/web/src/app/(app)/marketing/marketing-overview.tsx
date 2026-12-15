@@ -59,9 +59,9 @@ export function MarketingOverview() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">Emails about orders</h2>
-            <div role="group" aria-label="Period" className="flex rounded-[var(--radius-control)] border border-line bg-surface p-0.5">
+            <div role="group" aria-label="Period" className="flex rounded-control border border-line bg-surface p-0.5">
               {PERIODS.map((n) => (
-                <button key={n} type="button" aria-pressed={n === days} onClick={() => setDays(n)} className={cn("h-8 rounded-[4px] px-3 text-sm font-semibold", n === days ? "bg-shelf-tint text-shelf-strong" : "text-muted hover:text-ink")}>{n} days</button>
+                <button key={n} type="button" aria-pressed={n === days} onClick={() => setDays(n)} className={cn("h-8 rounded-sm px-3 text-sm font-semibold", n === days ? "bg-primary-tint text-primary-strong" : "text-muted hover:text-ink")}>{n} days</button>
               ))}
             </div>
           </div>
@@ -78,7 +78,7 @@ export function MarketingOverview() {
             <div className="px-3 pb-3 pt-4 sm:px-5">
               {all.sent ? <EmailChart data={stats.byDay} tracking={tracking} /> : (
                 <p className="py-12 text-center text-sm text-muted">
-                  No emails sent in this period. <Link href="/marketing/templates" className="font-semibold text-shelf hover:underline">See which ones are switched on</Link>
+                  No emails sent in this period. <Link href="/marketing/templates" className="font-semibold text-primary hover:underline">See which ones are switched on</Link>
                 </p>
               )}
             </div>
@@ -88,7 +88,7 @@ export function MarketingOverview() {
             <PanelHeader title="By email" />
             <table className="w-full min-w-[640px] text-sm">
               <thead>
-                <tr className="text-left text-[13px] text-muted">
+                <tr className="text-left text-note text-muted">
                   <th scope="col" className="px-5 py-2.5 font-medium">Email</th>
                   {["Sent", "Delivered", "Opened", "Clicked", "Bounced", "Spam", "Failed"].map((h) => <th key={h} scope="col" className="px-3 py-2.5 text-right font-medium last:pr-5">{h}</th>)}
                 </tr>
@@ -116,7 +116,7 @@ function Tile({ label, value, note }: { label: string; value: string; note: stri
     <Panel className="p-4 sm:p-5">
       <dt className="text-sm text-muted">{label}</dt>
       <dd className="mt-1 text-[28px] font-semibold leading-tight tracking-[-0.02em]">{value}</dd>
-      <dd className="mt-1 text-[13px] text-muted">{note}</dd>
+      <dd className="mt-1 text-note text-muted">{note}</dd>
     </Panel>
   );
 }

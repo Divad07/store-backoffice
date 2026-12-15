@@ -25,7 +25,7 @@ export function ContentHeading({ current }: { current: (typeof TABS)[number]["hr
             key={t.href}
             href={t.href}
             aria-current={t.href === current ? "page" : undefined}
-            className={cn("whitespace-nowrap border-b-2 px-0.5 pb-2.5 pt-1 text-sm font-semibold", t.href === current ? "border-shelf text-ink" : "border-transparent text-muted hover:text-ink")}
+            className={cn("whitespace-nowrap border-b-2 px-0.5 pb-2.5 pt-1 text-sm font-semibold", t.href === current ? "border-primary text-ink" : "border-transparent text-muted hover:text-ink")}
           >
             {t.label}
           </Link>

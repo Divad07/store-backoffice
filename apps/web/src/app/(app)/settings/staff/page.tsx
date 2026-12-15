@@ -91,7 +91,7 @@ export default function StaffPage() {
       <Panel className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
-            <tr className="text-left text-[13px] text-muted">
+            <tr className="text-left text-note text-muted">
               <th className="px-5 py-3 font-medium">Name</th>
               <th className="px-3 py-3 font-medium">Role</th>
               <th className="px-3 py-3 font-medium">Status</th>
@@ -109,7 +109,7 @@ export default function StaffPage() {
                 <tr key={s.id} className="border-t border-line-soft">
                   <td className="px-5 py-3">
                     <span className="font-semibold">{s.name}</span>{isMe && <span className="text-muted"> (you)</span>}
-                    <span className="block text-[13px] text-muted">{s.email}</span>
+                    <span className="block text-note text-muted">{s.email}</span>
                   </td>
                   <td className="px-3 py-3">
                     <label className="sr-only" htmlFor={`role-${s.id}`}>Role for {s.name}</label>
@@ -134,7 +134,7 @@ export default function StaffPage() {
                         <Button variant="ghost" size="icon" aria-label={`Actions for ${s.name}`}><MoreHorizontal /></Button>
                       </DropdownMenu.Trigger>
                       <DropdownMenu.Portal>
-                        <DropdownMenu.Content align="end" sideOffset={4} className="z-50 w-56 rounded-[var(--radius-panel)] border border-line bg-surface p-1.5 text-sm shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]">
+                        <DropdownMenu.Content align="end" sideOffset={4} className="z-50 w-56 rounded-panel border border-line bg-surface p-1.5 text-sm shadow-overlay">
                           {s.status === "INVITED" && (
                             <MenuItem onSelect={() => act(() => api(`/staff/${s.id}/resend-invite`, { method: "POST" }), `Invite sent again to ${s.email}.`)}>Send invite again</MenuItem>
                           )}
@@ -154,7 +154,7 @@ export default function StaffPage() {
           </tbody>
         </table>
       </Panel>
-      <p className="text-[13px] text-muted">Disabling an account signs that person out immediately. Their history stays in the audit log.</p>
+      <p className="text-note text-muted">Disabling an account signs that person out immediately. Their history stays in the audit log.</p>
     </div>
   );
 }

@@ -167,9 +167,9 @@ export function MediaLibrary() {
           <option value="name">Name A–Z</option>
           <option value="largest">Largest files</option>
         </Select>
-        <div role="group" aria-label="View" className="flex rounded-[var(--radius-control)] border border-line bg-surface p-0.5">
+        <div role="group" aria-label="View" className="flex rounded-control border border-line bg-surface p-0.5">
           {([["grid", "Grid view", LayoutGrid], ["list", "List view", List]] as const).map(([v, label, Icon]) => (
-            <button key={v} type="button" aria-label={label} title={label} aria-pressed={view === v} onClick={() => changeView(v)} className={cn("grid size-[34px] place-items-center rounded-[4px]", view === v ? "bg-shelf-tint text-shelf-strong" : "text-muted hover:text-ink")}>
+            <button key={v} type="button" aria-label={label} title={label} aria-pressed={view === v} onClick={() => changeView(v)} className={cn("grid size-[34px] place-items-center rounded-sm", view === v ? "bg-primary-tint text-primary-strong" : "text-muted hover:text-ink")}>
               <Icon className="size-4" aria-hidden />
             </button>
           ))}
@@ -196,7 +196,7 @@ export function MediaLibrary() {
       {progress && (
         <Panel className="space-y-2 px-5 py-4 text-sm">
           <p role="status"><strong className="font-semibold">Uploading images:</strong> {progress.done.toLocaleString("en")} of {progress.total.toLocaleString("en")}. Keep this page open.</p>
-          <div className="h-2 overflow-hidden rounded-full bg-line-soft"><div className="h-full bg-shelf transition-[width]" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
+          <div className="h-2 overflow-hidden rounded-full bg-line-soft"><div className="h-full bg-primary transition-[width]" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
         </Panel>
       )}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
@@ -214,7 +214,7 @@ export function MediaLibrary() {
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
           onDrop={(e) => { if (!canEdit) return; e.preventDefault(); setDragging(false); void upload([...e.dataTransfer.files]); }}
         >
-          <div className="sticky top-16 z-20 rounded-t-[var(--radius-panel)] border-b border-line-soft bg-surface px-5 py-3">
+          <div className="sticky top-16 z-20 rounded-t-panel border-b border-line-soft bg-surface px-5 py-3">
             {selected.size > 0 ? (
               <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 <PageCheckbox checked={allOnPage} onChange={(on) => select(pageIds, on)} />
@@ -234,13 +234,13 @@ export function MediaLibrary() {
           <div className={cn("p-5 transition-opacity", loading && data && "opacity-50")} aria-busy={loading}>
             {!data && loading && (
               <div role="status" aria-label="Loading images" className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-4">
-                {Array.from({ length: 18 }, (_, i) => <span key={i} className="aspect-square animate-pulse rounded-[var(--radius-control)] bg-line-soft" />)}
+                {Array.from({ length: 18 }, (_, i) => <span key={i} className="aspect-square animate-pulse rounded-control bg-line-soft" />)}
               </div>
             )}
             {data?.total === 0 && (
               <div className="py-14 text-center text-sm text-muted">
                 {filtered ? (
-                  <p>No images match. <button type="button" className="font-semibold text-shelf hover:underline" onClick={() => router.push("/content/media")}>Clear filters</button></p>
+                  <p>No images match. <button type="button" className="font-semibold text-primary hover:underline" onClick={() => router.push("/content/media")}>Clear filters</button></p>
                 ) : (
                   <>
                     <ImagePlus className="mx-auto size-8 text-faint" aria-hidden />
@@ -258,7 +258,7 @@ export function MediaLibrary() {
               <div className="-mx-5 -my-5 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-[13px] text-muted">
+                    <tr className="text-left text-note text-muted">
                       {canEdit && <th className="w-10 py-2.5 pl-5"><span className="sr-only">Select</span></th>}
                       <th className="px-3 py-2.5 font-medium">Image</th>
                       <th className="px-3 py-2.5 font-medium max-md:hidden">Used</th>
@@ -275,8 +275,8 @@ export function MediaLibrary() {
           {data && data.total > 0 && <div className="border-t border-line-soft px-5 py-3"><Pager data={data} noun="image" onPage={(page) => go({ page: String(page) })} /></div>}
 
           {dragging && (
-            <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-[var(--radius-panel)] border-2 border-dashed border-shelf bg-shelf-tint/90">
-              <p className="text-lg font-semibold text-shelf-strong">Drop the images to upload them</p>
+            <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-panel border-2 border-dashed border-primary bg-primary-tint/90">
+              <p className="text-lg font-semibold text-primary-strong">Drop the images to upload them</p>
             </div>
           )}
         </Panel>
@@ -306,17 +306,17 @@ function Tile({ media, canEdit, open, checked, onOpen, onCheck }: ItemProps) {
   }, [open]);
   return (
     <li ref={tile} className="group relative scroll-mb-6 scroll-mt-36">
-      <button type="button" aria-pressed={open} onClick={onOpen} className="block w-full rounded-[var(--radius-control)] text-left">
-        <span className={cn("block aspect-square overflow-hidden rounded-[var(--radius-control)] border bg-canvas", open || checked ? "border-shelf ring-3 ring-shelf/25" : "border-line group-hover:border-muted")}>
+      <button type="button" aria-pressed={open} onClick={onOpen} className="block w-full rounded-control text-left">
+        <span className={cn("block aspect-square overflow-hidden rounded-control border bg-canvas", open || checked ? "border-primary ring-3 ring-primary/25" : "border-line group-hover:border-muted")}>
           <img src={mediaThumbUrl(media.id)} alt={media.alt} loading="lazy" decoding="async" className="size-full object-cover" />
         </span>
-        <span className="mt-1.5 block truncate text-[13px] font-medium" title={media.name}>{media.name}</span>
-        <span className="block truncate text-[12px] text-muted">{formatBytes(media.size)}{!media.used && ", not used"}</span>
+        <span className="mt-1.5 block truncate text-note font-medium" title={media.name}>{media.name}</span>
+        <span className="block truncate text-xs text-muted">{formatBytes(media.size)}{!media.used && ", not used"}</span>
       </button>
       {canEdit && (
         // The label is bigger than the box, so it is easy to hit.
         <label className="absolute left-0 top-0 grid size-10 cursor-pointer place-items-center">
-          <input type="checkbox" className="size-[18px] rounded-[4px] accent-shelf shadow-[0_0_0_3px_rgba(255,255,255,0.85)]" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} />
+          <input type="checkbox" className="size-[18px] rounded-sm accent-primary shadow-[0_0_0_3px_rgba(255,255,255,0.85)]" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} />
         </label>
       )}
     </li>
@@ -325,14 +325,14 @@ function Tile({ media, canEdit, open, checked, onOpen, onCheck }: ItemProps) {
 
 function Row({ media, canEdit, open, checked, onOpen, onCheck, narrow }: ItemProps & { narrow: boolean }) {
   return (
-    <tr className={cn("border-t border-line-soft", open || checked ? "bg-shelf-tint/60" : "hover:bg-canvas/60")}>
-      {canEdit && <td className="py-2 pl-5"><input type="checkbox" className="block size-4 accent-shelf" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} /></td>}
+    <tr className={cn("border-t border-line-soft", open || checked ? "bg-primary-tint/60" : "hover:bg-canvas/60")}>
+      {canEdit && <td className="py-2 pl-5"><input type="checkbox" className="block size-4 accent-primary" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} /></td>}
       <td className="w-full max-w-0 px-3 py-2">
         <button type="button" aria-pressed={open} onClick={onOpen} className="flex w-full items-center gap-3 text-left">
-          <img src={mediaThumbUrl(media.id)} alt="" loading="lazy" decoding="async" className="size-11 shrink-0 rounded-[var(--radius-control)] border border-line-soft bg-canvas object-cover" />
+          <img src={mediaThumbUrl(media.id)} alt="" loading="lazy" decoding="async" className="size-11 shrink-0 rounded-control border border-line-soft bg-canvas object-cover" />
           <span className="min-w-0">
             <span className="block truncate font-semibold">{media.name}</span>
-            <span className={cn("block truncate text-[13px]", media.alt ? "text-muted" : "text-amber")}>{media.alt || "No description"}</span>
+            <span className={cn("block truncate text-note", media.alt ? "text-muted" : "text-warning")}>{media.alt || "No description"}</span>
           </span>
         </button>
       </td>

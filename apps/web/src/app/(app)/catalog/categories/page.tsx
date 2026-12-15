@@ -87,7 +87,7 @@ export default function CategoriesPage() {
               <li key={g.id} className="flex items-center gap-3 border-t border-line-soft px-5 py-2 text-sm first:border-t-0">
                 <span className="min-w-0 flex-1" style={{ paddingLeft: depth * 24 }}>
                   <span className="block truncate font-medium">{g.name}</span>
-                  <span className="block truncate text-[13px] text-muted">/{g.slug}</span>
+                  <span className="block truncate text-note text-muted">/{g.slug}</span>
                 </span>
                 <Link href={`/catalog?group=${g.id}`} className="shrink-0 text-ink-soft hover:underline">{g.productCount} {g.productCount === 1 ? "product" : "products"}</Link>
                 {canEdit && (

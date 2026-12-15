@@ -167,7 +167,7 @@ export function ContentEditor<T extends Saved, F extends FormBase>({ id, noun, e
                     <option value="draft">Draft</option>
                     <option value="live">Live</option>
                   </Select>
-                  <p className="mt-2 text-[13px] text-muted">{form.status === "draft" ? "Only staff can see it." : typeof liveHint === "string" ? liveHint : liveHint(form)}</p>
+                  <p className="mt-2 text-note text-muted">{form.status === "draft" ? "Only staff can see it." : typeof liveHint === "string" ? liveHint : liveHint(form)}</p>
                   {aside?.({ form, saved, change, canEdit })}
                 </div>
               </Panel>
@@ -192,8 +192,8 @@ export function ContentEditor<T extends Saved, F extends FormBase>({ id, noun, e
           {canEdit && (
             <div
               className={cn(
-                "mt-6 flex items-center gap-3 rounded-[var(--radius-panel)] border border-line bg-surface px-4 py-3",
-                dirty && "sticky bottom-4 z-20 shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]",
+                "mt-6 flex items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3",
+                dirty && "sticky bottom-4 z-20 shadow-overlay",
               )}
             >
               <p className="min-w-0 truncate text-sm text-muted">{dirty ? "Unsaved changes" : saved ? `Last saved ${formatDateTime(saved.updatedAt)}` : ""}</p>

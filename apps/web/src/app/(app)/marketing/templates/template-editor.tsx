@@ -236,7 +236,7 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
                       spellCheck={false}
                       autoCapitalize="off"
                       disabled={!canEdit}
-                      className="resize-y font-mono text-[13px] leading-[1.6]"
+                      className="resize-y font-mono text-note leading-[1.6]"
                     />
                   </Field>
                 </div>
@@ -249,11 +249,11 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
                     <ul className="flex flex-wrap gap-2">
                       {saved.fields.map((f) => (
                         <li key={f.key}>
-                          <button type="button" title={`{{${f.key}}}`} onClick={() => insert(`{{${f.key}}}`)} className="rounded-[var(--radius-control)] border border-line bg-canvas px-2.5 py-1 text-[13px] font-medium hover:border-shelf hover:text-shelf-strong">{f.label}</button>
+                          <button type="button" title={`{{${f.key}}}`} onClick={() => insert(`{{${f.key}}}`)} className="rounded-control border border-line bg-canvas px-2.5 py-1 text-note font-medium hover:border-primary hover:text-primary-strong">{f.label}</button>
                         </li>
                       ))}
                     </ul>
-                    <p className="text-[13px] text-muted">
+                    <p className="text-note text-muted">
                       To leave a part out when a field is empty, put it between <code className="font-mono text-ink-soft">{"{{#store_phone}}"}</code> and <code className="font-mono text-ink-soft">{"{{/store_phone}}"}</code>.
                     </p>
                   </div>
@@ -269,10 +269,10 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
           {(saved.versions.length > 0 || saved.original) && <History template={saved} canEdit={canEdit} onLoad={load} />}
 
           {canEdit && (
-            <div className="z-20 flex flex-wrap items-center gap-3 rounded-[var(--radius-panel)] border border-line bg-surface px-4 py-3 sm:sticky sm:bottom-4 sm:shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]">
+            <div className="z-20 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3 sm:sticky sm:bottom-4 sm:shadow-overlay">
               <p className="min-w-0 text-sm text-muted">
                 {dirty ? "Unsaved changes" : saved.draft || !saved.published ? "Draft saved, not published" : "Published"}
-                {problems.length > 0 && <span className="block font-medium text-amber">{problems.length === 1 ? "1 thing" : `${problems.length} things`} to fix before publishing, see the preview</span>}
+                {problems.length > 0 && <span className="block font-medium text-warning">{problems.length === 1 ? "1 thing" : `${problems.length} things`} to fix before publishing, see the preview</span>}
               </p>
               <div className="ml-auto flex flex-wrap gap-2">
                 {dirty ? (
@@ -312,9 +312,9 @@ function PreviewPanel({ preview, error, problems }: { preview: Preview | null; e
         title="Preview"
         description="With a made-up order"
         action={
-          <div role="group" aria-label="Preview as" className="flex shrink-0 rounded-[var(--radius-control)] border border-line p-0.5">
+          <div role="group" aria-label="Preview as" className="flex shrink-0 rounded-control border border-line p-0.5">
             {([["desktop", "Desktop"], ["mobile", "Mobile"], ["text", "Plain text"]] as const).map(([v, label]) => (
-              <button key={v} type="button" aria-pressed={v === view} onClick={() => setView(v)} className={cn("h-7 rounded-[4px] px-2.5 text-[13px] font-semibold", v === view ? "bg-shelf-tint text-shelf-strong" : "text-muted hover:text-ink")}>{label}</button>
+              <button key={v} type="button" aria-pressed={v === view} onClick={() => setView(v)} className={cn("h-7 rounded-sm px-2.5 text-note font-semibold", v === view ? "bg-primary-tint text-primary-strong" : "text-muted hover:text-ink")}>{label}</button>
             ))}
           </div>
         }
@@ -332,7 +332,7 @@ function PreviewPanel({ preview, error, problems }: { preview: Preview | null; e
           <>
             <p className="break-words text-sm"><span className="text-muted">Subject: </span><span className="font-semibold">{preview.subject}</span></p>
             {view === "text" ? (
-              <pre className="max-h-[620px] overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] border border-line bg-canvas p-4 font-mono text-[13px] leading-relaxed">{preview.text}</pre>
+              <pre className="max-h-[620px] overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-canvas p-4 font-mono text-note leading-relaxed">{preview.text}</pre>
             ) : (
               <EmailFrame html={preview.html} title="Email preview" className={view === "mobile" ? "mx-auto max-w-[375px]" : undefined} />
             )}
@@ -345,7 +345,7 @@ function PreviewPanel({ preview, error, problems }: { preview: Preview | null; e
 
 /** Shows an email apart from the back office: no scripts, no forms, no access to this page. */
 export function EmailFrame({ html, title, className }: { html: string; title: string; className?: string }) {
-  return <iframe sandbox="" srcDoc={html} title={title} className={cn("block h-[620px] w-full rounded-[var(--radius-control)] border border-line bg-white", className)} />;
+  return <iframe sandbox="" srcDoc={html} title={title} className={cn("block h-[620px] w-full rounded-control border border-line bg-white", className)} />;
 }
 
 function History({ template, canEdit, onLoad }: { template: Template; canEdit: boolean; onLoad: (text: TemplateText, name: string) => void }) {
@@ -361,7 +361,7 @@ function History({ template, canEdit, onLoad }: { template: Template; canEdit: b
           <li key={r.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-soft px-5 py-3 text-sm first:border-t-0">
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 font-semibold">{r.name}{i === 0 && <Badge tone="good">In use</Badge>}</p>
-              <p className="text-[13px] text-muted">{r.detail}</p>
+              <p className="text-note text-muted">{r.detail}</p>
             </div>
             {canEdit && <Button type="button" variant="secondary" size="sm" onClick={() => onLoad(r.text, r.name)}>Open in editor</Button>}
           </li>

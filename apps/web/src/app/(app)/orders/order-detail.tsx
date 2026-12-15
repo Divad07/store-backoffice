@@ -153,7 +153,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
               <div className="space-y-1 break-words p-5 text-sm">
                 <p className="font-semibold">
                   {order.customerId && canView(me.permissions, "customers")
-                    ? <Link href={`/customers/${order.customerId}`} className="text-shelf hover:underline">{order.customerName}</Link>
+                    ? <Link href={`/customers/${order.customerId}`} className="text-primary hover:underline">{order.customerName}</Link>
                     : order.customerName}
                 </p>
                 {order.email && <p><a href={`mailto:${order.email}`} className="hover:underline">{order.email}</a></p>}
@@ -238,7 +238,7 @@ function ActionForm({ action, order, busy, onRun, onClose }: { action: Action; o
 
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onRun(view.body); }} noValidate>
-      <h2 className="text-[15px] font-semibold">{view.title}</h2>
+      <h2 className="text-sm font-semibold">{view.title}</h2>
       {view.fields}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant={action === "cancelled" ? "danger" : "primary"} loading={busy}>{view.button}</Button>
@@ -265,7 +265,7 @@ function Items({ order, linkProducts }: { order: Order; linkProducts: boolean })
             <li key={i.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-line-soft px-5 py-3 text-sm">
               <span className="min-w-0 flex-1 basis-40">
                 {i.productId && linkProducts ? <Link href={`/catalog/${i.productId}`} className="block break-words font-semibold hover:underline">{name}</Link> : <span className="block break-words font-semibold">{name}</span>}
-                <span className="block break-all text-[13px] text-muted">{i.sku}</span>
+                <span className="block break-all text-note text-muted">{i.sku}</span>
               </span>
               <span className="whitespace-nowrap text-ink-soft">{i.quantity} × {money(i.unitPrice)}</span>
               <span className="min-w-[90px] whitespace-nowrap text-right font-semibold">{money(i.lineTotal)}</span>
@@ -315,7 +315,7 @@ function History({ order: o }: { order: Order }) {
           <li key={i}>
             <p className="font-medium">{e.label}</p>
             {e.detail && <p className="break-words text-ink-soft">{e.detail}</p>}
-            <p className="text-[13px] text-muted">{formatDateTime(e.at)}</p>
+            <p className="text-note text-muted">{formatDateTime(e.at)}</p>
           </li>
         ))}
       </ol>

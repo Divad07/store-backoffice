@@ -17,9 +17,9 @@ export function ImageChoice({ id, mediaId, onChange, removable = false }: { id: 
   return (
     <div className="space-y-3">
       {mediaId ? (
-        <img src={mediaUrl(mediaId)} alt="" className="max-h-64 max-w-full rounded-[var(--radius-control)] border border-line bg-canvas object-contain" />
+        <img src={mediaUrl(mediaId)} alt="" className="max-h-64 max-w-full rounded-control border border-line bg-canvas object-contain" />
       ) : (
-        <span className="grid h-28 place-items-center rounded-[var(--radius-control)] border border-dashed border-line bg-canvas"><ImageIcon className="size-5 text-faint" aria-hidden /></span>
+        <span className="grid h-28 place-items-center rounded-control border border-dashed border-line bg-canvas"><ImageIcon className="size-5 text-faint" aria-hidden /></span>
       )}
       <div className="flex gap-2">
         <Button id={id} type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>{mediaId ? "Change image" : "Choose image"}</Button>
@@ -76,7 +76,7 @@ export function MediaPicker({ selectedId, onPick, onClose }: { selectedId: strin
       aria-labelledby="media-picker-title"
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="m-auto w-[min(920px,calc(100vw-32px))] rounded-[var(--radius-panel)] border border-line bg-surface p-0 text-ink backdrop:bg-ink/50"
+      className="m-auto w-[min(920px,calc(100vw-32px))] rounded-panel border border-line bg-surface p-0 text-ink backdrop:bg-ink/50"
     >
       <div className="space-y-4 p-5">
         <div className="flex items-center justify-between">
@@ -108,11 +108,11 @@ export function MediaPicker({ selectedId, onPick, onClose }: { selectedId: strin
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
             {data.items.map((m) => (
               <li key={m.id}>
-                <button type="button" aria-pressed={m.id === selectedId} onClick={() => onPick(m)} className="block w-full rounded-[var(--radius-control)] text-left">
-                  <span className={cn("block aspect-square overflow-hidden rounded-[var(--radius-control)] border bg-canvas", m.id === selectedId ? "border-shelf ring-3 ring-shelf/25" : "border-line hover:border-muted")}>
+                <button type="button" aria-pressed={m.id === selectedId} onClick={() => onPick(m)} className="block w-full rounded-control text-left">
+                  <span className={cn("block aspect-square overflow-hidden rounded-control border bg-canvas", m.id === selectedId ? "border-primary ring-3 ring-primary/25" : "border-line hover:border-muted")}>
                     <img src={mediaThumbUrl(m.id)} alt={m.alt} loading="lazy" className="size-full object-cover" />
                   </span>
-                  <span className="mt-1 block truncate text-[13px] text-ink-soft">{m.name}</span>
+                  <span className="mt-1 block truncate text-note text-ink-soft">{m.name}</span>
                 </button>
               </li>
             ))}

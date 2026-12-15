@@ -89,7 +89,7 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
           <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
             {images.map((image, i) => (
               <li key={image.id} className="space-y-2">
-                <div className="relative aspect-square overflow-hidden rounded-[var(--radius-control)] border border-line bg-canvas">
+                <div className="relative aspect-square overflow-hidden rounded-control border border-line bg-canvas">
                   <img src={imageUrl(image.id)} alt={image.alt} className="size-full object-contain" />
                   {i === 0 && <Badge className="absolute left-2 top-2">Main</Badge>}
                 </div>
@@ -97,7 +97,7 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
                   aria-label={`Description of image ${i + 1}`}
                   placeholder="Describe the image"
                   title="Read out to people who can't see the image, and used by Google"
-                  className="h-8 px-2 text-[13px]"
+                  className="h-8 px-2 text-note"
                   maxLength={250}
                   disabled={!canEdit}
                   defaultValue={image.alt}

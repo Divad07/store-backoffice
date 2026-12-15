@@ -53,7 +53,7 @@ export function EmailChart({ data, tracking }: { data: Day[]; tracking: boolean 
         {Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).map((value) => (
           <g key={value}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(value)} y2={y(value)} stroke="var(--color-line-soft)" />
-            <text x={PAD.left - 8} y={y(value) + 4} textAnchor="end" className="fill-muted text-[12px]">{value.toLocaleString("en")}</text>
+            <text x={PAD.left - 8} y={y(value) + 4} textAnchor="end" className="fill-muted text-xs">{value.toLocaleString("en")}</text>
           </g>
         ))}
         {hover !== null && <rect x={PAD.left + slot * hover} y={PAD.top} width={slot} height={base - PAD.top} fill="var(--color-line-soft)" opacity="0.6" />}
@@ -61,17 +61,17 @@ export function EmailChart({ data, tracking }: { data: Day[]; tracking: boolean 
           if (!d.sent) return null;
           const r = Math.min(4, bar / 2, base - y(d.sent));
           const left = center(i) - bar / 2;
-          return <path key={d.date} d={`M${left},${base}V${y(d.sent) + r}q0,${-r} ${r},${-r}h${bar - 2 * r}q${r},0 ${r},${r}V${base}Z`} fill="var(--color-shelf)" />;
+          return <path key={d.date} d={`M${left},${base}V${y(d.sent) + r}q0,${-r} ${r},${-r}h${bar - 2 * r}q${r},0 ${r},${r}V${base}Z`} fill="var(--color-primary)" />;
         })}
         {data.map((d, i) =>
           (data.length - 1 - i) % labelEvery === 0 ? (
-            <text key={d.date} x={i === data.length - 1 ? W - PAD.right : center(i)} y={H - 8} textAnchor={i === data.length - 1 ? "end" : "middle"} className="fill-muted text-[12px]">{day(d.date, { day: "numeric", month: "short" })}</text>
+            <text key={d.date} x={i === data.length - 1 ? W - PAD.right : center(i)} y={H - 8} textAnchor={i === data.length - 1 ? "end" : "middle"} className="fill-muted text-xs">{day(d.date, { day: "numeric", month: "short" })}</text>
           ) : null,
         )}
       </svg>
       {active && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 whitespace-nowrap rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2 text-[13px] shadow-[0_6px_18px_-10px_rgba(22,32,42,0.4)]"
+          className="pointer-events-none absolute top-2 z-10 whitespace-nowrap rounded-control border border-line bg-surface px-3 py-2 text-note shadow-overlay"
           style={{ left: center(hover), transform: `translateX(${hover > data.length / 2 ? "calc(-100% - 12px)" : "12px"})` }}
         >
           <p className="font-semibold">{day(active.date, { weekday: "short", day: "numeric", month: "short" })}</p>

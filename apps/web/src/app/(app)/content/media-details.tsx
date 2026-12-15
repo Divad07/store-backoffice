@@ -76,10 +76,10 @@ export function MediaDetails({ id, canEdit, onClose, onChanged, onDeleted }: { i
                 src={mediaUrl(id)}
                 alt={media.alt}
                 onLoad={(e) => setDimensions(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)}
-                className="max-h-56 w-full rounded-[var(--radius-control)] border border-line bg-canvas object-contain"
+                className="max-h-56 w-full rounded-control border border-line bg-canvas object-contain"
               />
             </a>
-            <p className="text-[13px] text-muted">{dimensions && `${dimensions}, `}{formatBytes(media.size)}<br />Uploaded {formatDateTime(media.createdAt)}</p>
+            <p className="text-note text-muted">{dimensions && `${dimensions}, `}{formatBytes(media.size)}<br />Uploaded {formatDateTime(media.createdAt)}</p>
             <fieldset disabled={!canEdit} className="space-y-4">
               <Field label="Name" htmlFor="media-name"><Input id="media-name" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} /></Field>
               <Field label="Description" htmlFor="media-alt" hint="Read out to people who can't see the image, and used by Google."><Textarea id="media-alt" rows={2} maxLength={250} value={alt} onChange={(e) => setAlt(e.target.value)} /></Field>
@@ -89,7 +89,7 @@ export function MediaDetails({ id, canEdit, onClose, onChanged, onDeleted }: { i
               {media.uses.length === 0 && <p className="text-muted">No pages, posts or emails.</p>}
               <ul className="max-h-32 overflow-y-auto">
                 {media.uses.map((u) => (
-                  <li key={u.id} className="truncate"><Link href={u.kind === "email" ? `/marketing/templates/${u.id}` : `/content/${u.kind}s/${u.id}`} className="text-shelf hover:underline">{u.title}</Link></li>
+                  <li key={u.id} className="truncate"><Link href={u.kind === "email" ? `/marketing/templates/${u.id}` : `/content/${u.kind}s/${u.id}`} className="text-primary hover:underline">{u.title}</Link></li>
                 ))}
               </ul>
             </div>

@@ -22,17 +22,17 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <ShelfPattern />
         <div className="relative flex items-center gap-3">
           <StoreMark />
-          <span className="text-[15px] font-semibold tracking-tight">{storeName}</span>
+          <span className="text-sm font-semibold tracking-tight">{storeName}</span>
         </div>
         <div className="relative max-w-sm">
           <p className="text-[34px] font-semibold leading-[1.12] tracking-[-0.02em]">
             The back room of your store.
           </p>
-          <p className="mt-4 text-[15px] leading-relaxed text-white/65">
+          <p className="mt-4 text-sm leading-relaxed text-white/65">
             Orders, products, customers and pages, for the people who run the shop. Staff only.
           </p>
         </div>
-        <ul className="relative space-y-3 text-[13px] text-white/60">
+        <ul className="relative space-y-3 text-note text-white/60">
           <li className="flex items-center gap-2.5"><ShieldCheck className="size-4 text-white/45" aria-hidden />Two-step sign-in with an authenticator app</li>
           <li className="flex items-center gap-2.5"><Timer className="size-4 text-white/45" aria-hidden />Signed out after 30 minutes without activity</li>
           <li className="flex items-center gap-2.5"><KeyRound className="size-4 text-white/45" aria-hidden />Every sign-in is recorded in the audit log</li>
@@ -42,7 +42,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <div className="w-full max-w-[380px]">
           <div className="mb-10 flex items-center gap-3 lg:hidden">
             <StoreMark />
-            <span className="text-[15px] font-semibold">{storeName}</span>
+            <span className="text-sm font-semibold">{storeName}</span>
           </div>
           {children}
         </div>

@@ -23,8 +23,8 @@ const COLUMNS: Column<LoggedEmail>[] = [
     cell: (e) => (
       <>
         <Link href={`/marketing/emails/${e.id}`} className={rowLink}>{e.toEmail ?? "Deleted customer"}</Link>
-        <span className="block truncate text-[13px] text-muted">{e.subject || e.name}</span>
-        <span className="block truncate text-[13px] text-muted md:hidden">{formatDateTime(e.createdAt)}</span>
+        <span className="block truncate text-note text-muted">{e.subject || e.name}</span>
+        <span className="block truncate text-note text-muted md:hidden">{formatDateTime(e.createdAt)}</span>
       </>
     ),
   },
@@ -82,7 +82,7 @@ export function EmailList() {
           <>
             <Mail className="mx-auto size-8 text-faint" aria-hidden />
             <p className="mt-3 text-base font-semibold text-ink">No emails yet</p>
-            <p className="mx-auto mt-1 max-w-[46ch]">Emails to customers about their orders show up here. <Link href="/marketing/templates" className="font-semibold text-shelf hover:underline">Choose which ones to send</Link></p>
+            <p className="mx-auto mt-1 max-w-[46ch]">Emails to customers about their orders show up here. <Link href="/marketing/templates" className="font-semibold text-primary hover:underline">Choose which ones to send</Link></p>
           </>
         }
       />

@@ -40,13 +40,13 @@ const columns = (currency: string): Column<Item>[] => [
     sort: { by: "title", first: "asc", asc: "A to Z", desc: "Z to A" },
     cell: (p) => (
       <div className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-line-soft bg-canvas">
+        <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas">
           {p.image ? <img src={imageUrl(p.image.id)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
         </span>
         <span className="min-w-0 flex-1">
           <Link href={`/catalog/${p.id}`} className={rowLink}>{p.title}</Link>
-          <span className="block truncate text-[13px] text-muted">{p.sku ?? `${p.variantCount} variants`}</span>
-          <span className="block truncate text-[13px] text-ink-soft sm:hidden"><PriceRange item={p} currency={currency} /></span>
+          <span className="block truncate text-note text-muted">{p.sku ?? `${p.variantCount} variants`}</span>
+          <span className="block truncate text-note text-ink-soft sm:hidden"><PriceRange item={p} currency={currency} /></span>
           <span className="mt-1 block md:hidden"><ProductStatus value={p.status} /></span>
         </span>
       </div>
@@ -76,7 +76,7 @@ const columns = (currency: string): Column<Item>[] => [
     sort: { by: "stock", first: "asc", asc: "low to high", desc: "high to low" },
     cell: (p) => (
       <>
-        <span className={cn("font-semibold", (p.outOfStock > 0 || p.lowStock > 0) && "text-amber")}>{p.stock.toLocaleString("en")}</span>
+        <span className={cn("font-semibold", (p.outOfStock > 0 || p.lowStock > 0) && "text-warning")}>{p.stock.toLocaleString("en")}</span>
         <StockNote item={p} />
       </>
     ),
@@ -184,5 +184,5 @@ function StockNote({ item }: { item: Item }) {
     : item.outOfStock ? `${item.outOfStock} of ${item.variantCount} out`
     : item.lowStock ? (item.variantCount === 1 ? "Running low" : `${item.lowStock} of ${item.variantCount} low`)
     : null;
-  return note && <span className="block text-[12px] text-amber">{note}</span>;
+  return note && <span className="block text-xs text-warning">{note}</span>;
 }

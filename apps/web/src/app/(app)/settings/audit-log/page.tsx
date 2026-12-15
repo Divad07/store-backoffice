@@ -138,7 +138,7 @@ export default function AuditLogPage() {
       <Panel className="overflow-x-auto">
         <table className="w-full min-w-[820px] text-sm">
           <thead>
-            <tr className="text-left text-[13px] text-muted">
+            <tr className="text-left text-note text-muted">
               <th className="px-5 py-3 font-medium">When</th>
               <th className="px-3 py-3 font-medium">Event</th>
               <th className="px-3 py-3 font-medium">Who</th>
@@ -161,7 +161,7 @@ export default function AuditLogPage() {
                     ) : (
                       <span className="text-muted">{e.metadata?.via === "seed" ? "Setup script" : "Not signed in"}</span>
                     )}
-                    {e.email && (!e.actor || e.actor.email !== e.email) && <span className="block text-[13px] text-muted">{e.email}</span>}
+                    {e.email && (!e.actor || e.actor.email !== e.email) && <span className="block text-note text-muted">{e.email}</span>}
                   </td>
                   <td className="px-3 py-3 text-ink-soft">{e.userAgent ? describeDevice(e.userAgent) : "—"}</td>
                   <td className="px-5 py-3 text-ink-soft">{e.ipAddress ?? "—"}</td>
@@ -193,9 +193,9 @@ function RecordDetail({ entry }: { entry: Entry }) {
     // Entries from before emails had names only have the key, such as "order_shipped".
     const { template = "", version, from, name = template.replaceAll("_", " ") } = (entry.metadata ?? {}) as { template?: string; name?: string; version?: number; from?: string };
     return (
-      <p className="mt-1 max-w-[320px] break-words text-[13px] text-muted">
+      <p className="mt-1 max-w-[320px] break-words text-note text-muted">
         {from && `${from} → `}
-        {entry.action === "EMAIL_TEMPLATE_DELETED" ? name : <Link href={`/marketing/templates/${template}`} className="font-semibold text-shelf hover:underline">{name}</Link>}
+        {entry.action === "EMAIL_TEMPLATE_DELETED" ? name : <Link href={`/marketing/templates/${template}`} className="font-semibold text-primary hover:underline">{name}</Link>}
         {version ? `, version ${version}` : ""}
       </p>
     );
@@ -204,7 +204,7 @@ function RecordDetail({ entry }: { entry: Entry }) {
   const m = entry.metadata as { name?: string; status?: string; image?: string; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
   const prices = m.prices ?? [];
   return (
-    <div className="mt-1 max-w-[320px] text-[13px] text-muted">
+    <div className="mt-1 max-w-[320px] text-note text-muted">
       {m.name && <p className="break-words">{m.name}</p>}
       {m.status && <p>Saved as {m.status}</p>}
       {m.image && <p>Image {m.image}</p>}
@@ -219,11 +219,11 @@ function RecordDetail({ entry }: { entry: Entry }) {
 function CustomerDetail({ entry }: { entry: Entry }) {
   const fields = (entry.metadata?.fields as string[] | undefined) ?? [];
   return (
-    <div className="mt-1 max-w-[320px] text-[13px] text-muted">
+    <div className="mt-1 max-w-[320px] text-note text-muted">
       {fields.length > 0 && <p>Changed: {fields.join(", ")}</p>}
       {entry.action === "CUSTOMER_DELETED"
         ? <p className="break-all">Record {entry.targetId}</p>
-        : <Link href={`/customers/${entry.targetId}`} className="font-semibold text-shelf hover:underline">Open customer</Link>}
+        : <Link href={`/customers/${entry.targetId}`} className="font-semibold text-primary hover:underline">Open customer</Link>}
     </div>
   );
 }
@@ -231,11 +231,11 @@ function CustomerDetail({ entry }: { entry: Entry }) {
 function OrderDetail({ entry }: { entry: Entry }) {
   const m = (entry.metadata ?? {}) as { number?: number; amount?: string; email?: string; restocked?: boolean };
   return (
-    <div className="mt-1 max-w-[320px] text-[13px] text-muted">
+    <div className="mt-1 max-w-[320px] text-note text-muted">
       {m.amount && <p>{m.amount}</p>}
       {m.email && <p className="break-words">{m.email}</p>}
       {m.restocked !== undefined && <p>{m.restocked ? "Products put back in stock" : "Products not put back in stock"}</p>}
-      <Link href={`/orders/${entry.targetId}`} className="font-semibold text-shelf hover:underline">Open order #{m.number}</Link>
+      <Link href={`/orders/${entry.targetId}`} className="font-semibold text-primary hover:underline">Open order #{m.number}</Link>
     </div>
   );
 }

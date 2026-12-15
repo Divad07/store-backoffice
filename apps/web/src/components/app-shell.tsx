@@ -1,138 +1,174 @@
 "use client";
 
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Search, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { authClient } from "@/lib/auth-client";
 import { ALL_NAV, NAV_GROUPS, canView, type NavItem } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { GlobalSearch } from "./global-search";
 import { useSession } from "./session-provider";
 import { StoreMark } from "./store-mark";
-import { Button } from "./ui/button";
+import { Menu, MenuItem, MenuSeparator } from "./ui/menu";
+import { CrumbProvider, useCrumbTitle } from "./ui/page";
 
 const SIDEBAR_KEY = "backoffice.sidebar";
 
-function initials(name: string) {
-  return name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
-}
+const isUnder = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+const isActive = (pathname: string, item: NavItem) => (item.href === "/" ? pathname === "/" : isUnder(pathname, item.href));
+/** The closest match: a product's page belongs to Products, the category page only to Categories. */
+const activeChild = (pathname: string, item: NavItem) => item.children?.filter((c) => isUnder(pathname, c.href)).sort((a, b) => b.href.length - a.href.length)[0];
+
+const iconButton = "grid size-8 shrink-0 place-items-center rounded-control text-muted hover:bg-sunken hover:text-ink";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { me } = useSession();
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
-  // Large screens: the sidebar can be hidden; the choice is remembered in this browser.
-  const [sidebarHidden, setSidebarHidden] = useState(false);
+  const [searching, setSearching] = useState(false);
+  // Large screens: the sidebar can shrink to its icons; the choice is remembered in this browser.
+  // The shell only renders once the session has loaded, so there is no server markup to disagree with.
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === "hidden");
 
   useEffect(() => setNavOpen(false), [pathname]);
-  useEffect(() => setSidebarHidden(localStorage.getItem(SIDEBAR_KEY) === "hidden"), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        // Not on top of a dialog that is asking for something.
+        if (!document.querySelector("dialog[open]")) setSearching(true);
+      }
+      if (e.key === "Escape") setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function toggleSidebar() {
-    setSidebarHidden((hidden) => {
-      localStorage.setItem(SIDEBAR_KEY, hidden ? "shown" : "hidden");
-      return !hidden;
-    });
+    localStorage.setItem(SIDEBAR_KEY, collapsed ? "shown" : "hidden");
+    setCollapsed(!collapsed);
   }
 
-  const current = ALL_NAV.find((n) => (n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)));
-  const pageTitle = pathname.startsWith("/profile") ? "Your account" : current?.label ?? "Back office";
-
   return (
-    <div className={cn("min-h-screen lg:grid", sidebarHidden ? "lg:grid-cols-[minmax(0,1fr)]" : "lg:grid-cols-[248px_minmax(0,1fr)]")}>
-      {/* Sidebar */}
-      <aside
-        id="app-sidebar"
-        className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col bg-ink text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
-          navOpen ? "translate-x-0" : "-translate-x-full",
-          sidebarHidden && "lg:hidden",
-        )}
-        aria-label="Back office navigation"
-      >
-        <div className="flex h-16 items-center gap-3 px-5">
-          <StoreMark />
-          <span className="truncate text-[15px] font-semibold tracking-tight">{me.storeName}</span>
-          <button className="ml-auto rounded p-1 text-white/60 hover:text-white lg:hidden" onClick={() => setNavOpen(false)} aria-label="Close menu">
-            <X className="size-5" />
-          </button>
-          <button
-            className="ml-auto hidden rounded p-1 text-white/60 hover:bg-white/[0.08] hover:text-white lg:inline-flex"
-            onClick={toggleSidebar}
-            aria-controls="app-sidebar"
-            aria-expanded={true}
-            aria-label="Hide sidebar"
-            title="Hide sidebar"
-          >
-            <PanelLeftClose className="size-5" />
-          </button>
-        </div>
-        <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-          {NAV_GROUPS.map((group) => {
-            const items = group.items.filter((i) => canView(me.permissions, i.key));
-            if (!items.length) return null;
-            return (
-              <div key={group.label}>
-                <p className="px-3 pb-1.5 text-xs font-medium text-white/40">{group.label}</p>
-                <ul className="space-y-0.5">
-                  {items.map((item) => <NavEntry key={item.key} item={item} viewOnly={me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports"} />)}
-                </ul>
-              </div>
-            );
-          })}
-        </nav>
-        <div className="border-t border-white/10 p-4">
-          <Link href="/profile" className="flex items-center gap-3 rounded-[var(--radius-control)] p-1.5 hover:bg-white/[0.05]">
-            <span className="grid size-8 place-items-center rounded-full bg-white/12 text-xs font-semibold">{initials(me.user.name)}</span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium">{me.user.name}</span>
-              <span className="block truncate text-xs text-white/45">{me.user.roleLabel}</span>
-            </span>
-          </Link>
-        </div>
-      </aside>
-      {navOpen && <div className="fixed inset-0 z-30 bg-ink/40 lg:hidden" onClick={() => setNavOpen(false)} aria-hidden />}
-
-      {/* Main column */}
-      <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:px-8">
-          <button className="-ml-1 rounded p-1.5 text-ink-soft hover:bg-line-soft lg:hidden" onClick={() => setNavOpen(true)} aria-label="Open menu">
-            <Menu className="size-5" />
-          </button>
-          {sidebarHidden && (
+    <CrumbProvider>
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:shadow-overlay">Skip to content</a>
+      <div className={cn("min-h-screen lg:grid", collapsed ? "lg:grid-cols-[56px_minmax(0,1fr)]" : "lg:grid-cols-[236px_minmax(0,1fr)]")}>
+        <aside
+          id="app-sidebar"
+          className={cn(
+            "fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col border-r border-line bg-surface transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0",
+            navOpen ? "translate-x-0" : "-translate-x-full max-lg:invisible",
+          )}
+          aria-label="Back office navigation"
+        >
+          <div className={cn("flex h-14 shrink-0 items-center gap-2.5 px-3.5", collapsed && "lg:justify-center lg:px-0")}>
+            <StoreMark />
+            <span className={cn("min-w-0 truncate text-sm font-semibold", collapsed && "lg:hidden")}>{me.storeName}</span>
+            <button type="button" className={cn(iconButton, "ml-auto lg:hidden")} onClick={() => setNavOpen(false)} aria-label="Close menu"><X className="size-5" aria-hidden /></button>
+          </div>
+          <nav className={cn("flex-1 overflow-y-auto px-2.5 pb-4 pt-1", collapsed && "lg:px-2")} aria-label="Modules">
+            {NAV_GROUPS.map((group) => {
+              const items = group.items.filter((i) => canView(me.permissions, i.key));
+              if (!items.length) return null;
+              return (
+                <div key={group.label} className={cn("mt-4 first:mt-0", collapsed && "lg:mt-2 lg:border-t lg:border-line-soft lg:pt-2 lg:first:border-t-0 lg:first:pt-0")}>
+                  <p className={cn("px-2 pb-1 text-xs font-medium text-muted", collapsed && "lg:sr-only")}>{group.label}</p>
+                  <ul className="space-y-px">
+                    {items.map((item) => (
+                      <NavEntry key={item.key} item={item} collapsed={collapsed} viewOnly={me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports"} />
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </nav>
+          <div className={cn("hidden border-t border-line p-2.5 lg:block", collapsed && "lg:px-2")}>
             <button
-              className="-ml-1.5 hidden rounded p-1.5 text-ink-soft hover:bg-line-soft hover:text-ink lg:inline-flex"
+              type="button"
               onClick={toggleSidebar}
               aria-controls="app-sidebar"
-              aria-expanded={false}
-              aria-label="Show sidebar"
-              title="Show sidebar"
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : undefined}
+              className={cn("flex h-8 w-full items-center gap-2.5 rounded-control px-2 text-sm text-muted hover:bg-sunken hover:text-ink", collapsed && "justify-center px-0")}
             >
-              <PanelLeftOpen className="size-5" />
+              {collapsed ? <PanelLeftOpen className="size-4" aria-hidden /> : <><PanelLeftClose className="size-4" aria-hidden />Collapse</>}
             </button>
-          )}
-          <p className="truncate text-[15px] font-semibold">{pageTitle}</p>
-          <div className="ml-auto flex items-center gap-2">
-            <UserMenu />
-            <LogoutButton />
           </div>
-        </header>
-        <main className="px-4 py-6 sm:px-8 sm:py-8">{children}</main>
+        </aside>
+        {navOpen && <div className="fixed inset-0 z-30 bg-ink/35 lg:hidden" onClick={() => setNavOpen(false)} aria-hidden />}
+
+        <div className="min-w-0 [--page-x:1rem] sm:[--page-x:1.5rem] xl:[--page-x:2rem]">
+          <header className="page-x sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-surface">
+            <button type="button" className={cn(iconButton, "-ml-1.5 lg:hidden")} onClick={() => setNavOpen(true)} aria-label="Open menu" aria-expanded={navOpen} aria-controls="app-sidebar"><MenuIcon className="size-5" aria-hidden /></button>
+            <Breadcrumbs />
+            <button
+              type="button"
+              onClick={() => setSearching(true)}
+              aria-label="Search the back office"
+              aria-keyshortcuts="Control+K Meta+K"
+              className="ml-auto flex h-8 shrink-0 items-center gap-2 rounded-control text-sm text-muted hover:text-ink max-md:w-8 max-md:justify-center max-md:hover:bg-sunken md:w-60 md:border md:border-line md:bg-canvas md:px-2.5 md:hover:border-line-strong"
+            >
+              <Search className="size-4" aria-hidden />
+              <span className="max-md:hidden">Search</span>
+              <kbd className="ml-auto font-sans text-xs max-md:hidden">Ctrl K</kbd>
+            </button>
+            <AccountMenu />
+          </header>
+          <main id="main" tabIndex={-1} className="page-x py-6 outline-none">{children}</main>
+        </div>
       </div>
-    </div>
+      {searching && <GlobalSearch onClose={() => setSearching(false)} />}
+    </CrumbProvider>
   );
 }
 
-const isUnder = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+/** Module / screen / record. On a phone: a link one step up, and where you are. */
+function Breadcrumbs() {
+  const pathname = usePathname();
+  const title = useCrumbTitle();
+  const item = ALL_NAV.find((n) => isActive(pathname, n));
+  const child = item && activeChild(pathname, item);
+  const crumbs: { label: string; href?: string }[] = [];
+  if (item) crumbs.push({ label: item.label, href: item.href });
+  if (item && child) crumbs.push({ label: child.label, href: child.href });
+  if (title && !crumbs.some((c) => c.label === title)) crumbs.push({ label: title });
+  const up = crumbs.at(-2);
+
+  return (
+    <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+      {up?.href && up.href !== pathname && (
+        <Link href={up.href} className="flex min-w-0 items-center gap-0.5 text-sm font-medium text-muted sm:hidden">
+          <ChevronLeft className="size-4 shrink-0" aria-hidden /><span className="truncate">{up.label}</span>
+        </Link>
+      )}
+      <ol className={cn("flex min-w-0 items-center gap-1.5 text-sm", up?.href && up.href !== pathname && "max-sm:hidden")}>
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <Fragment key={`${i}-${c.label}`}>
+              {i > 0 && <li aria-hidden className="text-line-strong"><ChevronRight className="size-3.5" /></li>}
+              <li className={cn("min-w-0 truncate", !last && "shrink-0")}>
+                {last || !c.href ? <span aria-current="page" className="font-medium">{c.label}</span> : <Link href={c.href} className="text-muted hover:text-ink">{c.label}</Link>}
+              </li>
+            </Fragment>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
 
 /** A sidebar link. One with sub-items opens when you go there, and can be opened or closed with its arrow. */
-function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
+function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: boolean; collapsed: boolean }) {
   const pathname = usePathname();
-  const active = item.href === "/" ? pathname === "/" : isUnder(pathname, item.href);
+  const active = isActive(pathname, item);
   const [open, setOpen] = useState(active);
   useEffect(() => setOpen(active), [active]);
-  // The closest match: a product's page belongs to Products, the category page only to Categories.
-  const child = item.children?.filter((c) => isUnder(pathname, c.href)).sort((a, b) => b.href.length - a.href.length)[0];
-  const highlighted = active && !(child && open);
+  const child = activeChild(pathname, item);
+  // With its sub-items in view, only the open one is highlighted.
+  const childShown = Boolean(child && open);
   const Icon = item.icon;
 
   return (
@@ -140,44 +176,44 @@ function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
       <div className="relative">
         <Link
           href={item.href}
+          title={collapsed ? item.label : undefined}
           aria-current={active && !child ? "page" : undefined}
           className={cn(
-            "group flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium",
-            item.children && "pr-10",
-            highlighted && "bg-white/[0.09]",
-            active ? "text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white",
+            "group flex h-8 items-center gap-2.5 rounded-control px-2 text-sm font-medium",
+            item.children && "pr-9",
+            collapsed && "lg:justify-center lg:px-0",
+            active ? "text-ink" : "text-ink-soft hover:bg-canvas hover:text-ink",
+            active && !childShown && "bg-sunken",
+            active && collapsed && "lg:bg-sunken",
           )}
         >
-          <Icon className={cn("size-[18px]", active ? "text-[#7fc4ae]" : "text-white/40 group-hover:text-white/70")} aria-hidden />
-          {item.label}
-          {viewOnly && <span className="ml-auto text-[11px] text-white/35">view only</span>}
+          <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-faint group-hover:text-ink-soft")} strokeWidth={active ? 2.25 : 2} aria-hidden />
+          <span className={cn("truncate", collapsed && "lg:sr-only")}>{item.label}</span>
+          {viewOnly && <span title="You can look but not change" className={cn("ml-auto", collapsed && "lg:hidden")}><Eye className="size-3.5 text-faint" aria-hidden /><span className="sr-only">, view only</span></span>}
         </Link>
         {item.children && (
           <button
             type="button"
-            className="absolute right-1 top-1 grid size-7 place-items-center rounded text-white/45 hover:bg-white/[0.08] hover:text-white"
+            className={cn("absolute right-1 top-1 grid size-6 place-items-center rounded text-faint hover:bg-line-soft hover:text-ink", collapsed && "lg:hidden")}
             onClick={() => setOpen(!open)}
             aria-expanded={open}
             aria-controls={`nav-${item.key}`}
             aria-label={`${item.label} submenu`}
           >
-            <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden />
+            <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} aria-hidden />
           </button>
         )}
       </div>
       {item.children && (
-        <ul id={`nav-${item.key}`} hidden={!open} className="ml-[21px] mt-0.5 space-y-0.5 border-l border-white/10 pl-3">
+        <ul id={`nav-${item.key}`} hidden={!open} className={cn("mt-px space-y-px", collapsed && "lg:hidden")}>
           {item.children.map((c) => (
             <li key={c.href}>
               <Link
                 href={c.href}
                 aria-current={c === child ? "page" : undefined}
-                className={cn(
-                  "block rounded-[var(--radius-control)] px-3 py-1.5 text-[13px] font-medium",
-                  c === child ? "bg-white/[0.09] text-white" : "text-white/60 hover:bg-white/[0.05] hover:text-white",
-                )}
+                className={cn("flex h-[30px] items-center rounded-control pl-[34px] pr-2 text-note", c === child ? "bg-sunken font-medium text-ink" : "text-muted hover:bg-canvas hover:text-ink")}
               >
-                {c.label}
+                <span className="truncate">{c.label}</span>
               </Link>
             </li>
           ))}
@@ -187,56 +223,34 @@ function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
   );
 }
 
-function LogoutButton() {
-  const { signOut } = useSession();
-  const [busy, setBusy] = useState(false);
-  return (
-    <Button variant="secondary" size="sm" loading={busy} onClick={() => { setBusy(true); void signOut(); }}>
-      {!busy && <LogOut aria-hidden />}
-      Log out
-    </Button>
-  );
-}
+const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
-function UserMenu() {
+function AccountMenu() {
   const { me, signOut } = useSession();
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="hidden items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-sm hover:bg-line-soft sm:flex">
-        <span className="grid size-7 place-items-center rounded-full bg-shelf text-[11px] font-semibold text-white">{initials(me.user.name)}</span>
-        <span className="max-w-[160px] truncate font-medium">{me.user.name}</span>
-        <ChevronDown className="size-4 text-muted" aria-hidden />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-64 rounded-[var(--radius-panel)] border border-line bg-surface p-1.5 text-sm shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]">
-          <div className="px-2.5 py-2">
-            <p className="truncate font-semibold">{me.user.name}</p>
-            <p className="truncate text-[13px] text-muted">{me.user.email}</p>
-            <p className="mt-1 text-[13px] text-muted">{me.user.roleLabel}</p>
-          </div>
-          <DropdownMenu.Separator className="my-1 h-px bg-line-soft" />
-          <DropdownMenu.Item asChild>
-            <Link href="/profile" className="flex items-center gap-2 rounded px-2.5 py-2 outline-none data-[highlighted]:bg-canvas">
-              <ShieldCheck className="size-4 text-muted" aria-hidden />
-              Sign-in and sessions
-            </Link>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => void signOut()} className="flex cursor-pointer items-center gap-2 rounded px-2.5 py-2 outline-none data-[highlighted]:bg-canvas">
-            <LogOut className="size-4 text-muted" aria-hidden />
-            Log out
-          </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => void authLogoutEverywhere()} className="flex cursor-pointer items-center gap-2 rounded px-2.5 py-2 text-danger outline-none data-[highlighted]:bg-danger-tint">
-            <LogOut className="size-4" aria-hidden />
-            Log out everywhere
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <Menu
+      className="w-60"
+      trigger={
+        <button type="button" aria-label={`Account of ${me.user.name}`} className="ml-1 grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-xs font-semibold text-ink-soft ring-1 ring-inset ring-line-strong hover:text-ink">
+          {initials(me.user.name)}
+        </button>
+      }
+    >
+      <div className="px-2.5 py-2">
+        <p className="truncate font-medium">{me.user.name}</p>
+        <p className="truncate text-note text-muted">{me.user.email}</p>
+        <p className="text-note text-muted">{me.user.roleLabel}</p>
+      </div>
+      <MenuSeparator />
+      <MenuItem asChild><Link href="/profile"><UserRound aria-hidden />Sign-in and sessions</Link></MenuItem>
+      <MenuSeparator />
+      <MenuItem onSelect={() => void signOut()}><LogOut aria-hidden />Log out</MenuItem>
+      <MenuItem danger onSelect={() => void logOutEverywhere()}><LogOut aria-hidden />Log out everywhere</MenuItem>
+    </Menu>
   );
 }
 
-async function authLogoutEverywhere() {
-  const { authClient } = await import("@/lib/auth-client");
+async function logOutEverywhere() {
   await authClient.revokeSessions().catch(() => undefined);
   window.location.assign("/login?reason=signed-out");
 }

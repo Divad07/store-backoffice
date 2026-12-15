@@ -81,10 +81,10 @@ export function OrderEmails({ orderId, version, hasAddress }: { orderId: string;
                   {canView(me.permissions, "marketing") ? <Link href={`/marketing/emails/${e.id}`} className="font-semibold hover:underline">{e.name}</Link> : <span className="font-semibold">{e.name}</span>}
                   <EmailBadge value={e.status} />
                 </p>
-                <p className="text-[13px] text-muted">{formatDateTime(e.createdAt)}{e.resent && ", sent again"}</p>
-                {e.lastError && <p className="break-words text-[13px] text-danger">{e.lastError}</p>}
+                <p className="text-note text-muted">{formatDateTime(e.createdAt)}{e.resent && ", sent again"}</p>
+                {e.lastError && <p className="break-words text-note text-danger">{e.lastError}</p>}
                 {canEdit && e.toEmail && e.status !== "queued" && (
-                  <button type="button" disabled={busy !== null} onClick={() => resend(e)} className="text-[13px] font-semibold text-shelf hover:underline disabled:opacity-55">{busy === e.id ? "Sending…" : "Send again"}</button>
+                  <button type="button" disabled={busy !== null} onClick={() => resend(e)} className="text-note font-semibold text-primary hover:underline disabled:opacity-55">{busy === e.id ? "Sending…" : "Send again"}</button>
                 )}
               </li>
             ))}

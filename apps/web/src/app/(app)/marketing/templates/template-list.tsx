@@ -64,10 +64,10 @@ export function TemplateList() {
                         <Link href={`/marketing/templates/${t.key}`} className="min-w-0 break-words font-semibold hover:underline">{t.name}</Link>
                         {t.hasDraft && <Badge tone="warn">Unpublished draft</Badge>}
                       </p>
-                      <p className="text-[13px] text-muted">{TRIGGERS[t.trigger as Trigger]}</p>
-                      <p className="text-[13px] text-muted">{inUse(t)}</p>
+                      <p className="text-note text-muted">{TRIGGERS[t.trigger as Trigger]}</p>
+                      <p className="text-note text-muted">{inUse(t)}</p>
                     </div>
-                    <span aria-hidden className={cn("text-sm", t.enabled ? "font-semibold text-shelf-strong" : "text-muted")}>{t.enabled ? "On" : "Off"}</span>
+                    <span aria-hidden className={cn("text-sm", t.enabled ? "font-semibold text-primary-strong" : "text-muted")}>{t.enabled ? "On" : "Off"}</span>
                     <button
                       type="button"
                       role="switch"
@@ -75,7 +75,7 @@ export function TemplateList() {
                       aria-label={`Use the ${t.name} email`}
                       disabled={!canEdit || busy !== null || !usable(t)}
                       onClick={() => toggle(t)}
-                      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-55", t.enabled ? "border-shelf bg-shelf" : "border-faint bg-faint")}
+                      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-55", t.enabled ? "border-primary bg-primary" : "border-faint bg-faint")}
                     >
                       <span className={cn("absolute left-0.5 top-0.5 size-[18px] rounded-full bg-white transition-transform", t.enabled && "translate-x-5")} />
                     </button>
@@ -92,8 +92,8 @@ export function TemplateList() {
                   <Link href="/marketing/templates/layout" className="font-semibold hover:underline">{layout.name}</Link>
                   {layout.hasDraft && <Badge tone="warn">Unpublished draft</Badge>}
                 </p>
-                <p className="text-[13px] text-muted">The logo, colours, header and footer around every email. Change it once and all of them follow.</p>
-                <p className="text-[13px] text-muted">{inUse(layout)}</p>
+                <p className="text-note text-muted">The logo, colours, header and footer around every email. Change it once and all of them follow.</p>
+                <p className="text-note text-muted">{inUse(layout)}</p>
               </div>
             </Panel>
           )}

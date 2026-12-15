@@ -234,8 +234,8 @@ export function CustomerEditor({ customerId }: { customerId: string | null }) {
           {canEdit && (
             <div
               className={cn(
-                "mt-6 flex items-center gap-3 rounded-[var(--radius-panel)] border border-line bg-surface px-4 py-3",
-                dirty && "sticky bottom-4 z-20 shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]",
+                "mt-6 flex items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3",
+                dirty && "sticky bottom-4 z-20 shadow-overlay",
               )}
             >
               <p className="min-w-0 truncate text-sm text-muted">{dirty ? "Unsaved changes" : saved ? `Last saved ${formatDateTime(saved.updatedAt)}` : ""}</p>

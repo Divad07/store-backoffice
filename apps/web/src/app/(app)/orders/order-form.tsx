@@ -187,8 +187,8 @@ export function OrderForm() {
                   <li key={l.variantId} className="flex flex-wrap items-center gap-3 border-b border-line-soft px-5 py-3 text-sm">
                     <span className="min-w-0 flex-1 basis-40">
                       <span className="block break-words font-semibold">{nameOf(l)}</span>
-                      <span className="block text-[13px] text-muted">{l.sku}, {formatPrice(l.price, me.currency)} each</span>
-                      {quantityOf(l) > l.stock && <span className="block text-[13px] text-amber">Only {l.stock} in stock</span>}
+                      <span className="block text-note text-muted">{l.sku}, {formatPrice(l.price, me.currency)} each</span>
+                      {quantityOf(l) > l.stock && <span className="block text-note text-warning">Only {l.stock} in stock</span>}
                     </span>
                     <Input
                       aria-label={`Quantity of ${nameOf(l)}`}
@@ -217,12 +217,12 @@ export function OrderForm() {
               {products.error && <Alert tone="error">{products.error}</Alert>}
               {products.results?.length === 0 && <p className="text-sm text-muted">{productQuery.trim() ? "No live products match." : "There are no live products yet. Add them in the catalog first."}</p>}
               {products.results && products.results.length > 0 && (
-                <ul className="max-h-72 divide-y divide-line-soft overflow-y-auto rounded-[var(--radius-control)] border border-line-soft">
+                <ul className="max-h-72 divide-y divide-line-soft overflow-y-auto rounded-control border border-line-soft">
                   {products.results.map((p) => (
                     <li key={p.variantId} className="flex items-center gap-3 px-3 py-2 text-sm">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{nameOf(p)}</span>
-                        <span className={`block truncate text-[13px] ${p.stock ? "text-muted" : "text-amber"}`}>{p.sku}, {p.stock ? `${p.stock.toLocaleString("en")} in stock` : "out of stock"}</span>
+                        <span className={`block truncate text-note ${p.stock ? "text-muted" : "text-warning"}`}>{p.sku}, {p.stock ? `${p.stock.toLocaleString("en")} in stock` : "out of stock"}</span>
                       </span>
                       <span className="whitespace-nowrap">{formatPrice(p.price, me.currency)}</span>
                       <Button type="button" variant="secondary" size="sm" aria-label={`Add ${nameOf(p)}`} disabled={!p.stock} onClick={() => add(p)}><Plus aria-hidden />Add</Button>
@@ -249,12 +249,12 @@ export function OrderForm() {
                   {customers.error && <Alert tone="error">{customers.error}</Alert>}
                   {customers.results?.items.length === 0 && <p className="text-sm text-muted">No customers match. Type their details below.</p>}
                   {customers.results && customers.results.items.length > 0 && (
-                    <ul className="divide-y divide-line-soft rounded-[var(--radius-control)] border border-line-soft">
+                    <ul className="divide-y divide-line-soft rounded-control border border-line-soft">
                       {customers.results.items.map((c: CustomerSummary) => (
                         <li key={c.id}>
                           <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-canvas" onClick={() => choose(c.id)}>
                             <span className="block truncate font-medium">{c.name}</span>
-                            <span className="block truncate text-[13px] text-muted">{[c.email, c.phone].filter(Boolean).join(", ")}</span>
+                            <span className="block truncate text-note text-muted">{[c.email, c.phone].filter(Boolean).join(", ")}</span>
                           </button>
                         </li>
                       ))}
@@ -263,7 +263,7 @@ export function OrderForm() {
                   {customerId && (
                     <p className="text-sm text-ink-soft">
                       This order will be linked to a saved customer.{" "}
-                      <button type="button" className="font-semibold text-shelf hover:underline" onClick={() => { setCustomerId(null); setContact({ name: "", email: "", phone: "" }); setAddress(emptyAddress()); }}>Someone else</button>
+                      <button type="button" className="font-semibold text-primary hover:underline" onClick={() => { setCustomerId(null); setContact({ name: "", email: "", phone: "" }); setAddress(emptyAddress()); }}>Someone else</button>
                     </p>
                   )}
                 </div>
@@ -299,7 +299,7 @@ export function OrderForm() {
               <div className="flex justify-between gap-4 text-base font-semibold"><dt>Total</dt><dd>{total === null ? "—" : money(total)}</dd></div>
             </dl>
             <Button type="submit" loading={busy} className="w-full">Place order</Button>
-            <p className="text-[13px] text-muted">The order starts as not paid. Mark it as paid when the money arrives.</p>
+            <p className="text-note text-muted">The order starts as not paid. Mark it as paid when the money arrives.</p>
           </div>
         </Panel>
       </form>

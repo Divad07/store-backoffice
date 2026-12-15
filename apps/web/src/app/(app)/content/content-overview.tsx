@@ -77,7 +77,7 @@ export function ContentOverview() {
               <span className="min-w-0 flex-1">
                 {/* The link covers the whole row. */}
                 <Link href={`/content/pages/${p.id}`} className="block truncate font-semibold after:absolute after:inset-0">{p.title}</Link>
-                <span className="block truncate text-[13px] text-muted">/pages/{p.slug}</span>
+                <span className="block truncate text-note text-muted">/pages/{p.slug}</span>
               </span>
               <StatusBadge status={p.status} />
               <span className="hidden w-24 shrink-0 text-right text-ink-soft sm:block">{timeAgo(p.updatedAt)}</span>
@@ -97,12 +97,12 @@ export function ContentOverview() {
         <ul>
           {banners?.map((b, i) => (
             <li key={b.id} className="relative flex items-center gap-4 border-t border-line-soft px-5 py-3 text-sm first:border-t-0 hover:bg-canvas/60">
-              <span className="grid h-12 w-24 shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-line-soft bg-canvas max-sm:hidden">
+              <span className="grid h-12 w-24 shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas max-sm:hidden">
                 {b.imageId ? <img src={bannerImageUrl(b.imageId)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
               </span>
               <span className="min-w-0 flex-1">
                 <Link href={`/content/banners/${b.id}`} className="block truncate font-semibold after:absolute after:inset-0">{b.title}</Link>
-                {b.text && <span className="block truncate text-[13px] text-muted">{b.text}</span>}
+                {b.text && <span className="block truncate text-note text-muted">{b.text}</span>}
               </span>
               <StatusBadge status={b.status} />
               {canEdit && (

@@ -29,7 +29,7 @@ interface RolesResponse { modules: ModuleKey[]; maxRoles: number; roles: RoleRow
 type RoleForm = { mode: "create" } | { mode: "rename"; role: RoleRow };
 
 const ACCESS_LABEL: Record<Access, string> = { none: "No access", view: "View", edit: "Edit" };
-const ACCESS_TONE: Record<Access, string> = { none: "text-muted", view: "text-ink", edit: "text-shelf-strong font-semibold" };
+const ACCESS_TONE: Record<Access, string> = { none: "text-muted", view: "text-ink", edit: "text-primary-strong font-semibold" };
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
 export default function RolesPage() {
@@ -108,9 +108,9 @@ export default function RolesPage() {
         <div>
           <BackLink href="/settings">Back to Settings</BackLink>
           <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">Roles and permissions</h1>
-          <p className="mt-2 max-w-[640px] text-[15px] text-ink-soft">
+          <p className="mt-2 max-w-[640px] text-sm text-ink-soft">
             Choose what each role can do in every module. Everyone with that role gets the change straight away.
-            To change one person&apos;s role, use <Link href="/settings/staff" className="font-semibold text-shelf hover:underline">Staff</Link>.
+            To change one person&apos;s role, use <Link href="/settings/staff" className="font-semibold text-primary hover:underline">Staff</Link>.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -144,7 +144,7 @@ export default function RolesPage() {
           <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: 150 + data.roles.length * 150 }}>
             <thead>
               <tr className="text-left align-bottom">
-                <th className="sticky left-0 z-10 w-[150px] bg-surface px-5 py-3 text-[13px] font-medium text-muted">Module</th>
+                <th className="sticky left-0 z-10 w-[150px] bg-surface px-5 py-3 text-note font-medium text-muted">Module</th>
                 {data.roles.map((r) => (
                   <th key={r.role} className="px-3 py-3">
                     <div className="flex items-start gap-1">
@@ -164,7 +164,7 @@ export default function RolesPage() {
                             <Button variant="ghost" size="icon" className="-mt-1 size-7 shrink-0" aria-label={`Options for ${r.label}`}><MoreHorizontal /></Button>
                           </DropdownMenu.Trigger>
                           <DropdownMenu.Portal>
-                            <DropdownMenu.Content align="end" sideOffset={4} className="z-50 w-48 rounded-[var(--radius-panel)] border border-line bg-surface p-1.5 text-sm shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]">
+                            <DropdownMenu.Content align="end" sideOffset={4} className="z-50 w-48 rounded-panel border border-line bg-surface p-1.5 text-sm shadow-overlay">
                               <DropdownMenu.Item onSelect={() => { clearMessages(); setForm({ mode: "rename", role: r }); }} className="cursor-pointer rounded px-2.5 py-2 outline-none data-[highlighted]:bg-canvas">
                                 Rename
                               </DropdownMenu.Item>
@@ -190,7 +190,7 @@ export default function RolesPage() {
                     const unsaved = value !== r.permissions[m];
                     const custom = r.defaults !== null && value !== r.defaults[m];
                     return (
-                      <td key={r.role} className={cn("border-t border-line-soft px-3 py-2", unsaved && "bg-amber-tint/60")}>
+                      <td key={r.role} className={cn("border-t border-line-soft px-3 py-2", unsaved && "bg-warning-tint/60")}>
                         {options.length === 1 ? (
                           <span className={cn("inline-flex h-8 items-center text-sm", ACCESS_TONE[value])} title={r.locked ? "The Owner always has full access" : m === "settings" ? "Settings is Owner only" : undefined}>
                             {ACCESS_LABEL[value]}
@@ -206,7 +206,7 @@ export default function RolesPage() {
                             >
                               {options.map((o) => <option key={o} value={o}>{ACCESS_LABEL[o]}</option>)}
                             </Select>
-                            {custom && <span className="size-1.5 shrink-0 rounded-full bg-shelf" title={`Plan default: ${ACCESS_LABEL[r.defaults![m]]}`} />}
+                            {custom && <span className="size-1.5 shrink-0 rounded-full bg-primary" title={`Plan default: ${ACCESS_LABEL[r.defaults![m]]}`} />}
                           </div>
                         )}
                       </td>
@@ -219,15 +219,15 @@ export default function RolesPage() {
         )}
       </Panel>
 
-      <ul className="space-y-1 text-[13px] text-muted">
+      <ul className="space-y-1 text-note text-muted">
         <li><strong className="font-semibold text-ink-soft">View</strong> lets people open a module and read it; <strong className="font-semibold text-ink-soft">Edit</strong> also lets them change things.</li>
         <li>The Owner always has full access, and Settings (staff, roles, payments, tax) stays Owner only, as in the plan.</li>
         <li>The five built-in roles come from the plan. Custom roles can be renamed, or deleted once nobody has them.</li>
-        <li><span className="mr-1 inline-block size-1.5 rounded-full bg-shelf align-middle" /> marks access that differs from the plan. Every change is recorded in the audit log.</li>
+        <li><span className="mr-1 inline-block size-1.5 rounded-full bg-primary align-middle" /> marks access that differs from the plan. Every change is recorded in the audit log.</li>
       </ul>
 
       {changedRoles.length > 0 && (
-        <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-[var(--radius-panel)] border border-line bg-surface px-4 py-3 shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]">
+        <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3 shadow-overlay">
           <p className="text-sm text-ink-soft">
             Unsaved changes for {changedRoles.map((r) => r.label).join(", ")}
           </p>

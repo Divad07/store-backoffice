@@ -77,7 +77,7 @@ export function VariantsEditor({ value, onChange, canEdit, currency }: { value: 
           <div className="relative overflow-x-auto border-t border-line-soft">
             <table className="w-full min-w-[660px] text-sm">
               <thead>
-                <tr className="text-left text-[13px] text-muted">
+                <tr className="text-left text-note text-muted">
                   <th className="px-5 py-2.5 align-top font-medium">Variant</th>
                   <th className="px-2 py-2.5 align-top font-medium">SKU</th>
                   <ColumnHead label="Price" onCopy={canEdit && variants.length > 1 ? () => copyFirst("price") : undefined} />
@@ -122,7 +122,7 @@ function ColumnHead({ label, onCopy }: { label: string; onCopy?: () => void }) {
     <th className="whitespace-nowrap px-2 py-2.5 align-top font-medium">
       {label}
       {onCopy && (
-        <button type="button" onClick={onCopy} className="block text-[12px] font-semibold text-shelf hover:underline" aria-label={`Copy the first ${label.toLowerCase()} to every variant`} title="Copy the first row to every variant">
+        <button type="button" onClick={onCopy} className="block text-xs font-semibold text-primary hover:underline" aria-label={`Copy the first ${label.toLowerCase()} to every variant`} title="Copy the first row to every variant">
           Copy down
         </button>
       )}
@@ -154,12 +154,12 @@ function OptionRow({ index, name, values, canEdit, onRename, onAdd, onRemoveValu
 
   const label = name || `option ${index + 1}`;
   return (
-    <div className="flex flex-wrap items-start gap-3 rounded-[var(--radius-control)] border border-line-soft bg-canvas/50 p-3">
+    <div className="flex flex-wrap items-start gap-3 rounded-control border border-line-soft bg-canvas/50 p-3">
       <Input aria-label={`Name of option ${index + 1}`} placeholder={["Size", "Colour", "Material"][index]} value={name} maxLength={40} onChange={(e) => onRename(e.target.value)} className="h-9 w-32 text-sm" />
       <div className="min-w-[200px] flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           {values.map((v) => (
-            <span key={v} className="inline-flex h-9 items-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface pl-2.5 pr-1.5 text-sm">
+            <span key={v} className="inline-flex h-9 items-center gap-1 rounded-control border border-line bg-surface pl-2.5 pr-1.5 text-sm">
               {v}
               {canEdit && values.length > 1 && (
                 <button type="button" onClick={() => onRemoveValue(v)} aria-label={`Remove ${v} and its variants`} className="rounded p-0.5 text-muted hover:bg-canvas hover:text-ink"><X className="size-3.5" aria-hidden /></button>
@@ -183,7 +183,7 @@ function OptionRow({ index, name, values, canEdit, onRename, onAdd, onRemoveValu
             </>
           )}
         </div>
-        {problem && <p role="alert" className="mt-1.5 text-[13px] text-danger">{problem}</p>}
+        {problem && <p role="alert" className="mt-1.5 text-note text-danger">{problem}</p>}
       </div>
       {canEdit && <Button type="button" variant="ghost" size="icon" onClick={onRemove} aria-label={`Remove ${label}`} title={`Remove ${label}`}><Trash2 /></Button>}
     </div>

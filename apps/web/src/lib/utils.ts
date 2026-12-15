@@ -1,5 +1,10 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/** The names added in globals.css, so a later size or radius replaces an earlier one. */
+const twMerge = extendTailwindMerge({
+  extend: { theme: { text: ["title", "section", "note"], radius: ["control", "panel"], shadow: ["control", "overlay"] } },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

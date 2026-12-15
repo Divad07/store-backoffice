@@ -36,14 +36,14 @@ export function CustomerOrdersPanel({ customerId, canAdd }: { customerId: string
               <span className="min-w-0 flex-1 basis-40">
                 {/* The link covers the whole row. */}
                 <Link href={`/orders/${o.id}`} className="font-semibold after:absolute after:inset-0">#{o.number}</Link>
-                <span className="block text-[13px] text-muted">{formatDateTime(o.createdAt)}</span>
+                <span className="block text-note text-muted">{formatDateTime(o.createdAt)}</span>
               </span>
               <PaymentBadge value={o.payment} />
               <FulfilmentBadge value={o.fulfilment} />
               <span className="min-w-[90px] text-right font-semibold">{formatPrice(o.total, o.currency)}</span>
             </li>
           ))}
-          {data.count > data.latest.length && <li className="px-5 py-3 text-[13px] text-muted">Showing the latest {data.latest.length}. Search in Orders for the rest.</li>}
+          {data.count > data.latest.length && <li className="px-5 py-3 text-note text-muted">Showing the latest {data.latest.length}. Search in Orders for the rest.</li>}
         </ul>
       )}
     </Panel>

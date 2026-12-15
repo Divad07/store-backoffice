@@ -52,7 +52,7 @@ export function BlocksEditor({ blocks, onChange, canEdit }: { blocks: BlockDraft
           return (
             <li key={key} className="border-b border-line-soft px-5 py-4">
               <div className="mb-2 flex items-center justify-between gap-3">
-                <span className="text-[13px] font-medium text-muted">{i + 1}. {LABELS[block.type]}</span>
+                <span className="text-note font-medium text-muted">{i + 1}. {LABELS[block.type]}</span>
                 {canEdit && (
                   <span className="flex">
                     <Button type="button" variant="ghost" size="icon" className="size-8" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Move ${name} up`}><ArrowUp /></Button>

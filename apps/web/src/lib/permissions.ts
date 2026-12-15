@@ -34,12 +34,23 @@ export interface NavItem {
 export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Overview",
-    items: [{ key: "dashboard", label: "Dashboard", href: "/", icon: LayoutDashboard, summary: "", phase: "MVP" }],
+    items: [
+      { key: "dashboard", label: "Dashboard", href: "/", icon: LayoutDashboard, summary: "", phase: "MVP" },
+    ],
   },
   {
-    label: "Sell",
+    label: "E-commerce",
     items: [
       { key: "orders", label: "Orders", href: "/orders", icon: ShoppingBag, summary: "Order list and detail, status changes, refunds, shipping labels, invoices and notes on the order.", phase: "MVP" },
+      { key: "catalog", label: "Catalog", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP", children: [
+        { label: "Products", href: "/catalog" },
+        { label: "Categories", href: "/catalog/categories" },
+      ] },
+    ],
+  },
+  {
+    label: "CRM",
+    items: [
       { key: "customers", label: "Customers", href: "/customers", icon: Users, summary: "Customer profiles with order history, lifetime value, addresses, tags, internal notes, and GDPR export and delete.", phase: "MVP" },
       { key: "support", label: "Support", href: "/support", icon: LifeBuoy, summary: "Notes on customers and orders first; a ticket inbox with canned replies and returns (RMA) follows.", phase: "MVP: notes, inbox in phase 2" },
       { key: "marketing", label: "Marketing", href: "/marketing", icon: Megaphone, summary: "Emails to customers about their orders; affiliates, campaigns and discount codes follow.", phase: "MVP", children: [
@@ -50,12 +61,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: "Store",
+    label: "CMS",
     items: [
-      { key: "catalog", label: "Catalog", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP", children: [
-        { label: "Products", href: "/catalog" },
-        { label: "Categories", href: "/catalog/categories" },
-      ] },
       { key: "content", label: "Content", href: "/content", icon: FileText, summary: "Pages, homepage banners, blog posts and a media library; menus follow.", phase: "MVP", children: [
         { label: "Pages and banners", href: "/content" },
         { label: "Blog posts", href: "/content/posts" },
@@ -64,7 +71,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: "Manage",
+    label: "System",
     items: [
       { key: "reports", label: "Reports", href: "/reports", icon: BarChart3, summary: "Sales by day and product first; customer cohorts and channel reports follow, all exportable to CSV.", phase: "MVP: basic sales" },
       { key: "settings", label: "Settings", href: "/settings", icon: Settings, summary: "", phase: "MVP", children: [

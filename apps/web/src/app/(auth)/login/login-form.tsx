@@ -123,7 +123,7 @@ export function LoginForm() {
       <form onSubmit={submitCode} className="space-y-6" noValidate>
         <div>
           <h1 className="text-2xl font-semibold tracking-[-0.015em]">Enter your sign-in code</h1>
-          <p className="mt-2 text-[15px] text-muted">
+          <p className="mt-2 text-sm text-muted">
             {useBackup
               ? "Type one of the backup codes you saved when you set up two-step sign-in. Each code works once."
               : method === "otp"
@@ -157,14 +157,14 @@ export function LoginForm() {
           {method === "otp" ? (
             <button
               type="button"
-              className="font-semibold text-shelf hover:underline disabled:text-muted disabled:no-underline"
+              className="font-semibold text-primary hover:underline disabled:text-muted disabled:no-underline"
               disabled={busy || cooldown.left > 0}
               onClick={() => void sendCode()}
             >
               {cooldown.left > 0 ? `Send a new code (${cooldown.left}s)` : "Send a new code"}
             </button>
           ) : (
-            <button type="button" className="font-semibold text-shelf hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
+            <button type="button" className="font-semibold text-primary hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
               {useBackup ? "Use authenticator code" : "Use a backup code"}
             </button>
           )}
@@ -180,7 +180,7 @@ export function LoginForm() {
     <form onSubmit={submitPassword} className="space-y-6" noValidate>
       <div>
         <h1 className="text-2xl font-semibold tracking-[-0.015em]">Sign in to the back office</h1>
-        <p className="mt-2 text-[15px] text-muted">Use the email your store owner invited.</p>
+        <p className="mt-2 text-sm text-muted">Use the email your store owner invited.</p>
       </div>
       {reason && <Alert tone={reason.tone}>{reason.text}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
@@ -190,14 +190,14 @@ export function LoginForm() {
       <Field
         label="Password"
         htmlFor="password"
-        action={<Link href="/forgot-password" className="text-[13px] font-semibold text-shelf hover:underline">Forgot password?</Link>}
+        action={<Link href="/forgot-password" className="text-note font-semibold text-primary hover:underline">Forgot password?</Link>}
       >
         <Input id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </Field>
       <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!email || !password}>
         Continue
       </Button>
-      <p className="text-[13px] text-muted">After your password you&apos;ll be asked for a 6-digit code by email, text message or your authenticator app.</p>
+      <p className="text-note text-muted">After your password you&apos;ll be asked for a 6-digit code by email, text message or your authenticator app.</p>
     </form>
   );
 }

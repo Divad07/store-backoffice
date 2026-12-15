@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Info } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -7,9 +7,9 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
     <input
       ref={ref}
       className={cn(
-        "h-10 w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 text-[15px] text-ink placeholder:text-faint",
-        "focus-visible:border-shelf focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-shelf/15",
-        "aria-[invalid=true]:border-danger disabled:bg-canvas",
+        "h-9 w-full rounded-control border border-line-strong bg-surface px-3 text-sm shadow-control text-ink placeholder:text-faint",
+        "focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20",
+        "aria-[invalid=true]:border-danger disabled:bg-sunken disabled:text-ink-soft",
         className,
       )}
       {...props}
@@ -23,8 +23,8 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
     <select
       ref={ref}
       className={cn(
-        "select-arrow h-10 w-full truncate rounded-[var(--radius-control)] border border-line bg-surface pl-3 pr-9 text-[15px] text-ink",
-        "focus-visible:border-shelf focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-shelf/15",
+        "select-arrow h-9 w-full truncate rounded-control border border-line-strong bg-surface pl-3 pr-8 text-sm text-ink shadow-control disabled:bg-sunken disabled:text-muted",
+        "focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20",
         className,
       )}
       {...props}
@@ -38,8 +38,8 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
     <textarea
       ref={ref}
       className={cn(
-        "w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2 text-[15px] leading-relaxed text-ink placeholder:text-faint",
-        "focus-visible:border-shelf focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-shelf/15 disabled:bg-canvas",
+        "w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-sm shadow-control leading-relaxed text-ink placeholder:text-faint",
+        "focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20 disabled:bg-sunken disabled:text-ink-soft",
         className,
       )}
       {...props}
@@ -48,32 +48,46 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
 );
 Textarea.displayName = "Textarea";
 
-export function Field({ label, htmlFor, hint, action, children }: { label: string; htmlFor: string; hint?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
+/** A label, its field and a line of help. `required` and `optional` say so next to the label, `error` replaces the help. */
+export function Field({ label, htmlFor, hint, action, required, optional, error, className, children }: {
+  label: string;
+  htmlFor: string;
+  hint?: React.ReactNode;
+  action?: React.ReactNode;
+  required?: boolean;
+  optional?: boolean;
+  error?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <label htmlFor={htmlFor} className="text-sm font-semibold text-ink">
+    <div className={cn("space-y-1.5", className)}>
+      <div className="flex min-h-5 items-center justify-between gap-3">
+        <label htmlFor={htmlFor} className="text-note font-medium text-ink">
           {label}
+          {required && <span className="text-danger" aria-hidden> *</span>}
+          {required && <span className="sr-only"> (required)</span>}
+          {optional && <span className="font-normal text-muted"> (optional)</span>}
         </label>
         {action}
       </div>
       {children}
-      {hint && <p className="text-[13px] text-muted">{hint}</p>}
+      {error ? <p role="alert" className="text-note text-danger">{error}</p> : hint && <p className="text-note text-muted">{hint}</p>}
     </div>
   );
 }
 
 const alertStyles = {
-  error: { cls: "border-danger/25 bg-danger-tint text-danger", Icon: AlertCircle },
-  success: { cls: "border-shelf/25 bg-shelf-tint text-shelf-strong", Icon: CheckCircle2 },
-  info: { cls: "border-line bg-canvas text-ink-soft", Icon: Info },
-  warning: { cls: "border-amber/25 bg-amber-tint text-amber", Icon: AlertCircle },
+  error: { cls: "border-danger/20 bg-danger-tint text-danger", Icon: AlertCircle },
+  success: { cls: "border-success/20 bg-success-tint text-success", Icon: CheckCircle2 },
+  info: { cls: "border-line bg-sunken text-ink-soft", Icon: Info },
+  warning: { cls: "border-warning/20 bg-warning-tint text-warning", Icon: AlertTriangle },
 };
 
 export function Alert({ tone = "info", children, className }: { tone?: keyof typeof alertStyles; children: React.ReactNode; className?: string }) {
   const { cls, Icon } = alertStyles[tone];
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={cn("flex gap-2.5 rounded-[var(--radius-control)] border px-3 py-2.5 text-sm", cls, className)}>
+    <div role={tone === "error" ? "alert" : "status"} className={cn("flex gap-2.5 rounded-control border px-3 py-2.5 text-sm", cls, className)}>
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="min-w-0">{children}</div>
     </div>

@@ -175,13 +175,13 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
       Back
     </Button>
   );
-  const box = "space-y-5 rounded-[var(--radius-panel)] border border-line bg-surface p-6";
+  const box = "space-y-5 rounded-panel border border-line bg-surface p-6";
 
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-[22px] font-semibold tracking-[-0.02em]">{heading[step]}</h2>
-        <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">{intro[step]}</p>
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{intro[step]}</p>
       </div>
 
       {notice && !error && <Alert tone="info">{notice}</Alert>}
@@ -271,15 +271,15 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
       )}
 
       {step === "totp-scan" && (
-        <form onSubmit={verifyTotp} className="grid gap-6 rounded-[var(--radius-panel)] border border-line bg-surface p-6 sm:grid-cols-[220px_minmax(0,1fr)]" noValidate>
+        <form onSubmit={verifyTotp} className="grid gap-6 rounded-panel border border-line bg-surface p-6 sm:grid-cols-[220px_minmax(0,1fr)]" noValidate>
           <div>
-            {qr ? <img src={qr} alt="QR code for your authenticator app" width={220} height={220} className="rounded-[var(--radius-control)] border border-line" /> : <div className="size-[220px] animate-pulse rounded bg-line-soft" />}
+            {qr ? <img src={qr} alt="QR code for your authenticator app" width={220} height={220} className="rounded-control border border-line" /> : <div className="size-[220px] animate-pulse rounded bg-line-soft" />}
           </div>
           <div className="space-y-5">
             <div className="text-sm">
               <p className="font-semibold">Can&apos;t scan it?</p>
               <p className="mt-1 text-muted">Add an account in your app and type this key:</p>
-              <code className="mt-2 block break-all rounded-[var(--radius-control)] bg-canvas px-3 py-2 text-[13px] font-semibold tracking-wider">{secret.match(/.{1,4}/g)?.join(" ")}</code>
+              <code className="mt-2 block break-all rounded-control bg-canvas px-3 py-2 text-note font-semibold tracking-wider">{secret.match(/.{1,4}/g)?.join(" ")}</code>
             </div>
             <Field label="6-digit code" htmlFor="tf-totp-code">
               <Input id="tf-totp-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus value={code} onChange={(e) => setCode(e.target.value)} className="h-12 text-center text-xl font-semibold tracking-[0.3em]" />
@@ -296,7 +296,7 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
           <Alert tone="success">{current ? "You now sign in with your authenticator app." : "Two-step sign-in is on."}</Alert>
           <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {backupCodes.map((c) => (
-              <li key={c} className="whitespace-nowrap rounded-[var(--radius-control)] bg-canvas px-2 py-2 text-center text-sm font-semibold tracking-normal sm:px-3 sm:tracking-wider">{c}</li>
+              <li key={c} className="whitespace-nowrap rounded-control bg-canvas px-2 py-2 text-center text-sm font-semibold tracking-normal sm:px-3 sm:tracking-wider">{c}</li>
             ))}
           </ol>
           <div className="flex flex-wrap gap-3">
@@ -304,7 +304,7 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
             <Button variant="secondary" onClick={() => { void navigator.clipboard?.writeText(backupCodes.join("\n")); setSaved(true); }}>Copy codes</Button>
             <Button className="ml-auto" disabled={!saved} onClick={() => onDone("totp")}>Done</Button>
           </div>
-          {!saved && <p className="text-[13px] text-muted">Download or copy the codes to continue.</p>}
+          {!saved && <p className="text-note text-muted">Download or copy the codes to continue.</p>}
         </div>
       )}
     </div>
@@ -334,14 +334,14 @@ function MethodCard({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex flex-col items-start gap-3 rounded-[var(--radius-panel)] border border-line bg-surface p-5 text-left transition-colors hover:border-shelf hover:bg-canvas focus-visible:outline-2 focus-visible:outline-shelf disabled:cursor-default disabled:hover:border-line disabled:hover:bg-surface [&_svg]:size-5 [&_svg]:text-shelf"
+      className="flex flex-col items-start gap-3 rounded-panel border border-line bg-surface p-5 text-left transition-colors hover:border-primary hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:border-line disabled:hover:bg-surface [&_svg]:size-5 [&_svg]:text-primary"
     >
       <span className="flex w-full flex-wrap items-center gap-2">
         {icon}
-        <span className="text-[15px] font-semibold">{title}</span>
+        <span className="text-sm font-semibold">{title}</span>
       </span>
       {(current || badge) && (
-        <span className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${current ? "bg-shelf text-white" : "bg-canvas text-shelf"}`}>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${current ? "bg-primary text-white" : "bg-canvas text-primary"}`}>
           {current ? "Current" : badge}
         </span>
       )}

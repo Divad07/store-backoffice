@@ -151,7 +151,7 @@ export function PostList() {
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
       <Panel>
-        <div className="sticky top-16 z-20 rounded-t-[var(--radius-panel)] border-b border-line-soft bg-surface px-5 py-3 text-sm">
+        <div className="sticky top-16 z-20 rounded-t-panel border-b border-line-soft bg-surface px-5 py-3 text-sm">
           {selected.size > 0 ? (
             <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
               <PageCheckbox checked={allOnPage} onChange={(on) => select(pageIds, on)} />
@@ -174,7 +174,7 @@ export function PostList() {
         {data?.total === 0 ? (
           <div className="px-5 py-14 text-center text-sm text-muted">
             {filtered ? (
-              <p>No posts match. <Link href="/content/posts" className="font-semibold text-shelf hover:underline">Clear filters</Link></p>
+              <p>No posts match. <Link href="/content/posts" className="font-semibold text-primary hover:underline">Clear filters</Link></p>
             ) : (
               <>
                 <Newspaper className="mx-auto size-8 text-faint" aria-hidden />
@@ -187,7 +187,7 @@ export function PostList() {
         ) : (
           <table className={cn("w-full text-sm transition-opacity", loading && data && "opacity-50")} aria-busy={loading}>
             <thead>
-              <tr className="text-left text-[13px] text-muted">
+              <tr className="text-left text-note text-muted">
                 {canEdit && <th className="w-10 py-2.5 pl-5"><span className="sr-only">Select</span></th>}
                 <th className="px-3 py-2.5 font-medium first:pl-5">Post</th>
                 <th className="px-3 py-2.5 font-medium max-lg:hidden">Category</th>
@@ -198,7 +198,7 @@ export function PostList() {
             </thead>
             <tbody>
               {!data && loading && Array.from({ length: 6 }, (_, i) => (
-                <tr key={i} className="border-t border-line-soft"><td colSpan={canEdit ? 6 : 5} className="px-5 py-3"><span className="block h-14 animate-pulse rounded-[var(--radius-control)] bg-line-soft" /></td></tr>
+                <tr key={i} className="border-t border-line-soft"><td colSpan={canEdit ? 6 : 5} className="px-5 py-3"><span className="block h-14 animate-pulse rounded-control bg-line-soft" /></td></tr>
               ))}
               {data?.items.map((p) => (
                 <Row key={p.id} post={p} canEdit={canEdit} checked={selected.has(p.id)} onCheck={(on) => select([p.id], on)} />
@@ -218,25 +218,25 @@ function Row({ post, canEdit, checked, onCheck }: { post: PostSummary; canEdit: 
     post.status === "draft" ? ["Changed", timeAgo(post.updatedAt)]
     : [isScheduled(post) ? "Goes live" : "Published", formatDateTime(post.publishedAt)];
   return (
-    <tr className={cn("relative border-t border-line-soft", checked ? "bg-shelf-tint/60" : "hover:bg-canvas/60")}>
+    <tr className={cn("relative border-t border-line-soft", checked ? "bg-primary-tint/60" : "hover:bg-canvas/60")}>
       {canEdit && (
         <td className="pl-5">
           {/* Above the link that covers the row, and bigger than the box so it is easy to hit. */}
           <label className="relative z-10 -ml-3 grid size-10 cursor-pointer place-items-center">
-            <input type="checkbox" className="size-4 accent-shelf" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${post.title}`} />
+            <input type="checkbox" className="size-4 accent-primary" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${post.title}`} />
           </label>
         </td>
       )}
       <td className="w-full max-w-0 px-3 py-3 first:pl-5">
         <div className="flex items-center gap-4">
-          <span className="grid h-14 w-[84px] shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-line-soft bg-canvas max-sm:hidden">
+          <span className="grid h-14 w-[84px] shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas max-sm:hidden">
             {post.coverId ? <img src={mediaThumbUrl(post.coverId)} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
           </span>
           <span className="min-w-0">
-            <Link href={`/content/posts/${post.id}`} className="block truncate text-[15px] font-semibold after:absolute after:inset-0">{post.title}</Link>
-            <span className="block truncate text-[13px] text-muted">{post.summary || "No summary"}</span>
-            <span className="block truncate text-[13px] text-muted lg:hidden">{[post.category, post.author].filter(Boolean).join(", ")}</span>
-            <span className="block truncate text-[13px] text-muted sm:hidden">{when} {date}</span>
+            <Link href={`/content/posts/${post.id}`} className="block truncate text-sm font-semibold after:absolute after:inset-0">{post.title}</Link>
+            <span className="block truncate text-note text-muted">{post.summary || "No summary"}</span>
+            <span className="block truncate text-note text-muted lg:hidden">{[post.category, post.author].filter(Boolean).join(", ")}</span>
+            <span className="block truncate text-note text-muted sm:hidden">{when} {date}</span>
           </span>
         </div>
       </td>
@@ -244,7 +244,7 @@ function Row({ post, canEdit, checked, onCheck }: { post: PostSummary; canEdit: 
       <td className="max-w-[160px] truncate px-3 py-3 text-ink-soft max-lg:hidden">{post.author || "—"}</td>
       <td className="px-3 py-3 max-sm:pr-5"><StatusBadge {...post} /></td>
       <td className="whitespace-nowrap px-5 py-3 text-right max-sm:hidden">
-        <span className="block text-[13px] text-muted">{when}</span>
+        <span className="block text-note text-muted">{when}</span>
         <span className="block text-ink-soft">{date}</span>
       </td>
     </tr>

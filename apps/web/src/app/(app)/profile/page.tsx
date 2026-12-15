@@ -76,7 +76,7 @@ export default function ProfilePage() {
                   <p className="font-semibold">
                     {describeDevice(s.userAgent)} {current && <Badge tone="good" className="ml-1.5">This device</Badge>}
                   </p>
-                  <p className="text-[13px] text-muted">
+                  <p className="text-note text-muted">
                     {s.ipAddress ?? "Unknown IP"}, signed in {formatDateTime(s.createdAt)}
                     {s.lastActiveAt ? `, active ${timeAgo(s.lastActiveAt)}` : ""}
                   </p>
@@ -142,7 +142,7 @@ function SignInMethod() {
         <div className="space-y-3 px-5 py-4 text-sm">
           {done && <Alert tone="success">{done}</Alert>}
           <div className="flex items-start gap-4">
-            <ShieldCheck className={`size-5 shrink-0 ${method ? "text-shelf" : "text-amber"}`} aria-hidden />
+            <ShieldCheck className={`size-5 shrink-0 ${method ? "text-primary" : "text-warning"}`} aria-hidden />
             <div>
               <p className="font-semibold">{method ? METHOD_NAME[method] : "Not set up"}</p>
               <p className="mt-0.5 text-ink-soft">

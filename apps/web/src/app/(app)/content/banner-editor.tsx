@@ -141,7 +141,7 @@ function BannerImage({ bannerId, initial, alt, onAlt, canEdit }: { bannerId: str
         {bannerId && !imageId && <p className="text-sm text-muted">No image yet.</p>}
         {imageId && (
           <>
-            <img src={bannerImageUrl(imageId)} alt={alt} className="max-h-80 w-full rounded-[var(--radius-control)] border border-line bg-canvas object-contain" />
+            <img src={bannerImageUrl(imageId)} alt={alt} className="max-h-80 w-full rounded-control border border-line bg-canvas object-contain" />
             <Field label="Image description" htmlFor="imageAlt" hint="Read out to people who can't see the image. Saved with the banner.">
               <Input id="imageAlt" value={alt} disabled={!canEdit} maxLength={250} onChange={(e) => onAlt(e.target.value)} />
             </Field>

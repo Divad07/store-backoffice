@@ -27,8 +27,8 @@ const COLUMNS: Column<CustomerSummary>[] = [
     cell: (c) => (
       <>
         <Link href={`/customers/${c.id}`} className={rowLink}>{c.name}</Link>
-        <span className="block truncate text-[13px] text-muted">{c.email ?? "No email"}</span>
-        {c.phone && <span className="block truncate text-[13px] text-muted sm:hidden">{c.phone}</span>}
+        <span className="block truncate text-note text-muted">{c.email ?? "No email"}</span>
+        {c.phone && <span className="block truncate text-note text-muted sm:hidden">{c.phone}</span>}
       </>
     ),
   },
@@ -44,7 +44,7 @@ const COLUMNS: Column<CustomerSummary>[] = [
     cell: (c) => (
       <span className="flex items-center gap-1 text-ink-soft">
         {c.tags.slice(0, SHOWN_TAGS).map((t) => <Badge key={t}><span className="max-w-[80px] truncate">{t}</span></Badge>)}
-        {c.tags.length > SHOWN_TAGS && <span className="text-[13px] text-muted">+{c.tags.length - SHOWN_TAGS}</span>}
+        {c.tags.length > SHOWN_TAGS && <span className="text-note text-muted">+{c.tags.length - SHOWN_TAGS}</span>}
         {!c.tags.length && "—"}
       </span>
     ),

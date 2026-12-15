@@ -12,7 +12,7 @@ export default function SetupTwoFactorPage() {
       <div className="min-h-screen bg-canvas">
         <header className="flex h-16 items-center gap-3 border-b border-line bg-surface px-6">
           <StoreMark />
-          <span className="text-[15px] font-semibold">Set up two-step sign-in</span>
+          <span className="text-sm font-semibold">Set up two-step sign-in</span>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={() => void signOutAndLeave()}>Log out</Button>
         </header>
         <main className="mx-auto max-w-[760px] px-6 py-10">

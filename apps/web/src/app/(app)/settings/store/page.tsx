@@ -94,7 +94,7 @@ export default function StoreDetailsPage() {
       <div>
         <BackLink href="/settings">Back to Settings</BackLink>
         <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">Store details</h1>
-        <p className="mt-2 text-[15px] text-ink-soft">
+        <p className="mt-2 text-sm text-ink-soft">
           How your store appears in the back office and in emails to staff, and the currency and time zone it works in.
         </p>
       </div>
@@ -177,8 +177,8 @@ export default function StoreDetailsPage() {
 
           <div
             className={cn(
-              "flex items-center gap-3 rounded-[var(--radius-panel)] border border-line bg-surface px-4 py-3",
-              dirty && "sticky bottom-4 z-20 shadow-[0_8px_24px_-12px_rgba(22,32,42,0.35)]",
+              "flex items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3",
+              dirty && "sticky bottom-4 z-20 shadow-overlay",
             )}
           >
             <p className="min-w-0 truncate text-sm text-muted">

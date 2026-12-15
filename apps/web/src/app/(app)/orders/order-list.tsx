@@ -24,7 +24,7 @@ const COLUMNS: Column<OrderSummary>[] = [
     cell: (o) => (
       <>
         <span className="font-semibold">#{o.number}</span>
-        <span className="block text-[13px] text-muted xl:hidden">{formatDate(o.createdAt)}</span>
+        <span className="block text-note text-muted xl:hidden">{formatDate(o.createdAt)}</span>
       </>
     ),
   },
@@ -36,8 +36,8 @@ const COLUMNS: Column<OrderSummary>[] = [
     cell: (o) => (
       <>
         <Link href={`/orders/${o.id}`} aria-label={`Order ${o.number}, ${o.customerName}`} className={rowLink}>{o.customerName}</Link>
-        <span className="block truncate text-[13px] text-muted">{o.email ?? o.phone ?? "No contact details"}</span>
-        <span className="block truncate text-[13px] text-muted sm:hidden">#{o.number}, {formatDate(o.createdAt)}</span>
+        <span className="block truncate text-note text-muted">{o.email ?? o.phone ?? "No contact details"}</span>
+        <span className="block truncate text-note text-muted sm:hidden">#{o.number}, {formatDate(o.createdAt)}</span>
         <span className="mt-1.5 flex flex-wrap gap-1 md:hidden"><PaymentBadge value={o.payment} /><FulfilmentBadge value={o.fulfilment} /></span>
       </>
     ),

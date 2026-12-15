@@ -92,7 +92,7 @@ export function EmailView({ id }: { id: string }) {
               <dl className="space-y-3 break-words p-5 text-sm">
                 <div><dt className="text-muted">To</dt><dd className="font-semibold">{email.toEmail ?? "Deleted customer"}</dd></div>
                 <div><dt className="text-muted">Email</dt><dd>{email.name}{email.resent && ", sent again by staff"}</dd></div>
-                {email.orderNumber && <div><dt className="text-muted">Order</dt><dd>{email.orderId ? <Link href={`/orders/${email.orderId}`} className="font-semibold text-shelf hover:underline">#{email.orderNumber}</Link> : `#${email.orderNumber}`}</dd></div>}
+                {email.orderNumber && <div><dt className="text-muted">Order</dt><dd>{email.orderId ? <Link href={`/orders/${email.orderId}`} className="font-semibold text-primary hover:underline">#{email.orderNumber}</Link> : `#${email.orderNumber}`}</dd></div>}
               </dl>
               {email.html && email.status !== "queued" && me.permissions.orders === "edit" && (
                 <div className="border-t border-line-soft p-5"><Button type="button" variant="secondary" size="sm" loading={busy} disabled={notice !== null} onClick={resend}>Send again</Button></div>
@@ -101,7 +101,7 @@ export function EmailView({ id }: { id: string }) {
             <Panel>
               <PanelHeader title="What happened" />
               <ol className="space-y-3 p-5 text-sm">
-                {events.map(([label, at]) => <li key={label}><p className="font-medium">{label}</p><p className="text-[13px] text-muted">{formatDateTime(at)}</p></li>)}
+                {events.map(([label, at]) => <li key={label}><p className="font-medium">{label}</p><p className="text-note text-muted">{formatDateTime(at)}</p></li>)}
               </ol>
             </Panel>
           </div>
