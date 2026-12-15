@@ -233,16 +233,16 @@ export default function DashboardPage() {
 
 /** A number and, when there is an earlier period to compare with, how it changed. */
 function Figure({ label, value, note, now, before, days }: { label: string; value: string; note?: string; now?: number | null; before?: number | null; days?: number }) {
-  const change = now != null && before ? (now - before) / before : null;
+  const change = now != null && before ? Math.round(((now - before) / before) * 100) : null;
   const Icon = (change ?? 0) < 0 ? ArrowDownRight : ArrowUpRight;
   return (
     <div className="px-5 py-4">
       <dt className="text-note text-muted">{label}</dt>
       <dd className="mt-0.5 text-title">{value}</dd>
       <dd className="mt-0.5 text-note text-muted">
-        {change === null ? note ?? (days === 7 ? "Nothing to compare with yet" : `Last ${days} days`) : (
+        {change === null ? note ?? (days === 7 ? "Nothing to compare with yet" : `Last ${days} days`) : change === 0 ? "Same as the 7 days before" : (
           <span className="inline-flex flex-wrap items-center gap-x-1">
-            <span className={cn("inline-flex items-center gap-0.5 font-medium", change < 0 ? "text-danger" : "text-success")}><Icon className="size-3.5" aria-hidden />{change > 0 && "+"}{(change * 100).toFixed(0)}%</span>
+            <span className={cn("inline-flex items-center gap-0.5 font-medium", change < 0 ? "text-danger" : "text-success")}><Icon className="size-3.5" aria-hidden />{change > 0 && "+"}{change}%</span>
             from the 7 days before
           </span>
         )}

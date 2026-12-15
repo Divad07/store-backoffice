@@ -25,7 +25,7 @@ export function Rail({ className, ...props }: React.HTMLAttributes<HTMLElement>)
 
 export function RailSection({ title, action, className, children }: { title: string; action?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <section className={cn("px-4 py-4", className)}>
+    <section className={cn("px-5 py-4 lg:px-4", className)}>
       <header className="mb-2.5 flex min-h-6 items-center justify-between gap-3">
         <h2 className="text-note font-semibold">{title}</h2>
         {action}

@@ -80,6 +80,7 @@ const columns = (currency: string): Column<Item>[] => [
   },
   {
     label: "Stock",
+    className: "max-xl:pr-[var(--page-x)]",
     align: "right",
     sort: { by: "stock", first: "asc", asc: "low to high", desc: "high to low" },
     cell: (p) => (

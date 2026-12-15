@@ -62,7 +62,7 @@ Everything in the plan's *Login and logout* table for staff:
 | Plan requirement | Where it lives |
 |---|---|
 | Email + password, then a 6-digit code (2FA required) | Better Auth `twoFactor` plugin plus `/api/me/two-factor`: a code by email or SMS (OTP) or an authenticator app (TOTP), chosen per person in their profile; authenticator users are never sent codes; the API blocks every route except `/api/me` until 2FA is on (`REQUIRE_2FA`) |
-| Log out button on every screen, ending the session **on the server** | Top bar `Log out` → `POST /api/auth/sign-out` deletes the session row |
+| Log out button on every screen, ending the session **on the server** | Account menu in the top bar, `Log out` → `POST /api/auth/sign-out` deletes the session row |
 | Log out everywhere; admins can end any staff member's sessions | Profile page and user menu; *Settings → Staff → End all sessions* |
 | Ends after 30 minutes idle or 12 hours total | API guard checks `session.lastActiveAt` (idle) and the session expiry (absolute, never extended). The browser warns 2 minutes before and signs out too |
 | Locked for 15 minutes after 5 failed tries; owner alerted | `login_throttle` table + Better Auth hooks; Owners get an email |
@@ -111,10 +111,10 @@ label stays on `STORE_NAME`, so existing 2FA entries on staff phones keep their 
 ### The dashboard
 
 The dashboard shell has all nine modules in the sidebar (filtered by role). The home screen
-shows today's orders and revenue, a 14-day revenue chart, latest orders, low stock and open
-tickets. Days follow the store's time zone, and revenue counts on the day an order was marked as paid.
-Roles without access to Orders or Reports don't see sales. **Support tickets are sample data**,
-labelled on screen, until Support exists. Each unbuilt module has a page saying what it will do and
+compares revenue, orders and the average order with the 7 days before, and shows a revenue chart,
+latest orders and low stock. Days follow the store's time zone, and revenue counts on the day an order was marked as paid.
+Roles without access to Orders or Reports don't see sales. The API's
+support tickets are sample data, so the dashboard leaves them out until Support exists. Each unbuilt module has a page saying what it will do and
 which phase it belongs to.
 
 ## What's built: catalog
