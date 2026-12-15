@@ -1,11 +1,10 @@
 "use client";
 
-import { Field, Input } from "@/components/ui/form";
-import { Panel, PanelHeader } from "@/components/ui/panel";
 import type { ContentPage, ContentStatus } from "@/lib/content";
-import { BlocksEditor, fromDraft, toDraft, type BlockDraft } from "./blocks-editor";
+import { ArticleEditor, ArticlePreview } from "./article";
+import { fromDraft, toDraft, type BlockDraft } from "./blocks-editor";
 import { ContentEditor } from "./content-editor";
-import { SeoFields } from "./seo-fields";
+import { SeoFields, SlugSection } from "./seo-fields";
 
 interface Form {
   title: string;
@@ -39,31 +38,15 @@ export function PageEditor({ id }: { id: string | null }) {
       toBody={toBody}
       liveHint="Customers can read it on the store."
       createdNotice="Page created."
+      preview={(form) => <ArticlePreview form={form} />}
+      rail={({ form, saved, change, canEdit }) => (
+        <SlugSection slug={form.slug} live={saved?.status === "live" ? saved.slug : null} isNew={!id} folder="/pages/" onChange={(slug) => change({ slug })} canEdit={canEdit} />
+      )}
     >
-      {({ form, saved, change, canEdit }) => (
+      {({ form, change, canEdit }) => (
         <>
-          <Panel>
-            <PanelHeader title="Details" />
-            <fieldset disabled={!canEdit} className="space-y-4 p-5">
-              <Field label="Title" htmlFor="title">
-                <Input id="title" value={form.title} onChange={(e) => change({ title: e.target.value })} maxLength={200} placeholder="About us" autoFocus={!id} />
-              </Field>
-              <Field
-                label="Web address"
-                htmlFor="slug"
-                hint={saved?.status === "live" && form.slug !== saved.slug ? "Links to the old address will stop working." : id ? "The last part of the page's address." : "Leave empty to make it from the title."}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 text-sm text-muted">/pages/</span>
-                  <Input id="slug" value={form.slug} onChange={(e) => change({ slug: e.target.value })} maxLength={100} />
-                </div>
-              </Field>
-            </fieldset>
-          </Panel>
-
-          <BlocksEditor blocks={form.blocks} onChange={(blocks) => change({ blocks })} canEdit={canEdit} />
-
-          <SeoFields form={form} onChange={change} canEdit={canEdit} titleHelp="Leave the title empty to use the page title." />
+          <ArticleEditor form={form} onChange={change} canEdit={canEdit} isNew={!id} placeholder="Page title" />
+          <SeoFields form={form} onChange={change} canEdit={canEdit} folder="/pages/" titleHelp="Leave the title empty to use the page title." />
         </>
       )}
     </ContentEditor>

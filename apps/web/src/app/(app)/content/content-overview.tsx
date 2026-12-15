@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ImageIcon, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ImageIcon, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/form";
+import { Alert, Input } from "@/components/ui/form";
+import { EmptyState, Skeleton } from "@/components/ui/page";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { bannerImageUrl, contentError, type Banner, type PageSummary } from "@/lib/content";
@@ -22,6 +23,7 @@ export function ContentOverview() {
   const [banners, setBanners] = useState<Banner[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  const [find, setFind] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -55,10 +57,13 @@ export function ContentOverview() {
     }
   }
 
-  const loading = !error && <p className="px-5 py-5 text-sm text-muted">Loading…</p>;
+  // The API sends every page at once, so finding one happens here.
+  const wanted = find.trim().toLowerCase();
+  const shown = pages?.filter((p) => !wanted || p.title.toLowerCase().includes(wanted) || p.slug.includes(wanted));
+  const loading = !error && <div role="status" aria-label="Loading" className="space-y-3 p-5">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-8" />)}</div>;
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-6">
+    <div className="space-y-6">
       <ContentHeading current="/content" />
 
       {error && <Alert tone="error">{error}</Alert>}
@@ -67,23 +72,41 @@ export function ContentOverview() {
         <PanelHeader
           title="Pages"
           description="Information pages, like About, FAQ and your store policies."
-          action={canEdit && <Button size="sm" variant="secondary" asChild><Link href="/content/pages/new"><Plus aria-hidden />New page</Link></Button>}
+          action={canEdit && <Button size="sm" asChild><Link href="/content/pages/new"><Plus aria-hidden />New page</Link></Button>}
         />
         {pages === null && loading}
-        {pages?.length === 0 && <p className="px-5 py-5 text-sm text-muted">No pages yet.</p>}
-        <ul>
-          {pages?.map((p) => (
-            <li key={p.id} className="relative flex items-center gap-4 border-t border-line-soft px-5 py-3 text-sm first:border-t-0 hover:bg-canvas/60">
-              <span className="min-w-0 flex-1">
-                {/* The link covers the whole row. */}
-                <Link href={`/content/pages/${p.id}`} className="block truncate font-semibold after:absolute after:inset-0">{p.title}</Link>
-                <span className="block truncate text-note text-muted">/pages/{p.slug}</span>
-              </span>
-              <StatusBadge status={p.status} />
-              <span className="hidden w-24 shrink-0 text-right text-ink-soft sm:block">{timeAgo(p.updatedAt)}</span>
-            </li>
-          ))}
-        </ul>
+        {pages?.length === 0 && <EmptyState title="No pages yet" />}
+        {pages && pages.length > 0 && (
+          <>
+            <div className="relative mx-5 mt-3 max-w-xs">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+              <Input type="search" aria-label="Find a page" placeholder="Find a page" value={find} onChange={(e) => setFind(e.target.value)} className="pl-8" />
+            </div>
+            {shown?.length === 0 ? <p className="px-5 py-10 text-center text-sm text-muted">No pages match.</p> : (
+              <table className="mt-3 w-full text-sm">
+                <thead className="border-y border-line-soft bg-canvas text-left text-xs text-muted">
+                  <tr>
+                    <th scope="col" className="h-8 pl-5 pr-3 font-medium">Title</th>
+                    <th scope="col" className="px-3 font-medium max-md:hidden">Web address</th>
+                    <th scope="col" className="px-3 font-medium max-sm:pr-5">Status</th>
+                    <th scope="col" className="pl-3 pr-5 text-right font-medium max-sm:hidden">Changed</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line-soft">
+                  {shown?.map((p) => (
+                    <tr key={p.id} className="relative h-11 hover:bg-canvas">
+                      {/* The link covers the whole row. */}
+                      <td className="w-full max-w-0 pl-5 pr-3"><Link href={`/content/pages/${p.id}`} className="block truncate font-medium after:absolute after:inset-0">{p.title}</Link></td>
+                      <td className="px-3 text-ink-soft max-md:hidden"><span className="block max-w-[280px] truncate">/pages/{p.slug}</span></td>
+                      <td className="px-3 max-sm:pr-5"><StatusBadge status={p.status} /></td>
+                      <td className="whitespace-nowrap pl-3 pr-5 text-right text-ink-soft max-sm:hidden">{timeAgo(p.updatedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
       </Panel>
 
       <Panel>
@@ -93,27 +116,30 @@ export function ContentOverview() {
           action={canEdit && <Button size="sm" variant="secondary" asChild><Link href="/content/banners/new"><Plus aria-hidden />New banner</Link></Button>}
         />
         {banners === null && loading}
-        {banners?.length === 0 && <p className="px-5 py-5 text-sm text-muted">No banners yet.</p>}
-        <ul>
-          {banners?.map((b, i) => (
-            <li key={b.id} className="relative flex items-center gap-4 border-t border-line-soft px-5 py-3 text-sm first:border-t-0 hover:bg-canvas/60">
-              <span className="grid h-12 w-24 shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas max-sm:hidden">
-                {b.imageId ? <img src={bannerImageUrl(b.imageId)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <Link href={`/content/banners/${b.id}`} className="block truncate font-semibold after:absolute after:inset-0">{b.title}</Link>
-                {b.text && <span className="block truncate text-note text-muted">{b.text}</span>}
-              </span>
-              <StatusBadge status={b.status} />
-              {canEdit && (
-                <span className="relative z-10 flex shrink-0">
-                  <Button variant="ghost" size="icon" disabled={moving || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move ${b.title} up`}><ArrowUp /></Button>
-                  <Button variant="ghost" size="icon" disabled={moving || i === banners.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move ${b.title} down`}><ArrowDown /></Button>
+        {banners?.length === 0 && <EmptyState title="No banners yet" />}
+        {banners && banners.length > 0 && (
+          <ol className="mt-3 divide-y divide-line-soft border-t border-line">
+            {banners.map((b, i) => (
+              <li key={b.id} className="relative flex items-center gap-4 px-5 py-3 text-sm hover:bg-canvas">
+                <span className="grid aspect-[5/2] w-40 shrink-0 place-items-center overflow-hidden rounded-control border border-line bg-canvas max-sm:hidden">
+                  {b.imageId ? <img src={bannerImageUrl(b.imageId)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
                 </span>
-              )}
-            </li>
-          ))}
-        </ul>
+                <span className="min-w-0 flex-1">
+                  <Link href={`/content/banners/${b.id}`} className="block truncate font-medium after:absolute after:inset-0">{b.title}</Link>
+                  {b.text && <span className="block truncate text-note text-muted">{b.text}</span>}
+                  {b.buttonLabel && <span className="block truncate text-note text-muted">Button: {b.buttonLabel}</span>}
+                </span>
+                <StatusBadge status={b.status} />
+                {canEdit && (
+                  <span className="relative z-10 flex shrink-0">
+                    <Button variant="ghost" size="icon" disabled={moving || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move ${b.title} up`}><ArrowUp aria-hidden /></Button>
+                    <Button variant="ghost" size="icon" disabled={moving || i === banners.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move ${b.title} down`}><ArrowDown aria-hidden /></Button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
       </Panel>
     </div>
   );

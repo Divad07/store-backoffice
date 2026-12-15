@@ -2,15 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
-import { Field, Input, Textarea } from "@/components/ui/form";
-import { Panel, PanelHeader } from "@/components/ui/panel";
+import { Field, Input } from "@/components/ui/form";
+import { RailSection } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { isScheduled, type BlogPost, type ContentStatus } from "@/lib/content";
 import { canView } from "@/lib/permissions";
-import { BlocksEditor, fromDraft, toDraft, type BlockDraft } from "./blocks-editor";
+import { ArticleEditor, ArticlePreview } from "./article";
+import { fromDraft, toDraft, type BlockDraft } from "./blocks-editor";
 import { ContentEditor } from "./content-editor";
 import { ImageChoice } from "./media-picker";
-import { SeoFields } from "./seo-fields";
+import { SeoFields, SlugSection } from "./seo-fields";
 
 interface Form {
   title: string;
@@ -83,47 +84,30 @@ export function PostEditor({ id }: { id: string | null }) {
           </Field>
         </div>
       )}
-    >
-      {({ form, saved, change, canEdit }) => (
+      rail={({ form, saved, change, canEdit }) => (
         <>
-          <Panel>
-            <PanelHeader title="Details" />
-            <fieldset disabled={!canEdit} className="space-y-4 p-5">
-              <Field label="Title" htmlFor="title">
-                <Input id="title" value={form.title} onChange={(e) => change({ title: e.target.value })} maxLength={200} placeholder="How to care for linen" autoFocus={!id} />
-              </Field>
-              <Field label="Summary" htmlFor="summary" hint="One or two sentences, shown in the list of posts.">
-                <Textarea id="summary" rows={2} maxLength={500} value={form.summary} onChange={(e) => change({ summary: e.target.value })} />
-              </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Author" htmlFor="author"><Input id="author" maxLength={100} value={form.author} onChange={(e) => change({ author: e.target.value })} /></Field>
-                <Field label="Category" htmlFor="category" hint="Choose one you've used, or type a new one.">
-                  <Input id="category" list="categories" maxLength={60} placeholder="Articles" value={form.category} onChange={(e) => change({ category: e.target.value })} />
-                  <datalist id="categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
-                </Field>
-              </div>
-              <Field
-                label="Web address"
-                htmlFor="slug"
-                hint={saved?.status === "live" && form.slug !== saved.slug ? "Links to the old address will stop working." : id ? "The last part of the post's address." : "Leave empty to make it from the title."}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 text-sm text-muted">/blog/</span>
-                  <Input id="slug" value={form.slug} onChange={(e) => change({ slug: e.target.value })} maxLength={100} />
-                </div>
+          <RailSection title="Details">
+            <fieldset disabled={!canEdit} className="space-y-4">
+              <Field label="Author" htmlFor="author"><Input id="author" maxLength={100} value={form.author} onChange={(e) => change({ author: e.target.value })} /></Field>
+              <Field label="Category" htmlFor="category" hint="Choose one you've used, or type a new one.">
+                <Input id="category" list="categories" maxLength={60} placeholder="Articles" value={form.category} onChange={(e) => change({ category: e.target.value })} />
+                <datalist id="categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
               </Field>
             </fieldset>
-          </Panel>
-
-          <Panel>
-            <PanelHeader title="Cover image" description="Shown at the top of the post and in the list of posts." />
-            <fieldset disabled={!canEdit} className="p-5">
-              <ImageChoice id="cover" mediaId={form.coverId} onChange={(coverId) => change({ coverId })} removable />
-            </fieldset>
-          </Panel>
-
-          <BlocksEditor blocks={form.blocks} onChange={(blocks) => change({ blocks })} canEdit={canEdit} />
-          <SeoFields form={form} onChange={change} canEdit={canEdit} titleHelp="Leave the title empty to use the post title." />
+          </RailSection>
+          <RailSection title="Cover image">
+            <p className="mb-3 text-note text-muted">Shown at the top of the post and in the list of posts.</p>
+            <fieldset disabled={!canEdit}><ImageChoice id="cover" mediaId={form.coverId} onChange={(coverId) => change({ coverId })} removable /></fieldset>
+          </RailSection>
+          <SlugSection slug={form.slug} live={saved?.status === "live" ? saved.slug : null} isNew={!id} folder="/blog/" onChange={(slug) => change({ slug })} canEdit={canEdit} />
+        </>
+      )}
+      preview={(form) => <ArticlePreview form={form} coverId={form.coverId} meta={[form.category, form.author].filter((t) => t.trim()).join(", ")} />}
+    >
+      {({ form, change, canEdit }) => (
+        <>
+          <ArticleEditor form={form} onChange={change} canEdit={canEdit} isNew={!id} placeholder="Post title" />
+          <SeoFields form={form} onChange={change} canEdit={canEdit} folder="/blog/" titleHelp="Leave the title empty to use the post title." />
         </>
       )}
     </ContentEditor>

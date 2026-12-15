@@ -3,6 +3,7 @@
 import { Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/feedback";
 import { Alert, Field, Input, Textarea } from "@/components/ui/form";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
@@ -46,15 +47,15 @@ export function BannerEditor({ id }: { id: string | null }) {
         <>
           <Panel>
             <PanelHeader title="Details" />
-            <fieldset disabled={!canEdit} className="space-y-4 p-5">
-              <Field label="Title" htmlFor="title">
+            <fieldset disabled={!canEdit} className="space-y-4 p-5 pt-3">
+              <Field label="Title" htmlFor="title" required>
                 <Input id="title" value={form.title} onChange={(e) => change({ title: e.target.value })} maxLength={120} placeholder="Summer sale" autoFocus={!id} />
               </Field>
-              <Field label="Text" htmlFor="text" hint="Optional. One or two short lines work best.">
+              <Field label="Text" htmlFor="text" optional hint="One or two short lines work best.">
                 <Textarea id="text" rows={2} maxLength={500} value={form.text} onChange={(e) => change({ text: e.target.value })} />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Button text" htmlFor="buttonLabel" hint="Optional.">
+                <Field label="Button text" htmlFor="buttonLabel" optional>
                   <Input id="buttonLabel" value={form.buttonLabel} onChange={(e) => change({ buttonLabel: e.target.value })} maxLength={60} placeholder="Shop now" />
                 </Field>
                 <Field label="Button link" htmlFor="buttonLink" hint="Like /products/classic-tee or https://…">
@@ -75,6 +76,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 /** The image itself is saved straight away; its description is saved with the banner. */
 function BannerImage({ bannerId, initial, alt, onAlt, canEdit }: { bannerId: string | null; initial: string | null; alt: string; onAlt: (alt: string) => void; canEdit: boolean }) {
+  const confirm = useConfirm();
   const [imageId, setImageId] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,8 +102,8 @@ function BannerImage({ bannerId, initial, alt, onAlt, canEdit }: { bannerId: str
     });
   }
 
-  function remove() {
-    if (!window.confirm("Delete this image?")) return;
+  async function remove() {
+    if (!(await confirm({ title: "Delete this image?", text: "This can't be undone.", confirm: "Delete image", danger: true }))) return;
     void run(async () => {
       await api(`/content/banners/${bannerId}/image`, { method: "DELETE" });
       return null;
@@ -116,7 +118,7 @@ function BannerImage({ bannerId, initial, alt, onAlt, canEdit }: { bannerId: str
         action={
           canEdit && bannerId && (
             <div className="flex shrink-0 gap-2">
-              {imageId && <Button type="button" variant="ghost" size="icon" className="size-8 hover:text-danger" disabled={busy} onClick={remove} aria-label="Delete image"><Trash2 /></Button>}
+              {imageId && <Button type="button" variant="ghost" size="icon" className="hover:text-danger" disabled={busy} onClick={remove} aria-label="Delete image"><Trash2 /></Button>}
               <Button type="button" variant="secondary" size="sm" loading={busy} onClick={() => picker.current?.click()}>
                 {!busy && <Upload aria-hidden />}{imageId ? "Replace" : "Upload"}
               </Button>
@@ -135,7 +137,7 @@ function BannerImage({ bannerId, initial, alt, onAlt, canEdit }: { bannerId: str
           if (file) upload(file);
         }}
       />
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 p-5 pt-3">
         {error && <Alert tone="error">{error}</Alert>}
         {!bannerId && <p className="text-sm text-muted">Create the banner first, then add its image here.</p>}
         {bannerId && !imageId && <p className="text-sm text-muted">No image yet.</p>}

@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Heading, HelpCircle, ImageIcon, List, Plus, RectangleHorizontal, Trash2, Type, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/form";
-import { Panel, PanelHeader } from "@/components/ui/panel";
+import { Menu, MenuItem } from "@/components/ui/menu";
 import type { Block, BlockType } from "@/lib/content";
+import { cn } from "@/lib/utils";
 import { ImageChoice } from "./media-picker";
 
 /** A block while it is being edited. The key keeps each block's fields in place when blocks move. */
@@ -17,51 +18,65 @@ export const toDraft = (block: Block): BlockDraft => ({ key: `block-${++nextKey}
 export const fromDraft = ({ block }: BlockDraft): Block =>
   block.type === "list" ? { ...block, items: block.items.map((i) => i.trim()).filter(Boolean) } : block;
 
-const LABELS: Record<BlockType, string> = { heading: "Heading", text: "Text", list: "List", question: "Question and answer", button: "Button", image: "Image" };
-const NEW: Record<BlockType, Block> = {
-  heading: { type: "heading", text: "" },
-  text: { type: "text", text: "" },
-  list: { type: "list", items: [] },
-  question: { type: "question", question: "", answer: "" },
-  button: { type: "button", label: "", link: "" },
-  image: { type: "image", mediaId: "", caption: "" },
+const TYPES: Record<BlockType, { label: string; icon: LucideIcon; empty: Block }> = {
+  text: { label: "Text", icon: Type, empty: { type: "text", text: "" } },
+  heading: { label: "Heading", icon: Heading, empty: { type: "heading", text: "" } },
+  list: { label: "List", icon: List, empty: { type: "list", items: [] } },
+  image: { label: "Image", icon: ImageIcon, empty: { type: "image", mediaId: "", caption: "" } },
+  question: { label: "Question and answer", icon: HelpCircle, empty: { type: "question", question: "", answer: "" } },
+  button: { label: "Button", icon: RectangleHorizontal, empty: { type: "button", label: "", link: "" } },
 };
+const ALL_TYPES = Object.keys(TYPES) as BlockType[];
 const MAX_BLOCKS = 100;
 
+/** Fields that look like the text they hold. The block around them shows the focus. */
+export const plainField = "border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 disabled:bg-transparent disabled:text-ink";
+/** Grows with its text where the browser can; elsewhere `rows` is the height. */
+export const growing = "resize-none [field-sizing:content]";
+
 export function BlocksEditor({ blocks, onChange, canEdit }: { blocks: BlockDraft[]; onChange: (blocks: BlockDraft[]) => void; canEdit: boolean }) {
+  const full = blocks.length >= MAX_BLOCKS;
+
   function move(from: number, to: number) {
     const next = [...blocks];
     next.splice(to, 0, ...next.splice(from, 1));
     onChange(next);
   }
 
-  function add(type: BlockType) {
-    const draft = toDraft(NEW[type]);
-    onChange([...blocks, draft]);
-    // Once it is on screen, start typing straight away.
-    requestAnimationFrame(() => document.getElementById(draft.key)?.focus());
+  function add(type: BlockType, at = blocks.length) {
+    const draft = toDraft(TYPES[type].empty);
+    onChange([...blocks.slice(0, at), draft, ...blocks.slice(at)]);
+    // Once it is on screen (and a menu has given the focus back), start typing straight away.
+    setTimeout(() => document.getElementById(draft.key)?.focus(), 50);
   }
 
   return (
-    <Panel>
-      <PanelHeader title="Content" description="Built from blocks, shown from top to bottom." />
-      {blocks.length === 0 && <p className="px-5 py-5 text-sm text-muted">{canEdit ? "Nothing here yet. Add the first block below." : "It is empty."}</p>}
-      <ol>
+    <div>
+      <h2 className="sr-only">Content</h2>
+      {blocks.length === 0 && <p className="py-4 text-sm text-muted">{canEdit ? "Nothing here yet. Add the first block below." : "It is empty."}</p>}
+      <ol className="-mx-3 space-y-1">
         {blocks.map(({ key, block }, i) => {
-          const name = `block ${i + 1}, ${LABELS[block.type].toLowerCase()}`;
+          const { label } = TYPES[block.type];
+          const name = `block ${i + 1}, ${label.toLowerCase()}`;
           return (
-            <li key={key} className="border-b border-line-soft px-5 py-4">
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <span className="text-note font-medium text-muted">{i + 1}. {LABELS[block.type]}</span>
+            <li key={key} className="group rounded-control border border-transparent px-3 pb-2 pt-1 focus-within:border-line-strong hover:border-line focus-within:hover:border-line-strong">
+              <div className="flex h-8 items-center justify-between gap-3">
+                <span className="text-xs text-muted">{label}</span>
                 {canEdit && (
-                  <span className="flex">
-                    <Button type="button" variant="ghost" size="icon" className="size-8" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Move ${name} up`}><ArrowUp /></Button>
-                    <Button type="button" variant="ghost" size="icon" className="size-8" disabled={i === blocks.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move ${name} down`}><ArrowDown /></Button>
-                    <Button type="button" variant="ghost" size="icon" className="size-8 hover:text-danger" onClick={() => onChange(blocks.filter((b) => b.key !== key))} aria-label={`Remove ${name}`}><Trash2 /></Button>
+                  <span className="flex opacity-60 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100">
+                    <Menu trigger={<Button type="button" variant="ghost" size="icon" className="size-7" disabled={full} aria-label={`Add a block below ${name}`} title="Add a block below"><Plus aria-hidden /></Button>}>
+                      {ALL_TYPES.map((type) => {
+                        const Icon = TYPES[type].icon;
+                        return <MenuItem key={type} onSelect={() => add(type, i + 1)}><Icon aria-hidden />{TYPES[type].label}</MenuItem>;
+                      })}
+                    </Menu>
+                    <Button type="button" variant="ghost" size="icon" className="size-7" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Move ${name} up`} title="Move up"><ArrowUp aria-hidden /></Button>
+                    <Button type="button" variant="ghost" size="icon" className="size-7" disabled={i === blocks.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move ${name} down`} title="Move down"><ArrowDown aria-hidden /></Button>
+                    <Button type="button" variant="ghost" size="icon" className="size-7 hover:text-danger" onClick={() => onChange(blocks.filter((b) => b.key !== key))} aria-label={`Remove ${name}`} title="Remove"><Trash2 aria-hidden /></Button>
                   </span>
                 )}
               </div>
-              <fieldset disabled={!canEdit}>
+              <fieldset disabled={!canEdit} className="min-w-0">
                 <legend className="sr-only">{name}</legend>
                 <BlockFields id={key} block={block} onChange={(next) => onChange(blocks.map((b) => (b.key === key ? { key, block: next } : b)))} />
               </fieldset>
@@ -70,50 +85,53 @@ export function BlocksEditor({ blocks, onChange, canEdit }: { blocks: BlockDraft
         })}
       </ol>
       {canEdit && (
-        <div className="flex flex-wrap items-center gap-2 px-5 py-4">
-          <span className="mr-1 text-sm font-semibold">Add</span>
-          {(Object.keys(LABELS) as BlockType[]).map((type) => (
-            <Button key={type} type="button" variant="secondary" size="sm" disabled={blocks.length >= MAX_BLOCKS} onClick={() => add(type)}><Plus aria-hidden />{LABELS[type]}</Button>
-          ))}
+        <div role="group" aria-label="Add a block" className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-line-soft pt-4">
+          <span className="mr-1 text-note text-muted">Add</span>
+          {ALL_TYPES.map((type) => {
+            const Icon = TYPES[type].icon;
+            return <Button key={type} type="button" variant="secondary" size="sm" disabled={full} onClick={() => add(type)}><Icon aria-hidden />{TYPES[type].label}</Button>;
+          })}
         </div>
       )}
-    </Panel>
+    </div>
   );
 }
 
 function BlockFields({ id, block, onChange }: { id: string; block: Block; onChange: (block: Block) => void }) {
   switch (block.type) {
     case "heading":
-      return <Input id={id} aria-label="Heading" className="font-semibold" maxLength={200} value={block.text} onChange={(e) => onChange({ ...block, text: e.target.value })} />;
+      return <Input id={id} aria-label="Heading" placeholder="Heading" className={cn(plainField, "text-lg font-semibold")} maxLength={200} value={block.text} onChange={(e) => onChange({ ...block, text: e.target.value })} />;
     case "text":
-      return (
-        <Field label="Text" htmlFor={id} hint="Leave an empty line between paragraphs.">
-          <Textarea id={id} rows={5} maxLength={10000} value={block.text} onChange={(e) => onChange({ ...block, text: e.target.value })} />
-        </Field>
-      );
+      return <Textarea id={id} aria-label="Text" placeholder="Write something. Leave an empty line between paragraphs." rows={4} className={cn(plainField, growing, "py-0 text-[15px] leading-7")} maxLength={10000} value={block.text} onChange={(e) => onChange({ ...block, text: e.target.value })} />;
     case "list":
       return (
-        <Field label="Items" htmlFor={id} hint="One item per line.">
-          <Textarea id={id} rows={4} value={block.items.join("\n")} onChange={(e) => onChange({ ...block, items: e.target.value ? e.target.value.split("\n") : [] })} />
-        </Field>
+        <Textarea
+          id={id}
+          aria-label="List items, one per line"
+          placeholder="One item per line"
+          rows={4}
+          className={cn(plainField, growing, "rounded-none border-l-2 border-line py-0 pl-4 text-[15px] leading-7 focus-visible:border-line")}
+          value={block.items.join("\n")}
+          onChange={(e) => onChange({ ...block, items: e.target.value ? e.target.value.split("\n") : [] })}
+        />
       );
     case "question":
       return (
-        <div className="space-y-3">
-          <Field label="Question" htmlFor={id}><Input id={id} maxLength={300} value={block.question} onChange={(e) => onChange({ ...block, question: e.target.value })} /></Field>
-          <Field label="Answer" htmlFor={`${id}-answer`}><Textarea id={`${id}-answer`} rows={3} maxLength={5000} value={block.answer} onChange={(e) => onChange({ ...block, answer: e.target.value })} /></Field>
+        <div>
+          <Input id={id} aria-label="Question" placeholder="Question" className={cn(plainField, "text-[15px] font-semibold")} maxLength={300} value={block.question} onChange={(e) => onChange({ ...block, question: e.target.value })} />
+          <Textarea aria-label="Answer" placeholder="Answer" rows={3} className={cn(plainField, growing, "py-0 text-[15px] leading-7")} maxLength={5000} value={block.answer} onChange={(e) => onChange({ ...block, answer: e.target.value })} />
         </div>
       );
     case "image":
       return (
-        <div className="space-y-3">
+        <div className="space-y-2">
           <ImageChoice id={id} mediaId={block.mediaId || null} onChange={(mediaId) => onChange({ ...block, mediaId: mediaId ?? "" })} />
-          <Field label="Caption" htmlFor={`${id}-caption`} hint="Optional. Shown under the image."><Input id={`${id}-caption`} maxLength={300} value={block.caption} onChange={(e) => onChange({ ...block, caption: e.target.value })} /></Field>
+          <Input aria-label="Caption" placeholder="Caption (optional)" className={cn(plainField, "text-note text-muted")} maxLength={300} value={block.caption} onChange={(e) => onChange({ ...block, caption: e.target.value })} />
         </div>
       );
     case "button":
       return (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 pb-1 sm:grid-cols-2">
           <Field label="Button text" htmlFor={id}><Input id={id} maxLength={60} placeholder="Contact us" value={block.label} onChange={(e) => onChange({ ...block, label: e.target.value })} /></Field>
           <Field label="Link" htmlFor={`${id}-link`} hint="Like /pages/contact or https://…"><Input id={`${id}-link`} maxLength={500} value={block.link} onChange={(e) => onChange({ ...block, link: e.target.value })} /></Field>
         </div>

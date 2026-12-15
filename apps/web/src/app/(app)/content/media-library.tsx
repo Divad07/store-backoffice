@@ -1,12 +1,14 @@
 "use client";
 
-import { ImagePlus, LayoutGrid, List, Trash2, Upload, X } from "lucide-react";
+import { LayoutGrid, List, Search, Trash2, Upload } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
+import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Input, Select } from "@/components/ui/form";
+import { EmptyState, Segmented, Skeleton } from "@/components/ui/page";
 import { Panel } from "@/components/ui/panel";
 import { Pager } from "@/components/ui/pager";
 import { api } from "@/lib/api";
@@ -24,12 +26,18 @@ type Item = MediaPage["items"][number];
 type View = "grid" | "list";
 
 const PAGE_SIZE = "48";
+const VIEWS = [
+  { value: "grid", label: "Grid view", icon: <LayoutGrid aria-hidden /> },
+  { value: "list", label: "List view", icon: <List aria-hidden /> },
+] as const;
 const VIEW_KEY = "backoffice:media-view";
 
 /** Built for large libraries: small previews, filters in the address, and deleting in bulk. */
 export function MediaLibrary() {
   const { me } = useSession();
   const router = useRouter();
+  const confirm = useConfirm();
+  const toast = useToast();
   const search = useSearchParams();
   const allowed = canView(me.permissions, "content");
   const canEdit = me.permissions.content === "edit";
@@ -43,7 +51,7 @@ export function MediaLibrary() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const latest = useRef(0);
@@ -70,7 +78,7 @@ export function MediaLibrary() {
       if (next.page > next.pages) return go({ page: String(next.pages) });
       setData(next);
     } catch (err) {
-      if (request === latest.current) setNotice({ tone: "error", text: contentError(err, "The images couldn't load. Try again.") });
+      if (request === latest.current) setError(contentError(err, "The images couldn't load. Try again."));
     }
     if (request === latest.current) setLoading(false);
   }, [key, go]);
@@ -84,7 +92,7 @@ export function MediaLibrary() {
   }, []);
 
   const { upload, progress, problems, clearProblems } = useMediaUpload((uploaded) => {
-    setNotice({ tone: "success", text: uploaded.length === 1 ? `${uploaded[0]!.name} is uploaded.` : `${uploaded.length.toLocaleString("en")} images are uploaded.` });
+    toast(uploaded.length === 1 ? `${uploaded[0]!.name} is uploaded.` : `${uploaded.length.toLocaleString("en")} images are uploaded.`);
     if (uploaded.length === 1) setOpenId(uploaded[0]!.id); // ready to describe
     // Show the new images: newest first, without filters.
     if (key) router.push("/content/media", { scroll: false });
@@ -108,9 +116,9 @@ export function MediaLibrary() {
 
   async function removeSelected() {
     const ids = [...selected];
-    if (!window.confirm(`Delete ${ids.length === 1 ? "this image" : `these ${ids.length} images`}? Images that are still used in a page or post are kept. This can't be undone.`)) return;
+    if (!(await confirm({ title: `Delete ${ids.length === 1 ? "this image" : `these ${ids.length} images`}?`, text: "Images that are still used in a page or post are kept. This can't be undone.", confirm: ids.length === 1 ? "Delete image" : `Delete ${ids.length} images`, danger: true }))) return;
     setDeleting(true);
-    setNotice(null);
+    setError(null);
     try {
       let deleted = 0;
       let kept = 0;
@@ -120,14 +128,11 @@ export function MediaLibrary() {
         kept += result.kept;
       }
       const count = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "image" : "images"}`;
-      setNotice({
-        tone: deleted ? "success" : "error",
-        text: [deleted && `${count(deleted)} deleted.`, kept && `${count(kept)} kept, because ${kept === 1 ? "it is" : "they are"} still in use.`].filter(Boolean).join(" ") || "Those images were already deleted.",
-      });
+      toast([deleted && `${count(deleted)} deleted.`, kept && `${count(kept)} kept, because ${kept === 1 ? "it is" : "they are"} still in use.`].filter(Boolean).join(" ") || "Those images were already deleted.", deleted ? "success" : "error");
       setSelected(new Set());
       setOpenId(null);
     } catch (err) {
-      setNotice({ tone: "error", text: contentError(err, "The images couldn't be deleted. Try again.") });
+      setError(contentError(err, "The images couldn't be deleted. Try again."));
     }
     setDeleting(false);
     await load();
@@ -153,33 +158,16 @@ export function MediaLibrary() {
   });
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-5">
-      <ContentHeading current="/content/media" />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <form className="flex min-w-0 flex-1 basis-full gap-2 sm:basis-auto" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
-          <Input type="search" aria-label="Search images" placeholder="Search by name or description" value={query} onChange={(e) => setQuery(e.target.value)} className="sm:max-w-sm" />
-          <Button type="submit">Search</Button>
-        </form>
-        <Select aria-label="Sort by" value={value("sort")} onChange={(e) => go({ sort: e.target.value })} className="w-auto">
-          <option value="">Newest first</option>
-          <option value="oldest">Oldest first</option>
-          <option value="name">Name A–Z</option>
-          <option value="largest">Largest files</option>
-        </Select>
-        <div role="group" aria-label="View" className="flex rounded-control border border-line bg-surface p-0.5">
-          {([["grid", "Grid view", LayoutGrid], ["list", "List view", List]] as const).map(([v, label, Icon]) => (
-            <button key={v} type="button" aria-label={label} title={label} aria-pressed={view === v} onClick={() => changeView(v)} className={cn("grid size-[34px] place-items-center rounded-sm", view === v ? "bg-primary-tint text-primary-strong" : "text-muted hover:text-ink")}>
-              <Icon className="size-4" aria-hidden />
-            </button>
-          ))}
-        </div>
-        {canEdit && (
+    <div className="space-y-5">
+      <ContentHeading
+        current="/content/media"
+        actions={canEdit && (
           <Button type="button" loading={Boolean(progress)} onClick={() => files.current?.click()}>
             {!progress && <Upload aria-hidden />}Upload images
           </Button>
         )}
-      </div>
+      />
+
       <input
         ref={files}
         type="file"
@@ -194,17 +182,17 @@ export function MediaLibrary() {
       />
 
       {progress && (
-        <Panel className="space-y-2 px-5 py-4 text-sm">
-          <p role="status"><strong className="font-semibold">Uploading images:</strong> {progress.done.toLocaleString("en")} of {progress.total.toLocaleString("en")}. Keep this page open.</p>
-          <div className="h-2 overflow-hidden rounded-full bg-line-soft"><div className="h-full bg-primary transition-[width]" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
+        <Panel className="space-y-2 px-5 py-3 text-sm">
+          <p role="status"><strong className="font-medium">Uploading images:</strong> {progress.done.toLocaleString("en")} of {progress.total.toLocaleString("en")}. Keep this page open.</p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-line-soft"><div className="h-full bg-primary transition-[width]" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
         </Panel>
       )}
-      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      {error && <Alert tone="error">{error}</Alert>}
       {problems.length > 0 && (
         <Alert tone="error">
-          <p className="font-semibold">{problems.length === 1 ? "1 image wasn't uploaded" : `${problems.length} images weren't uploaded`}</p>
+          <p className="font-medium">{problems.length === 1 ? "1 image wasn't uploaded" : `${problems.length} images weren't uploaded`}</p>
           <ul className="max-h-32 overflow-y-auto">{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
-          <button type="button" className="font-semibold underline" onClick={clearProblems}>Dismiss</button>
+          <button type="button" className="font-medium underline" onClick={clearProblems}>Dismiss</button>
         </Alert>
       )}
 
@@ -214,41 +202,48 @@ export function MediaLibrary() {
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
           onDrop={(e) => { if (!canEdit) return; e.preventDefault(); setDragging(false); void upload([...e.dataTransfer.files]); }}
         >
-          <div className="sticky top-16 z-20 rounded-t-panel border-b border-line-soft bg-surface px-5 py-3">
+          <div className="sticky top-14 z-20 rounded-t-panel border-b border-line bg-surface px-5 py-1.5">
             {selected.size > 0 ? (
-              <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 <PageCheckbox checked={allOnPage} onChange={(on) => select(pageIds, on)} />
-                <strong className="font-semibold">{selected.size.toLocaleString("en")} selected</strong>
+                <strong className="font-medium">{selected.size.toLocaleString("en")} selected</strong>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
                 <Button type="button" variant="danger" size="sm" className="ml-auto" loading={deleting} onClick={removeSelected}>{!deleting && <Trash2 aria-hidden />}Delete selected</Button>
               </div>
             ) : (
-              <div className="flex min-h-9 items-center gap-x-4 text-sm">
+              <div className="flex min-h-8 items-center gap-x-4 text-sm">
                 {canEdit && pageIds.length > 0 && <PageCheckbox checked={false} onChange={(on) => select(pageIds, on)} />}
                 <FilterChips options={shows} value={value("show")} onChange={(show) => go({ show })} />
-                {library && !openId && <span className="ml-auto shrink-0 text-muted max-md:hidden">{formatBytes(library.bytes)} in total</span>}
+                {library && !openId && <span className="ml-auto shrink-0 text-note text-muted max-md:hidden">{formatBytes(library.bytes)} in total</span>}
               </div>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2.5">
+            <form className="relative min-w-0 flex-1 basis-full sm:max-w-sm sm:basis-56" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+              <Input type="search" enterKeyHint="search" aria-label="Search images" placeholder="Search by name or description" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
+              <button type="submit" className="sr-only">Search</button>
+            </form>
+            <Select aria-label="Sort by" value={value("sort")} onChange={(e) => go({ sort: e.target.value })} className="w-auto max-sm:flex-1">
+              <option value="">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name">Name A–Z</option>
+              <option value="largest">Largest files</option>
+            </Select>
+            <div className="sm:ml-auto"><Segmented label="View" options={VIEWS} value={view} onChange={changeView} /></div>
           </div>
 
           <div className={cn("p-5 transition-opacity", loading && data && "opacity-50")} aria-busy={loading}>
             {!data && loading && (
               <div role="status" aria-label="Loading images" className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-4">
-                {Array.from({ length: 18 }, (_, i) => <span key={i} className="aspect-square animate-pulse rounded-control bg-line-soft" />)}
+                {Array.from({ length: 18 }, (_, i) => <Skeleton key={i} className="aspect-square" />)}
               </div>
             )}
             {data?.total === 0 && (
-              <div className="py-14 text-center text-sm text-muted">
-                {filtered ? (
-                  <p>No images match. <button type="button" className="font-semibold text-primary hover:underline" onClick={() => router.push("/content/media")}>Clear filters</button></p>
-                ) : (
-                  <>
-                    <ImagePlus className="mx-auto size-8 text-faint" aria-hidden />
-                    <p className="mt-3 text-base font-semibold text-ink">No images yet</p>
-                    {canEdit && <p className="mt-1">Drop images here, or use Upload images. JPG, PNG or WebP, up to 5 MB each.</p>}
-                  </>
-                )}
-              </div>
+              filtered
+                ? <p className="py-10 text-center text-sm text-muted">No images match. <button type="button" className="font-medium text-primary hover:underline" onClick={() => router.push("/content/media")}>Clear filters</button></p>
+                : <EmptyState title="No images yet">{canEdit && "Drop images here, or use Upload images. JPG, PNG or WebP, up to 5 MB each."}</EmptyState>
             )}
             {data && data.items.length > 0 && (view === "grid" ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-4">
@@ -257,26 +252,26 @@ export function MediaLibrary() {
             ) : (
               <div className="-mx-5 -my-5 overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-note text-muted">
-                      {canEdit && <th className="w-10 py-2.5 pl-5"><span className="sr-only">Select</span></th>}
-                      <th className="px-3 py-2.5 font-medium">Image</th>
-                      <th className="px-3 py-2.5 font-medium max-md:hidden">Used</th>
-                      <th className="px-3 py-2.5 text-right font-medium">Size</th>
-                      <th className={cn("px-5 py-2.5 text-right font-medium max-md:hidden", openId && "lg:hidden")}>Uploaded</th>
+                  <thead className="border-b border-line-soft bg-canvas">
+                    <tr className="text-left text-xs text-muted">
+                      {canEdit && <th className="w-10 h-8 pl-5"><span className="sr-only">Select</span></th>}
+                      <th className="h-8 px-3 font-medium">Image</th>
+                      <th className="h-8 px-3 font-medium max-md:hidden">Used</th>
+                      <th className="h-8 px-3 text-right font-medium">Size</th>
+                      <th className={cn("px-5 text-right font-medium max-md:hidden", openId && "lg:hidden")}>Uploaded</th>
                     </tr>
                   </thead>
-                  <tbody>{data.items.map((m) => <Row key={m.id} {...itemProps(m)} narrow={Boolean(openId)} />)}</tbody>
+                  <tbody className="divide-y divide-line-soft">{data.items.map((m) => <Row key={m.id} {...itemProps(m)} narrow={Boolean(openId)} />)}</tbody>
                 </table>
               </div>
             ))}
           </div>
 
-          {data && data.total > 0 && <div className="border-t border-line-soft px-5 py-3"><Pager data={data} noun="image" onPage={(page) => go({ page: String(page) })} /></div>}
+          {data && data.total > 0 && <div className="border-t border-line px-5 py-2.5"><Pager data={data} noun="image" onPage={(page) => go({ page: String(page) })} /></div>}
 
           {dragging && (
             <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-panel border-2 border-dashed border-primary bg-primary-tint/90">
-              <p className="text-lg font-semibold text-primary-strong">Drop the images to upload them</p>
+              <p className="text-section text-primary-strong">Drop the images to upload them</p>
             </div>
           )}
         </Panel>
@@ -288,7 +283,7 @@ export function MediaLibrary() {
             canEdit={canEdit}
             onClose={() => setOpenId(null)}
             onChanged={() => void load()}
-            onDeleted={(name) => { select([openId], false); setOpenId(null); setNotice({ tone: "success", text: `${name} is deleted.` }); void load(); }}
+            onDeleted={(name) => { select([openId], false); setOpenId(null); toast(`${name} is deleted.`); void load(); }}
           />
         )}
       </div>
@@ -316,7 +311,7 @@ function Tile({ media, canEdit, open, checked, onOpen, onCheck }: ItemProps) {
       {canEdit && (
         // The label is bigger than the box, so it is easy to hit.
         <label className="absolute left-0 top-0 grid size-10 cursor-pointer place-items-center">
-          <input type="checkbox" className="size-[18px] rounded-sm accent-primary shadow-[0_0_0_3px_rgba(255,255,255,0.85)]" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} />
+          <input type="checkbox" className="rounded-sm ring-3 ring-surface/85" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} />
         </label>
       )}
     </li>
@@ -325,13 +320,13 @@ function Tile({ media, canEdit, open, checked, onOpen, onCheck }: ItemProps) {
 
 function Row({ media, canEdit, open, checked, onOpen, onCheck, narrow }: ItemProps & { narrow: boolean }) {
   return (
-    <tr className={cn("border-t border-line-soft", open || checked ? "bg-primary-tint/60" : "hover:bg-canvas/60")}>
-      {canEdit && <td className="py-2 pl-5"><input type="checkbox" className="block size-4 accent-primary" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} /></td>}
+    <tr className={open || checked ? "bg-primary-tint/60" : "hover:bg-canvas"}>
+      {canEdit && <td className="py-2 pl-5"><input type="checkbox" className="block" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} /></td>}
       <td className="w-full max-w-0 px-3 py-2">
         <button type="button" aria-pressed={open} onClick={onOpen} className="flex w-full items-center gap-3 text-left">
-          <img src={mediaThumbUrl(media.id)} alt="" loading="lazy" decoding="async" className="size-11 shrink-0 rounded-control border border-line-soft bg-canvas object-cover" />
+          <img src={mediaThumbUrl(media.id)} alt="" loading="lazy" decoding="async" className="size-10 shrink-0 rounded-control border border-line-soft bg-canvas object-cover" />
           <span className="min-w-0">
-            <span className="block truncate font-semibold">{media.name}</span>
+            <span className="block truncate font-medium">{media.name}</span>
             <span className={cn("block truncate text-note", media.alt ? "text-muted" : "text-warning")}>{media.alt || "No description"}</span>
           </span>
         </button>

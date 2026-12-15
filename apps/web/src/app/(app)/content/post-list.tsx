@@ -1,14 +1,15 @@
 "use client";
 
-import { FileDown, ImageIcon, Newspaper, Plus, Send, Trash2 } from "lucide-react";
+import { FileDown, ImageIcon, Plus, Search, Send, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
+import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Input, Select } from "@/components/ui/form";
-import { Panel } from "@/components/ui/panel";
+import { EmptyState, Skeleton } from "@/components/ui/page";
 import { Pager } from "@/components/ui/pager";
 import { api } from "@/lib/api";
 import { contentError, isScheduled, mediaThumbUrl, type PostPage, type PostSummary } from "@/lib/content";
@@ -27,6 +28,8 @@ const posts = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "post" : "po
 export function PostList() {
   const { me } = useSession();
   const router = useRouter();
+  const confirm = useConfirm();
+  const toast = useToast();
   const search = useSearchParams();
   const allowed = canView(me.permissions, "content");
   const canEdit = me.permissions.content === "edit";
@@ -40,7 +43,7 @@ export function PostList() {
   const [query, setQuery] = useState(value("q"));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [running, setRunning] = useState<BulkAction | null>(null);
-  const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: "warning" | "error"; text: string } | null>(null);
   const latest = useRef(0);
 
   const go = useCallback((changes: Partial<Record<Filter, string>>) => {
@@ -92,23 +95,23 @@ export function PostList() {
 
   async function run(action: BulkAction) {
     const ids = [...selected];
-    const these = ids.length === 1 ? "this post" : `these ${ids.length} posts`;
+    const one = ids.length === 1;
+    const these = one ? "this post" : `these ${ids.length} posts`;
     const question = {
-      publish: `Publish ${these} now? Scheduled posts go live straight away instead of on their date.`,
-      draft: `Move ${these} to draft? Customers won't see ${ids.length === 1 ? "it" : "them"} any more.`,
-      delete: `Delete ${these}? This can't be undone.`,
+      publish: { title: `Publish ${these} now?`, text: "Scheduled posts go live straight away instead of on their date.", confirm: "Publish now" },
+      draft: { title: `Move ${these} to draft?`, text: `Customers won't see ${one ? "it" : "them"} any more.`, confirm: "Move to draft" },
+      delete: { title: `Delete ${these}?`, text: "This can't be undone.", confirm: one ? "Delete post" : `Delete ${ids.length} posts`, danger: true },
     }[action];
-    if (!window.confirm(question)) return;
+    if (!(await confirm(question))) return;
     setRunning(action);
     setNotice(null);
     try {
       const { changed, skipped } = await api<{ changed: number; skipped: number }>("/content/posts/bulk", { method: "POST", json: { ids, action } });
       const done = { publish: "published", draft: "moved to draft", delete: "deleted" }[action];
       const why = action === "publish" ? "no content yet, or changed by someone else just now" : "changed by someone else just now";
-      setNotice({
-        tone: skipped ? "warning" : "success",
-        text: [(changed > 0 || !skipped) && (changed ? `${posts(changed)} ${done}.` : "Nothing needed to change."), skipped > 0 && `${posts(skipped)} skipped: ${why}.`].filter(Boolean).join(" "),
-      });
+      const text = [(changed > 0 || !skipped) && (changed ? `${posts(changed)} ${done}.` : "Nothing needed to change."), skipped > 0 && `${posts(skipped)} skipped: ${why}.`].filter(Boolean).join(" ");
+      if (skipped) setNotice({ tone: "warning", text });
+      else toast(text);
       setSelected(new Set());
     } catch (err) {
       setNotice({ tone: "error", text: contentError(err, "Something went wrong. Try again.") });
@@ -128,34 +131,17 @@ export function PostList() {
   const categoryOptions = [...new Set([...categories, ...(value("category") ? [value("category")] : [])])];
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-5">
-      <ContentHeading current="/content/posts" />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <form className="flex min-w-0 flex-1 basis-full gap-2 lg:basis-auto" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
-          <Input type="search" aria-label="Search posts" placeholder="Search by title or author" value={query} onChange={(e) => setQuery(e.target.value)} className="lg:max-w-sm" />
-          <Button type="submit">Search</Button>
-        </form>
-        <Select aria-label="Category" value={value("category")} onChange={(e) => go({ category: e.target.value })} className="w-auto min-w-[140px] max-sm:flex-1 sm:max-w-[190px]">
-          <option value="">All categories</option>
-          {categoryOptions.map((c) => <option key={c}>{c}</option>)}
-        </Select>
-        <Select aria-label="Sort by" value={value("sort")} onChange={(e) => go({ sort: e.target.value })} className="w-auto min-w-[140px] max-sm:flex-1">
-          <option value="">Publish date</option>
-          <option value="updated">Last changed</option>
-          <option value="title">Title A–Z</option>
-        </Select>
-        {canEdit && <Button asChild className="sm:max-lg:ml-auto"><Link href="/content/posts/new"><Plus aria-hidden />New post</Link></Button>}
-      </div>
+    <div className="space-y-5">
+      <ContentHeading current="/content/posts" actions={canEdit && <Button asChild><Link href="/content/posts/new"><Plus aria-hidden />New post</Link></Button>} />
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
-      <Panel>
-        <div className="sticky top-16 z-20 rounded-t-panel border-b border-line-soft bg-surface px-5 py-3 text-sm">
+      <section className="page-bleed border-y border-line bg-surface">
+        <div className="page-x sticky top-14 z-20 border-b border-line bg-surface py-1.5 text-sm">
           {selected.size > 0 ? (
-            <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
               <PageCheckbox checked={allOnPage} onChange={(on) => select(pageIds, on)} />
-              <strong className="font-semibold">{selected.size} selected</strong>
+              <strong className="font-medium">{selected.size} selected</strong>
               <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
               <div className="flex flex-wrap gap-2 sm:ml-auto">
                 <Button type="button" variant="secondary" size="sm" disabled={running !== null} loading={running === "publish"} onClick={() => run("publish")}>{running !== "publish" && <Send aria-hidden />}Publish now</Button>
@@ -164,41 +150,49 @@ export function PostList() {
               </div>
             </div>
           ) : (
-            <div className="flex min-h-9 items-center gap-x-4">
+            <div className="flex min-h-8 items-center gap-x-4">
               {canEdit && pageIds.length > 0 && <PageCheckbox checked={false} onChange={(on) => select(pageIds, on)} />}
               <FilterChips options={statuses} value={value("status")} onChange={(status) => go({ status })} />
             </div>
           )}
         </div>
+        <div className="page-x flex flex-wrap items-center gap-2 border-b border-line py-2.5">
+          <form className="relative min-w-0 flex-1 basis-full lg:max-w-sm lg:basis-64" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+            <Input type="search" enterKeyHint="search" aria-label="Search posts" placeholder="Search by title or author" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
+            <button type="submit" className="sr-only">Search</button>
+          </form>
+          <Select aria-label="Category" value={value("category")} onChange={(e) => go({ category: e.target.value })} className="w-auto min-w-[140px] max-sm:flex-1 sm:max-w-[190px]">
+            <option value="">All categories</option>
+            {categoryOptions.map((c) => <option key={c}>{c}</option>)}
+          </Select>
+          <Select aria-label="Sort by" value={value("sort")} onChange={(e) => go({ sort: e.target.value })} className="w-auto min-w-[140px] max-sm:flex-1">
+            <option value="">Publish date</option>
+            <option value="updated">Last changed</option>
+            <option value="title">Title A–Z</option>
+          </Select>
+          {filtered && <Button asChild variant="ghost"><Link href="/content/posts">Clear</Link></Button>}
+        </div>
 
         {data?.total === 0 ? (
-          <div className="px-5 py-14 text-center text-sm text-muted">
-            {filtered ? (
-              <p>No posts match. <Link href="/content/posts" className="font-semibold text-primary hover:underline">Clear filters</Link></p>
-            ) : (
-              <>
-                <Newspaper className="mx-auto size-8 text-faint" aria-hidden />
-                <p className="mt-3 text-base font-semibold text-ink">No blog posts yet</p>
-                <p className="mx-auto mt-1 max-w-[46ch]">Share news, guides and articles with your customers.</p>
-                {canEdit && <Button asChild className="mt-5"><Link href="/content/posts/new">Write the first post</Link></Button>}
-              </>
-            )}
-          </div>
+          filtered
+            ? <p className="px-5 py-14 text-center text-sm text-muted">No posts match. <Link href="/content/posts" className="font-medium text-primary hover:underline">Clear filters</Link></p>
+            : <EmptyState title="No blog posts yet" action={canEdit && <Button asChild variant="secondary"><Link href="/content/posts/new">Write the first post</Link></Button>}>Share news, guides and articles with your customers.</EmptyState>
         ) : (
           <table className={cn("w-full text-sm transition-opacity", loading && data && "opacity-50")} aria-busy={loading}>
-            <thead>
-              <tr className="text-left text-note text-muted">
-                {canEdit && <th className="w-10 py-2.5 pl-5"><span className="sr-only">Select</span></th>}
-                <th className="px-3 py-2.5 font-medium first:pl-5">Post</th>
-                <th className="px-3 py-2.5 font-medium max-lg:hidden">Category</th>
-                <th className="px-3 py-2.5 font-medium max-lg:hidden">Author</th>
-                <th className="px-3 py-2.5 font-medium max-sm:pr-5">Status</th>
-                <th className="px-5 py-2.5 text-right font-medium max-sm:hidden">Date</th>
+            <thead className="border-b border-line bg-canvas">
+              <tr className="text-left text-xs text-muted">
+                {canEdit && <th className="w-10 pl-[var(--page-x)]"><span className="sr-only">Select</span></th>}
+                <th className="h-9 px-3 font-medium first:pl-[var(--page-x)]">Post</th>
+                <th className="px-3 font-medium max-lg:hidden">Category</th>
+                <th className="px-3 font-medium max-lg:hidden">Author</th>
+                <th className="px-3 font-medium max-sm:pr-[var(--page-x)]">Status</th>
+                <th className="pl-3 pr-[var(--page-x)] text-right font-medium max-sm:hidden">Date</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-line-soft">
               {!data && loading && Array.from({ length: 6 }, (_, i) => (
-                <tr key={i} className="border-t border-line-soft"><td colSpan={canEdit ? 6 : 5} className="px-5 py-3"><span className="block h-14 animate-pulse rounded-control bg-line-soft" /></td></tr>
+                <tr key={i}><td colSpan={canEdit ? 6 : 5} className="page-x py-3"><Skeleton className="h-10" /></td></tr>
               ))}
               {data?.items.map((p) => (
                 <Row key={p.id} post={p} canEdit={canEdit} checked={selected.has(p.id)} onCheck={(on) => select([p.id], on)} />
@@ -207,8 +201,8 @@ export function PostList() {
           </table>
         )}
 
-        {data && data.total > 0 && <div className="border-t border-line-soft px-5 py-3"><Pager data={data} noun="post" onPage={(page) => go({ page: String(page) })} /></div>}
-      </Panel>
+        {data && data.total > 0 && <div className="page-x border-t border-line py-2.5"><Pager data={data} noun="post" onPage={(page) => go({ page: String(page) })} /></div>}
+      </section>
     </div>
   );
 }
@@ -218,32 +212,32 @@ function Row({ post, canEdit, checked, onCheck }: { post: PostSummary; canEdit: 
     post.status === "draft" ? ["Changed", timeAgo(post.updatedAt)]
     : [isScheduled(post) ? "Goes live" : "Published", formatDateTime(post.publishedAt)];
   return (
-    <tr className={cn("relative border-t border-line-soft", checked ? "bg-primary-tint/60" : "hover:bg-canvas/60")}>
+    <tr className={cn("relative", checked ? "bg-primary-tint/60" : "hover:bg-canvas")}>
       {canEdit && (
-        <td className="pl-5">
+        <td className="pl-[var(--page-x)]">
           {/* Above the link that covers the row, and bigger than the box so it is easy to hit. */}
           <label className="relative z-10 -ml-3 grid size-10 cursor-pointer place-items-center">
-            <input type="checkbox" className="size-4 accent-primary" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${post.title}`} />
+            <input type="checkbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${post.title}`} />
           </label>
         </td>
       )}
-      <td className="w-full max-w-0 px-3 py-3 first:pl-5">
-        <div className="flex items-center gap-4">
-          <span className="grid h-14 w-[84px] shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas max-sm:hidden">
+      <td className="w-full max-w-0 px-3 py-2 first:pl-[var(--page-x)]">
+        <div className="flex items-center gap-3">
+          <span className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas max-sm:hidden">
             {post.coverId ? <img src={mediaThumbUrl(post.coverId)} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
           </span>
           <span className="min-w-0">
-            <Link href={`/content/posts/${post.id}`} className="block truncate text-sm font-semibold after:absolute after:inset-0">{post.title}</Link>
+            <Link href={`/content/posts/${post.id}`} className="block truncate font-medium after:absolute after:inset-0">{post.title}</Link>
             <span className="block truncate text-note text-muted">{post.summary || "No summary"}</span>
             <span className="block truncate text-note text-muted lg:hidden">{[post.category, post.author].filter(Boolean).join(", ")}</span>
             <span className="block truncate text-note text-muted sm:hidden">{when} {date}</span>
           </span>
         </div>
       </td>
-      <td className="max-w-[160px] truncate px-3 py-3 text-ink-soft max-lg:hidden">{post.category ?? "—"}</td>
-      <td className="max-w-[160px] truncate px-3 py-3 text-ink-soft max-lg:hidden">{post.author || "—"}</td>
-      <td className="px-3 py-3 max-sm:pr-5"><StatusBadge {...post} /></td>
-      <td className="whitespace-nowrap px-5 py-3 text-right max-sm:hidden">
+      <td className="max-w-[160px] truncate px-3 py-2 text-ink-soft max-lg:hidden">{post.category ?? "—"}</td>
+      <td className="max-w-[160px] truncate px-3 py-2 text-ink-soft max-lg:hidden">{post.author || "—"}</td>
+      <td className="px-3 py-2 max-sm:pr-[var(--page-x)]"><StatusBadge {...post} /></td>
+      <td className="whitespace-nowrap py-2 pl-3 pr-[var(--page-x)] text-right max-sm:hidden">
         <span className="block text-note text-muted">{when}</span>
         <span className="block text-ink-soft">{date}</span>
       </td>

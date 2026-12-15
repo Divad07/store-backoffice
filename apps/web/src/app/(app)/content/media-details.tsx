@@ -4,7 +4,9 @@ import { Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Field, Input, Textarea } from "@/components/ui/form";
+import { Skeleton } from "@/components/ui/page";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { contentError, mediaUrl, type Media, type MediaDetail } from "@/lib/content";
@@ -23,21 +25,23 @@ export function MediaDetails({ id, canEdit, onClose, onChanged, onDeleted }: { i
   const [name, setName] = useState("");
   const [alt, setAlt] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const toast = useToast();
 
   useEffect(() => {
     api<MediaDetail>(`/content/media/${id}`)
       .then((m) => { setMedia(m); setName(m.name); setAlt(m.alt); })
-      .catch((err) => setNotice({ tone: "error", text: contentError(err, "The image couldn't load.") }));
+      .catch((err) => setError(contentError(err, "The image couldn't load.")));
   }, [id]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
-    setNotice(null);
+    setError(null);
     try {
       await action();
     } catch (err) {
-      setNotice({ tone: "error", text: contentError(err, "Something went wrong. Try again.") });
+      setError(contentError(err, "Something went wrong. Try again."));
     } finally {
       setBusy(false);
     }
@@ -50,13 +54,13 @@ export function MediaDetails({ id, canEdit, onClose, onChanged, onDeleted }: { i
       setMedia((m) => m && { ...m, ...saved });
       setName(saved.name);
       setAlt(saved.alt);
-      setNotice({ tone: "success", text: "Image details saved." });
+      toast("Image details saved.");
       onChanged();
     });
   }
 
-  function remove() {
-    if (!media || !window.confirm(`Delete ${media.name}? This can't be undone.`)) return;
+  async function remove() {
+    if (!media || !(await confirm({ title: `Delete ${media.name}?`, text: "This can't be undone.", confirm: "Delete image", danger: true }))) return;
     void run(async () => {
       await api(`/content/media/${id}`, { method: "DELETE" });
       onDeleted(media.name);
@@ -64,11 +68,11 @@ export function MediaDetails({ id, canEdit, onClose, onChanged, onDeleted }: { i
   }
 
   return (
-    <Panel className="max-h-[calc(100vh-96px)] overflow-y-auto max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[85vh] max-lg:rounded-b-none max-lg:shadow-[0_-12px_32px_-12px_rgba(22,32,42,0.4)] lg:sticky lg:top-20">
-      <PanelHeader title="Image details" className="sticky top-0 z-10 items-center bg-surface py-3" action={<Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close details"><X /></Button>} />
+    <Panel className="max-h-[calc(100vh-96px)] overflow-y-auto max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[85vh] max-lg:rounded-b-none max-lg:shadow-overlay lg:sticky lg:top-20">
+      <PanelHeader title="Image details" className="sticky top-0 z-10 items-center border-b border-line-soft bg-surface py-2.5" action={<Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close details"><X /></Button>} />
       <form onSubmit={save} noValidate className="space-y-4 p-5">
-        {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
-        {!media && !notice && <p className="text-sm text-muted">Loading…</p>}
+        {error && <Alert tone="error">{error}</Alert>}
+        {!media && !error && <div role="status" aria-label="Loading image" className="space-y-3"><Skeleton className="h-48" /><Skeleton className="h-9" /></div>}
         {media && (
           <>
             <a href={mediaUrl(id)} target="_blank" rel="noreferrer" title="Open full size" className="block">
@@ -85,7 +89,7 @@ export function MediaDetails({ id, canEdit, onClose, onChanged, onDeleted }: { i
               <Field label="Description" htmlFor="media-alt" hint="Read out to people who can't see the image, and used by Google."><Textarea id="media-alt" rows={2} maxLength={250} value={alt} onChange={(e) => setAlt(e.target.value)} /></Field>
             </fieldset>
             <div className="text-sm">
-              <h3 className="font-semibold">Used in</h3>
+              <h3 className="text-note font-medium">Used in</h3>
               {media.uses.length === 0 && <p className="text-muted">No pages, posts or emails.</p>}
               <ul className="max-h-32 overflow-y-auto">
                 {media.uses.map((u) => (
