@@ -51,6 +51,8 @@ services:
       SEED_STAFF: ${SEED_STAFF:-false}
       SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-}
       SEED_STAFF_DOMAIN: ${SEED_STAFF_DOMAIN:-example.com}
+    volumes:
+      - media-data:/app/media
     # The API is only reachable through the web app; it is not published on the host.
     expose:
       - "4000"
@@ -68,4 +70,5 @@ services:
       - "${WEB_PORT:-3000}:3000"
 
 volumes:
+  media-data:
   db-data:

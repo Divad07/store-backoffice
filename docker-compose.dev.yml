@@ -1,0 +1,36 @@
+# Development mode: saved files show up without rebuilding. Start it with: npm run dev
+# Used on top of docker-compose.yml, with the same database and .env.
+
+services:
+  api:
+    build:
+      target: dev
+    develop:
+      watch:
+        # Recompile after each save; the API restarts itself when the result changes.
+        - action: sync+exec
+          path: ./apps/api/src
+          target: /app/src
+          exec:
+            command: npm run build
+        - action: rebuild
+          path: ./apps/api/prisma
+        - action: rebuild
+          path: ./apps/api/package-lock.json
+
+  web:
+    build:
+      target: dev
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/web/src
+          target: /app/src
+        - action: sync
+          path: ./apps/web/public
+          target: /app/public
+        - action: sync+restart
+          path: ./apps/web/next.config.ts
+          target: /app/next.config.ts
+        - action: rebuild
+          path: ./apps/web/package-lock.json

@@ -13,7 +13,8 @@
     "seed": "node dist/seed.js",
     "seed:staff": "node dist/seed-staff.js",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node scripts/e2e-auth.mjs"
+    "test:e2e": "node scripts/e2e-auth.mjs",
+    "test:e2e:catalog": "node scripts/e2e-catalog.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

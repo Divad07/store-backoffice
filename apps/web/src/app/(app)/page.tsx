@@ -17,7 +17,7 @@ interface Summary {
   kpis: { ordersToday: number; ordersYesterday: number; revenueToday: number; revenueYesterday: number; averageOrderValue: number; openTickets: number; lowStockCount: number };
   salesByDay: { date: string; revenue: number; orders: number }[];
   recentOrders: { number: string; customer: string; total: number; status: string; fulfilment: string; placedAt: string }[];
-  lowStock: { sku: string; product: string; stock: number }[];
+  lowStock: { sku: string; productId: string; product: string; stock: number }[];
   openTickets: { id: string; subject: string; customer: string; age: string }[];
 }
 
@@ -46,7 +46,7 @@ export default function DashboardPage() {
     <div className="mx-auto max-w-[1180px] space-y-8">
       {data.sample && (
         <Alert tone="info">
-          Showing sample numbers. Orders, catalog and support aren&apos;t built yet, so this screen uses demo data until those modules are connected.
+          Orders, revenue and support tickets are sample numbers until those modules are built. Stock is real, from your catalog.
         </Alert>
       )}
 
@@ -65,9 +65,11 @@ export default function DashboardPage() {
           </Stat>
           <Stat label="Average order">{formatMoney(kpis.averageOrderValue, currency)}</Stat>
           <Stat label="Open support tickets">{kpis.openTickets}</Stat>
-          <Stat label="Variants low on stock">
-            <span className={kpis.lowStockCount ? "font-semibold text-amber" : undefined}>{kpis.lowStockCount}</span>
-          </Stat>
+          {canView(me.permissions, "catalog") && (
+            <Stat label="Variants low on stock">
+              <span className={kpis.lowStockCount ? "font-semibold text-amber" : undefined}>{kpis.lowStockCount}</span>
+            </Stat>
+          )}
         </dl>
       </section>
 
@@ -115,13 +117,14 @@ export default function DashboardPage() {
         <div className="space-y-6">
           {canView(me.permissions, "catalog") && (
             <Panel>
-              <PanelHeader title="Running low" description="Variants with 5 or fewer in stock." />
+              <PanelHeader title="Running low" description="Live variants with 5 or fewer in stock." action={<Link href="/catalog?stock=low" className="text-sm font-semibold text-shelf hover:underline">Catalog</Link>} />
+              {data.lowStock.length === 0 && <p className="px-5 py-4 text-sm text-muted">Nothing is running low.</p>}
               <ul>
                 {data.lowStock.map((s) => (
                   <li key={s.sku} className="flex items-center gap-3 border-t border-line-soft px-5 py-2.5 first:border-t-0 text-sm">
                     <PackageOpen className="size-4 shrink-0 text-faint" aria-hidden />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate">{s.product}</span>
+                      <Link href={`/catalog/${s.productId}`} className="block truncate hover:underline">{s.product}</Link>
                       <span className="block text-[12px] text-faint">{s.sku}</span>
                     </span>
                     <span className={`font-semibold ${s.stock <= 2 ? "text-amber" : "text-ink-soft"}`}>{s.stock} left</span>

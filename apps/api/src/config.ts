@@ -30,6 +30,8 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   // SMS sign-in codes: "console" prints texts to the API logs. No real SMS provider is connected yet.
   SMS_DRIVER: z.enum(["console"]).default("console"),
+  // Folder for uploaded product images. In Docker this is the media-data volume.
+  MEDIA_DIR: z.string().default("./media"),
 });
 
 const parsed = schema.safeParse(process.env);

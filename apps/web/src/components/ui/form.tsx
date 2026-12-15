@@ -23,7 +23,7 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
     <select
       ref={ref}
       className={cn(
-        "h-10 w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 text-[15px] text-ink",
+        "select-arrow h-10 w-full truncate rounded-[var(--radius-control)] border border-line bg-surface pl-3 pr-9 text-[15px] text-ink",
         "focus-visible:border-shelf focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-shelf/15",
         className,
       )}
@@ -32,6 +32,21 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
   ),
 );
 Select.displayName = "Select";
+
+export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
+  ({ className, ...props }, ref) => (
+    <textarea
+      ref={ref}
+      className={cn(
+        "w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2 text-[15px] leading-relaxed text-ink placeholder:text-faint",
+        "focus-visible:border-shelf focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-shelf/15 disabled:bg-canvas",
+        className,
+      )}
+      {...props}
+    />
+  ),
+);
+Textarea.displayName = "Textarea";
 
 export function Field({ label, htmlFor, hint, action, children }: { label: string; htmlFor: string; hint?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
   return (

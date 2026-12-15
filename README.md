@@ -112,9 +112,41 @@ label stays on `STORE_NAME`, so existing 2FA entries on staff phones keep their 
 
 The dashboard shell has all nine modules in the sidebar (filtered by role). The home screen
 shows today's orders and revenue, a 14-day revenue chart, latest orders, low stock and open
-tickets. **These numbers are sample data** from `GET /api/dashboard/summary`, clearly
-labelled on screen, until the Orders, Catalog and Support modules exist. Each unbuilt module
+tickets. Low stock is real, from the catalog. **The other numbers are sample data** from
+`GET /api/dashboard/summary`, clearly labelled on screen, until Orders and Support exist. Each unbuilt module
 has a page saying what it will do and which phase it belongs to.
+
+## What's built: catalog
+
+Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and
+export, under *Catalog*. Catalog *view* can look and export; *edit* can change things.
+
+- **Products and variants.** Up to 3 options (Size, Colour…) and 100 variants per product; each
+  variant has its own SKU (unique in the store), price, compare-at price, stock and weight. Prices
+  are exact decimals in the store currency. Products are draft or live.
+- **Two people editing.** A save is refused if someone else changed the product in the meantime.
+- **Audit log.** Every price change is written with the old and new price, in the same transaction
+  (`PRICE_CHANGED`); so are products created, changed, deleted and imported.
+- **Images** are JPG, PNG or WebP up to 5 MB, kept in the `media-data` volume (`MEDIA_DIR`). No S3
+  provider is connected yet; add one in [media.ts](apps/api/src/catalog/media.ts).
+- **CSV.** One row per variant; products match by `slug`, variants by `sku`. The screen shows what
+  will change first, and a file with any error imports nothing. Nothing is ever deleted by an
+  import. Images aren't part of the CSV. Up to 10,000 rows per file. The rules are at the top of
+  [import-export.ts](apps/api/src/catalog/import-export.ts).
+
+The screen and the import share one set of rules, in [products.ts](apps/api/src/catalog/products.ts).
+
+## Development mode: see changes as you save
+
+```bash
+npm run dev
+```
+
+Run it in the project folder and leave it running (Ctrl+C stops it). Open http://localhost:3000 as
+usual: it uses the same database and `.env`. Saved screens refresh in the browser by themselves; a
+saved API file restarts the API in a few seconds. Changes to `package.json` or the database schema
+rebuild that container. Development mode is slower, so use `docker compose up -d --build` for
+everyday use and production. Settings are in `docker-compose.dev.yml`.
 
 ## Project layout
 
@@ -130,7 +162,8 @@ apps/
     src/common/permissions.ts  Role → module permission matrix
     src/staff/                 Invite, role change, disable, end sessions
     src/audit/                 Audit log writer and listing
-    src/dashboard/             Dashboard summary (sample data for now)
+    src/catalog/               Products, variants, images, categories, CSV import and export
+    src/dashboard/             Dashboard summary (real low stock, sample data for the rest)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
   web/                         Next.js dashboard
@@ -178,6 +211,16 @@ staff member, checks role permissions, the idle timeout, admin-ended sessions, d
 5-try lockout and owner alert, log out everywhere, and the audit log entries. The test uses
 `psql` to backdate a session for the idle check.
 
+### Running the end-to-end catalog test
+
+Against a **throwaway** stack with an empty catalog, started with `REQUIRE_2FA=false` and
+`SEED_STAFF=true` (it adds and deletes products, and leaves 2,000 behind):
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:catalog
+```
+
 ## Configuration
 
 See `.env.example`. The sign-in rules default to the plan (`SESSION_IDLE_MINUTES=30`,
@@ -185,13 +228,12 @@ See `.env.example`. The sign-in rules default to the plan (`SESSION_IDLE_MINUTES
 Set `MAIL_DRIVER=resend` and `RESEND_API_KEY` to send real email.
 
 For production: put HTTPS in front of the `web` container, set `PUBLIC_URL=https://…`,
-use strong secrets, and back up the `db-data` volume daily.
+use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 
 ## Next steps (from the roadmap)
 
-1. Catalog: products, variants, prices, stock, categories, images, CSV import/export.
-2. Orders and customers, with Stripe payments, shipping labels and transactional email.
-3. Content pages and banners, discount codes, basic sales reports.
+1. Orders and customers, with Stripe payments, shipping labels and transactional email.
+2. Content pages and banners, discount codes, basic sales reports.
 
 Add each module as a NestJS controller with `@RequirePermission("<module>", "view" | "edit")`,
 a Prisma migration (`npx prisma migrate dev --name <change>`), and a page under

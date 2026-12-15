@@ -4,6 +4,10 @@ import { AuditController } from "./audit/audit.controller.js";
 import { AuthGuard, Public } from "./auth/auth.guard.js";
 import { MeController } from "./auth/me.controller.js";
 import { TwoFactorController } from "./auth/two-factor.controller.js";
+import { GroupsController } from "./catalog/groups.controller.js";
+import { ImagesController } from "./catalog/images.controller.js";
+import { ImportExportController } from "./catalog/import-export.controller.js";
+import { ProductsController } from "./catalog/products.controller.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
 import { prisma } from "./prisma/prisma.js";
 import { RolesController } from "./roles/roles.controller.js";
@@ -21,7 +25,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController],
+  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, ImagesController, GroupsController, ImportExportController],
   // Every route requires a signed-in, active staff member unless marked @Public().
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })

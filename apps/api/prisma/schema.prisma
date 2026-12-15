@@ -1,6 +1,6 @@
 // Back office database schema.
 // Phase 1: staff login and logout (Better Auth tables + audit log + lockout).
-// Catalog, orders, customers, content etc. are added in later migrations.
+// Phase 2: catalog. Orders, customers, content etc. are added in later migrations.
 
 generator client {
   provider        = "prisma-client-js"
@@ -209,4 +209,110 @@ model StoreSettings {
   updatedById  String?
 
   @@map("store_settings")
+}
+
+// ---------- Catalog ----------
+
+enum ProductStatus {
+  DRAFT
+  LIVE
+}
+
+enum CatalogGroupKind {
+  CATEGORY
+  COLLECTION
+}
+
+model Product {
+  id             String        @id @default(cuid())
+  title          String
+  // Address of the product page on the store: /products/<slug>
+  slug           String        @unique
+  description    String        @default("")
+  status         ProductStatus @default(DRAFT)
+  seoTitle       String?
+  seoDescription String?
+  // Up to 3 options in display order: [{ "name": "Size", "values": ["S", "M"] }]. Empty = one variant.
+  options        Json          @default("[]")
+  createdAt      DateTime      @default(now())
+  // Also used to refuse a save over someone else's newer changes.
+  updatedAt      DateTime      @updatedAt
+  updatedById    String?
+
+  variants ProductVariant[]
+  images   ProductImage[]
+  groups   ProductGroup[]
+
+  @@index([status])
+  @@index([updatedAt])
+  @@map("product")
+}
+
+// What is actually sold. Every product has at least one variant.
+model ProductVariant {
+  id             String   @id @default(cuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku            String   @unique
+  // One value per product option, in the same order: ["M", "Black"]
+  optionValues   String[]
+  // In the store currency. Three decimals cover every currency (e.g. KWD).
+  price          Decimal  @db.Decimal(14, 3)
+  compareAtPrice Decimal? @db.Decimal(14, 3)
+  stock          Int      @default(0)
+  weightGrams    Int?
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([productId])
+  @@index([stock])
+  @@map("product_variant")
+}
+
+// The file itself is kept by src/catalog/media.ts under the image's id.
+model ProductImage {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  alt         String   @default("")
+  contentType String
+  size        Int
+  // The lowest is the main image.
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([productId])
+  @@map("product_image")
+}
+
+// Categories (a tree) and collections (a flat list, e.g. "Summer sale").
+model CatalogGroup {
+  id        String           @id @default(cuid())
+  kind      CatalogGroupKind
+  name      String
+  slug      String
+  parentId  String?
+  parent    CatalogGroup?    @relation("GroupTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  CatalogGroup[]   @relation("GroupTree")
+  sortOrder Int              @default(0)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  products ProductGroup[]
+
+  @@unique([kind, slug])
+  @@index([parentId])
+  @@map("catalog_group")
+}
+
+model ProductGroup {
+  productId String
+  groupId   String
+  product   Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  group     CatalogGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([productId, groupId])
+  @@index([groupId])
+  @@map("product_group")
 }

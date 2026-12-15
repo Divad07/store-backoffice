@@ -1,19 +1,35 @@
 import { Controller, Get } from "@nestjs/common";
-import { RequirePermission } from "../auth/auth.guard.js";
+import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
+import { LOW_STOCK } from "../catalog/products.js";
+import { can } from "../common/rbac.js";
+import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
 
 /**
  * Dashboard summary.
- * Orders, catalog and support are built in later phases, so this returns
- * clearly-flagged SAMPLE data to design the screen against. Replace each block
- * with real queries as those modules land.
+ * Low stock comes from the catalog. Orders and support are built in later phases, so the
+ * rest is clearly-flagged SAMPLE data. Replace each block with real queries as those
+ * modules land.
  */
 @Controller("dashboard")
 export class DashboardController {
   @Get("summary")
   @RequirePermission("dashboard", "view")
-  async summary() {
+  async summary(@CurrentStaff() me: StaffContext) {
     const { currency } = await getStoreSettings();
+    // Drafts aren't for sale yet, so they don't count.
+    const lowWhere = { stock: { lte: LOW_STOCK }, product: { status: "LIVE" as const } };
+    const [lowStockCount, lowStock] = (await can(me.user.role, "catalog", "view"))
+      ? await Promise.all([
+          prisma.productVariant.count({ where: lowWhere }),
+          prisma.productVariant.findMany({
+            where: lowWhere,
+            orderBy: [{ stock: "asc" }, { sku: "asc" }],
+            take: 5,
+            select: { sku: true, stock: true, optionValues: true, product: { select: { id: true, title: true } } },
+          }),
+        ])
+      : [0, []];
     const today = new Date();
     const days = Array.from({ length: 14 }, (_, i) => {
       const d = new Date(today);
@@ -35,7 +51,7 @@ export class DashboardController {
         revenueYesterday: yesterday.revenue,
         averageOrderValue: Math.round(todayRow.revenue / todayRow.orders),
         openTickets: 7,
-        lowStockCount: 5,
+        lowStockCount,
       },
       salesByDay: days,
       recentOrders: [
@@ -45,13 +61,12 @@ export class DashboardController {
         { number: "#10479", customer: "Lucas Moreau", total: 38.9, status: "Refunded", fulfilment: "Returned", placedAt: minutesAgo(180) },
         { number: "#10478", customer: "Priya Nair", total: 89.0, status: "Paid", fulfilment: "Shipped", placedAt: minutesAgo(260) },
       ],
-      lowStock: [
-        { sku: "TS-BLK-M", product: "Classic tee, Black / M", stock: 2 },
-        { sku: "HD-GRY-L", product: "Zip hoodie, Grey / L", stock: 3 },
-        { sku: "CP-NVY", product: "Canvas cap, Navy", stock: 1 },
-        { sku: "TB-NAT", product: "Tote bag, Natural", stock: 4 },
-        { sku: "SK-WHT-42", product: "Court sneaker, White / 42", stock: 2 },
-      ],
+      lowStock: lowStock.map((v) => ({
+        sku: v.sku,
+        productId: v.product.id,
+        product: [v.product.title, v.optionValues.join(" / ")].filter(Boolean).join(", "),
+        stock: v.stock,
+      })),
       openTickets: [
         { id: "T-311", subject: "Where is my order #10471?", customer: "Ben Ortiz", age: "2h" },
         { id: "T-310", subject: "Wrong size received", customer: "Hana Kim", age: "5h" },

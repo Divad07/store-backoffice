@@ -27,7 +27,15 @@ export type AuditAction =
   | "ROLE_CREATED"
   | "ROLE_RENAMED"
   | "ROLE_DELETED"
-  | "STORE_SETTINGS_CHANGED";
+  | "STORE_SETTINGS_CHANGED"
+  | "PRODUCT_CREATED"
+  | "PRODUCT_UPDATED"
+  | "PRODUCT_DELETED"
+  | "PRICE_CHANGED"
+  | "CATALOG_IMPORTED"
+  | "CATALOG_GROUP_CREATED"
+  | "CATALOG_GROUP_UPDATED"
+  | "CATALOG_GROUP_DELETED";
 
 export interface AuditEntry {
   action: AuditAction;

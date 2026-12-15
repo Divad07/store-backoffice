@@ -46,6 +46,14 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   ROLE_RENAMED: { label: "Role renamed", tone: "neutral" },
   ROLE_DELETED: { label: "Role deleted", tone: "warn" },
   STORE_SETTINGS_CHANGED: { label: "Store details changed", tone: "neutral" },
+  PRODUCT_CREATED: { label: "Product created", tone: "neutral" },
+  PRODUCT_UPDATED: { label: "Product changed", tone: "neutral" },
+  PRODUCT_DELETED: { label: "Product deleted", tone: "warn" },
+  PRICE_CHANGED: { label: "Price changed", tone: "warn" },
+  CATALOG_IMPORTED: { label: "Products imported", tone: "neutral" },
+  CATALOG_GROUP_CREATED: { label: "Category or collection created", tone: "neutral" },
+  CATALOG_GROUP_UPDATED: { label: "Category or collection changed", tone: "neutral" },
+  CATALOG_GROUP_DELETED: { label: "Category or collection deleted", tone: "warn" },
   STAFF_DISABLED: { label: "Account disabled", tone: "bad" },
   STAFF_ENABLED: { label: "Account enabled", tone: "neutral" },
   STAFF_SESSIONS_ENDED: { label: "Sessions ended by owner", tone: "neutral" },
@@ -109,7 +117,7 @@ export default function AuditLogPage() {
               return (
                 <tr key={e.id} className="border-t border-line-soft align-top">
                   <td className="whitespace-nowrap px-5 py-3 text-ink-soft">{formatDateTime(e.createdAt)}</td>
-                  <td className="whitespace-nowrap px-3 py-3"><Badge tone={a.tone}>{a.label}</Badge></td>
+                  <td className="px-3 py-3"><Badge tone={a.tone} className="whitespace-nowrap">{a.label}</Badge><CatalogDetail entry={e} /></td>
                   <td className="px-3 py-3">
                     {e.actor ? (
                       <span className="font-medium">{e.actor.name}</span>
@@ -136,6 +144,21 @@ export default function AuditLogPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** What a catalog event was about: the product, and for prices the old and new amounts. */
+function CatalogDetail({ entry }: { entry: Entry }) {
+  if (!/^(PRODUCT_|PRICE_|CATALOG_)/.test(entry.action) || !entry.metadata) return null;
+  const m = entry.metadata as { name?: string; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
+  const prices = m.prices ?? [];
+  return (
+    <div className="mt-1 max-w-[320px] text-[13px] text-muted">
+      {m.name && <p className="break-words">{m.name}</p>}
+      {entry.action === "CATALOG_IMPORTED" && <p>{m.created} created, {m.updated} updated</p>}
+      {prices.slice(0, 5).map((p) => <p key={p.sku} className="break-words">{p.sku}: {p.from} → {p.to}</p>)}
+      {prices.length > 5 && <p>and {prices.length - 5} more</p>}
     </div>
   );
 }
