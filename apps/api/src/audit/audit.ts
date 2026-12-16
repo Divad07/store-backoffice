@@ -48,6 +48,7 @@ export type AuditAction =
   | "MEDIA_UPLOADED"
   | "MEDIA_UPDATED"
   | "MEDIA_DELETED"
+  | "WEBSITE_SETTINGS_CHANGED"
   // Customer entries never hold names or contact details, so erasing a customer leaves none behind.
   | "CUSTOMER_CREATED"
   | "CUSTOMER_UPDATED"

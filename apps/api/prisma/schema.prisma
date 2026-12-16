@@ -216,6 +216,17 @@ model StoreSettings {
   @@map("store_settings")
 }
 
+// Settings of the public website (Content → Website settings). A single row, id = 1, created on first read.
+model WebsiteSettings {
+  id                Int      @id @default(1)
+  // Google Analytics 4 Measurement ID, e.g. "G-AB12CD34EF". Public: it is in the source of every tracked page.
+  googleAnalyticsId String?
+  updatedAt         DateTime @updatedAt
+  updatedById       String?
+
+  @@map("website_settings")
+}
+
 // ---------- Catalog ----------
 
 enum ProductStatus {

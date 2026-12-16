@@ -70,6 +70,7 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   MEDIA_UPLOADED: { label: "Image uploaded", tone: "neutral" },
   MEDIA_UPDATED: { label: "Image details changed", tone: "neutral" },
   MEDIA_DELETED: { label: "Image deleted", tone: "warn" },
+  WEBSITE_SETTINGS_CHANGED: { label: "Website settings changed", tone: "neutral" },
   CUSTOMER_CREATED: { label: "Customer added", tone: "neutral" },
   CUSTOMER_UPDATED: { label: "Customer changed", tone: "neutral" },
   CUSTOMER_DELETED: { label: "Customer deleted", tone: "warn" },
@@ -206,6 +207,10 @@ export default function AuditLogPage() {
 function RecordDetail({ entry }: { entry: Entry }) {
   if (entry.action.startsWith("CUSTOMER_")) return <CustomerDetail entry={entry} />;
   if (entry.action.startsWith("ORDER_")) return <OrderDetail entry={entry} />;
+  if (entry.action === "WEBSITE_SETTINGS_CHANGED") {
+    const [from, to] = (entry.metadata?.changed as { googleAnalyticsId?: (string | null)[] } | undefined)?.googleAnalyticsId ?? [];
+    return <p className="mt-1 max-w-[320px] break-words text-note text-muted">Google Analytics: {from ?? "off"} → {to ?? "off"}</p>;
+  }
   if (entry.action.startsWith("EMAIL_")) {
     // Entries from before emails had names only have the key, such as "order_shipped".
     const { template = "", version, from, name = template.replaceAll("_", " ") } = (entry.metadata ?? {}) as { template?: string; name?: string; version?: number; from?: string };

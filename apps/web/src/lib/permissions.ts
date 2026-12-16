@@ -92,7 +92,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         { label: "Blog posts", href: "/content/posts" },
         { label: "Media library", href: "/content/media" },
         { label: "Navigation menus", href: "/content/menus", planned: "The links in the header and footer of the store's website, and their order." },
-        { label: "Website settings", href: "/content/website", planned: "The website's logo, default SEO texts and social links. The store's name and contact details are in Settings." },
+        { label: "Website settings", href: "/content/website", planned: "The website's logo, default SEO texts, social links and Google Analytics. The store's name and contact details are in Settings." },
       ] },
     ],
   },
@@ -102,6 +102,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { key: "reports", label: "Reports", href: "/reports", icon: BarChart3, summary: "Sales by day and product first; customer cohorts and channel reports follow, all exportable to CSV.", phase: "MVP: basic sales", children: [
         { label: "Sales reports", href: "/reports", planned: "Sales by day and product, exportable to CSV." },
         { label: "Business analytics", href: "/reports/analytics", planned: "Trends over longer periods: sales, returning customers and best-selling products." },
+        { label: "Google Analytics", href: "/reports/google-analytics" },
       ] },
       { key: "settings", label: "Settings", href: "/settings", icon: Settings, summary: "", phase: "MVP", children: [
         { label: "Store details", href: "/settings/store" },

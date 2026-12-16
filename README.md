@@ -132,9 +132,12 @@ yet**: they open a page that says what they will do, and have no API or data. Su
 | CRM | Customers | Customers | |
 | CRM | Support | | Support (whole module) |
 | Marketing | Marketing | Overview, Email templates, Email log | Campaigns, Promotions |
-| CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings |
-| System | Reports | | Sales reports, Business analytics (whole module) |
+| CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
+| System | Reports | Google Analytics (sample numbers only) | Sales reports, Business analytics |
 | System | Settings | Store details, Staff, Roles and permissions, Audit log | |
+
+*Reports → Google Analytics* shows **made-up numbers** from [sample-data.ts](apps/web/src/app/(app)/reports/google-analytics/sample-data.ts), and says so.
+Nothing comes from Google until the store has a website and the API reads Google's Data API.
 
 To build a planned screen, replace its `page.tsx` and remove `planned` from its line in `NAV_GROUPS`.
 
@@ -175,7 +178,12 @@ Pages, homepage banners, blog posts and a media library, under *Content*. Conten
 - **Media library:** images shared by pages, posts and emails, with a name and a description (alt text). An
   image that is still used can't be deleted, alone or in bulk. Lists and grids use small WebP copies
   (`/api/content/media/<id>/thumb`), made by `sharp` on first use and kept next to the original. Banners and products keep their own images.
-- Everything is draft or live. Like products, a save is refused if someone else changed it in the
+- **Website settings** are hidden until the store has a website. To show them, render `WebsiteSettings` from
+  [website-settings.tsx](apps/web/src/app/(app)/content/website-settings.tsx) in `content/website/page.tsx` and remove `planned` from the menu line. They hold the Google Analytics Measurement ID (`G-…`) in a single `website_settings` row
+  (`GET` and `PUT /api/content/website`). **Nothing is tracked yet:** the store's website, once it exists, has to read the ID and load
+  Google's tag, after the visitor agrees to cookies where the law asks for that. Never load the tag in the back office: its
+  addresses and titles are private. The logo, default SEO texts and social links can be added to the same row and screen later.
+- Pages, banners and posts are draft or live. Like products, a save is refused if someone else changed it in the
   meantime, and creating, changing and deleting are in the audit log.
 - Button links must start with `/`, `https://`, `http://`, `mailto:` or `tel:`.
 

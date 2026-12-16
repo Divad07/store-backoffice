@@ -1,4 +1,4 @@
-// End-to-end check of content: pages, banners, media library, blog posts, permissions, audit log.
+// End-to-end check of content: pages, banners, media library, blog posts, website settings, permissions, audit log.
 // Usage: API_URL=http://localhost:3000 node scripts/e2e-content.mjs
 // Expects no pages or banners, REQUIRE_2FA=false and SEED_STAFF=true (see README). Use a throwaway database.
 const API = process.env.API_URL ?? "http://localhost:4000";
@@ -172,8 +172,29 @@ ok((await owner("GET", `/content/media/${spare[0].id}/thumb`)).status === 404, "
 // --- Permissions ---
 ok((await marketer("POST", "/content/pages", { title: "Promo", blocks: [], status: "draft" })).status === 201, "A marketer can add content");
 const roleUpdate = (content) => owner("GET", "/roles").then(() => owner("PUT", "/roles/SUPPORT_AGENT", { permissions: { dashboard: "view", catalog: "view", content, orders: "edit", customers: "edit", marketing: "none", support: "edit", reports: "none", settings: "none" } }));
-const reads = () => Promise.all(["/content/pages", `/content/pages/${page.id}`, "/content/banners", `/content/images/${image2}`, "/content/posts", "/content/posts/categories", `/content/posts/${post.id}`, "/content/media", `/content/media/${media.id}`, `/content/media/${media.id}/file`, `/content/media/${media.id}/thumb`].map((p) => support("GET", p)));
+// --- Website settings ---
+let site = (await owner("GET", "/content/website")).json;
+ok(site?.googleAnalyticsId === null && (await owner("GET", "/content/website")).json.updatedAt === site.updatedAt, "Google Analytics starts off, and looking changes nothing", site);
+const oldSite = site.updatedAt;
+r = await marketer("PUT", "/content/website", { ...site, googleAnalyticsId: " g-ab12cd34ef " });
+ok(r.status === 200 && r.json.googleAnalyticsId === "G-AB12CD34EF", "A Measurement ID is saved, tidied up", r.json);
+site = r.json;
+for (const id of ["UA-12345-1", "GTM-ABC123", "G-", "G-AB12');alert(1)//", 5, undefined]) {
+  r = await owner("PUT", "/content/website", { ...site, googleAnalyticsId: id });
+  ok(r.status === 400, `The Measurement ID ${id} is refused`, r.json);
+}
+r = await owner("PUT", "/content/website", { googleAnalyticsId: null, updatedAt: oldSite });
+ok(r.status === 409 && r.json?.code === "CONTENT_CHANGED", "Saving over someone else's newer website settings is refused", r.json);
+r = await owner("PUT", "/content/website", { ...site, googleAnalyticsId: "" });
+ok(r.status === 200 && r.json.googleAnalyticsId === null, "An empty Measurement ID turns it off", r.json);
+site = r.json;
+await owner("PUT", "/content/website", site);
+r = await owner("GET", "/audit-logs?action=WEBSITE_SETTINGS_CHANGED");
+ok(r.json?.total === 2 && r.json.items[0].metadata.changed.googleAnalyticsId[0] === "G-AB12CD34EF", "Only real changes to the website settings are in the audit log", r.json);
+
+const reads = () => Promise.all(["/content/website", "/content/pages", `/content/pages/${page.id}`, "/content/banners", `/content/images/${image2}`, "/content/posts", "/content/posts/categories", `/content/posts/${post.id}`, "/content/media", `/content/media/${media.id}`, `/content/media/${media.id}/file`, `/content/media/${media.id}/thumb`].map((p) => support("GET", p)));
 const writes = () => Promise.all([
+  support("PUT", "/content/website", site),
   support("POST", "/content/pages", about), support("PUT", `/content/pages/${page.id}`, page), support("DELETE", `/content/pages/${page.id}`),
   support("POST", "/content/banners", sale), support("PUT", `/content/banners/${banner.id}`, banner), support("DELETE", `/content/banners/${banner.id}`),
   support("PUT", "/content/banners/order", { ids: [banner.id] }), support("PUT", `/content/banners/${banner.id}/image`, png, "image/png"), support("DELETE", `/content/banners/${banner.id}/image`),
