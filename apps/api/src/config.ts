@@ -27,6 +27,8 @@ const schema = z.object({
   // Mail: "console" logs emails to the API logs (development). "resend" sends via Resend.
   MAIL_DRIVER: z.enum(["console", "resend"]).default("console"),
   MAIL_FROM: z.string().default("Back Office <no-reply@example.com>"),
+  // Campaigns come from this address, so spam complaints about them don't harm order emails. Empty = MAIL_FROM.
+  CAMPAIGN_MAIL_FROM: z.string().trim().optional(),
   RESEND_API_KEY: z.string().optional(),
   RESEND_API_URL: z.string().url().default("https://api.resend.com"),
   // Signing secret (whsec_…) of the Resend webhook that reports deliveries, bounces and clicks. Empty = no tracking.

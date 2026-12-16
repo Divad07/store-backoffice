@@ -9,6 +9,7 @@ export interface MailMessage {
   /** Left out = MAIL_FROM. */
   from?: string;
   replyTo?: string;
+  headers?: Record<string, string>;
   /** Our own id for the email. Resend won't send the same one twice, and repeats it in its webhooks. */
   id?: string;
 }
@@ -48,6 +49,7 @@ export async function deliver(msg: MailMessage): Promise<string> {
         text: msg.text,
         html: msg.html,
         reply_to: msg.replyTo,
+        headers: msg.headers,
         tags: msg.id ? [{ name: "email_id", value: msg.id }] : undefined,
       }),
       signal: AbortSignal.timeout(20_000),

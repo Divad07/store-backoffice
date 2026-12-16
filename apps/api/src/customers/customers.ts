@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../prisma/prisma.js";
 import { isCountry } from "../store/store-settings.js";
+import { unsubscribe } from "./consent.js";
 
 const MAX_ADDRESSES = 20;
 const MAX_TAGS = 20;
@@ -68,6 +69,7 @@ export const noteSchema = z.object({ text: requiredText(5000, "a note") });
 const customerInclude = {
   addresses: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
   notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { author: { select: { name: true } } } },
+  consents: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { createdBy: { select: { name: true } } } },
 } satisfies Prisma.CustomerInclude;
 export type FullCustomer = Prisma.CustomerGetPayload<{ include: typeof customerInclude }>;
 
@@ -90,6 +92,10 @@ export const toDetail = (c: FullCustomer) => ({
   tags: c.tags,
   addresses: c.addresses.map(toAddress),
   notes: c.notes.map(toNote),
+  /** Since when they agree to receive campaigns, or null. */
+  subscribedAt: c.subscribedAt,
+  /** Newest first. */
+  consents: c.consents.map((e) => ({ id: e.id, subscribed: e.subscribed, reason: e.reason.toLowerCase(), note: e.note, by: e.createdBy?.name ?? null, createdAt: e.createdAt })),
   createdAt: c.createdAt,
   updatedAt: c.updatedAt,
 });
@@ -97,14 +103,15 @@ export const toDetail = (c: FullCustomer) => ({
 /**
  * Everything the store holds about one person, for a GDPR access request. Notes are about the
  * customer, so they are included; who wrote them is staff data, so it isn't.
- * When tickets or consent are added, add them here too.
+ * When tickets are added, add them here too.
  */
 export const toPersonalData = (c: FullCustomer, orders: object[], emails: object[], store: string) => ({
   store,
   exportedAt: new Date(),
-  customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags, createdAt: c.createdAt, updatedAt: c.updatedAt },
+  customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags, subscribedAt: c.subscribedAt, createdAt: c.createdAt, updatedAt: c.updatedAt },
   addresses: c.addresses.map(toAddress).map(({ id: _, ...address }) => address),
   notes: c.notes.map((n) => ({ text: n.text, createdAt: n.createdAt })),
+  consent: c.consents.map(({ subscribed, reason, note, createdAt }) => ({ subscribed, reason, note, createdAt })),
   orders,
   emails,
 });
@@ -142,6 +149,8 @@ export async function saveCustomer(
     // Matching on updatedAt refuses the save if someone else changed the customer in the meantime.
     const { count } = await tx.customer.updateMany({ where: { id: customerId, updatedAt: existing.expectedUpdatedAt }, data });
     if (!count) throw conflict("CUSTOMER_CHANGED", `Someone else changed ${current.name} while you were editing. Reload to see their changes, then make yours again.`);
+    // Nobody at the new address agreed to anything.
+    if (current.email !== input.email) await unsubscribe(tx, customerId, "EMAIL_CHANGED", updatedById);
   } else {
     customerId = (await tx.customer.create({ data, select: { id: true } })).id;
   }

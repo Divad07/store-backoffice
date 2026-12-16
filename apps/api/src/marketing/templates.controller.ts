@@ -14,7 +14,7 @@ import { getStoreSettings } from "../store/store-settings.js";
 import { blankFor, originalOf, ORIGINALS } from "./defaults.js";
 import { sampleValues } from "./order-emails.js";
 import { sampleAffiliateValues } from "./affiliate-emails.js";
-import { fieldsOf, findProblems, imageIds, isAffiliateStep, LAYOUT, layoutHtml, publishedText, render, textSchema, TRIGGERS, withImages, type Kind, type TemplateText, type Trigger } from "./templates.js";
+import { CAMPAIGN, fieldsOf, findProblems, imageIds, isAffiliateStep, LAYOUT, layoutHtml, publishedText, render, textSchema, TRIGGERS, withImages, type Kind, type TemplateText, type Trigger } from "./templates.js";
 
 /** The version the person was editing. */
 const versionSchema = z.object({ editedAt: z.iso.datetime() });
@@ -27,11 +27,14 @@ const createSchema = nameSchema.extend({
   copyFrom: z.string().nullish(),
 });
 
-const kindOf = (t: EmailTemplate) => t.trigger as Kind;
+type TemplateKind = Exclude<Kind, typeof CAMPAIGN>;
+/** Campaigns have a row for the log, but no text here. */
+const IS_TEMPLATE = { key: { not: CAMPAIGN }, deletedAt: null };
+const kindOf = (t: EmailTemplate) => t.trigger as TemplateKind;
 const notFound = () => new NotFoundException({ code: "TEMPLATE_NOT_FOUND", message: "This email doesn't exist any more." });
 
 async function findTemplate(tx: Prisma.TransactionClient, key: string): Promise<EmailTemplate> {
-  const template = await tx.emailTemplate.findFirst({ where: { key, deletedAt: null } });
+  const template = await tx.emailTemplate.findFirst({ where: { AND: [IS_TEMPLATE, { key }] } });
   if (!template) throw notFound();
   return template;
 }
@@ -49,7 +52,7 @@ export class TemplatesController {
   @RequirePermission("marketing", "view")
   async list() {
     const rows = await prisma.emailTemplate.findMany({
-      where: { deletedAt: null },
+      where: IS_TEMPLATE,
       orderBy: [{ createdAt: "asc" }, { name: "asc" }],
       include: { versions: { orderBy: { number: "desc" }, take: 1, select: { number: true, createdAt: true, createdBy: { select: { name: true } } } } },
     });
@@ -82,7 +85,7 @@ export class TemplatesController {
       // One at a time, so two people can't take the same name.
       await tx.$queryRaw`SELECT key FROM email_template WHERE key = ${LAYOUT} FOR UPDATE`;
       await requireFreeName(tx, name);
-      if ((await tx.emailTemplate.count({ where: { deletedAt: null } })) >= MAX_TEMPLATES) {
+      if ((await tx.emailTemplate.count({ where: IS_TEMPLATE })) >= MAX_TEMPLATES) {
         throw new ConflictException({ code: "TOO_MANY_TEMPLATES", message: `You can have up to ${MAX_TEMPLATES} emails. Delete one you don't use first.` });
       }
       let text: TemplateText = blankFor(trigger);
@@ -226,7 +229,7 @@ export class TemplatesController {
     if (problems.length) throw new BadRequestException({ code: "TEMPLATE_PROBLEMS", message: problems.join(" ") });
   }
 
-  private async sample(kind: Kind, text: TemplateText, onRemoved?: (what: string) => void) {
+  private async sample(kind: TemplateKind, text: TemplateText, onRemoved?: (what: string) => void) {
     const store = await getStoreSettings();
     const values = isAffiliateStep(kind) ? sampleAffiliateValues(store) : sampleValues(store);
     // The layout is shown around a typical email.
@@ -242,7 +245,7 @@ export class TemplatesController {
 
   private async detail(key: string) {
     const t = await prisma.emailTemplate.findFirst({
-      where: { key, deletedAt: null },
+      where: { AND: [IS_TEMPLATE, { key }] },
       include: { versions: { orderBy: { number: "desc" }, take: 30, include: { createdBy: { select: { name: true } } } } },
     });
     if (!t) throw notFound();

@@ -60,6 +60,8 @@ export type AuditAction =
   | "CUSTOMER_EXPORTED"
   | "CUSTOMER_NOTE_ADDED"
   | "CUSTOMER_NOTE_DELETED"
+  | "CUSTOMER_SUBSCRIBED"
+  | "CUSTOMER_UNSUBSCRIBED"
   // Order entries hold the number and amounts, never who bought.
   | "ORDER_CREATED"
   | "ORDER_PAID"
@@ -82,7 +84,13 @@ export type AuditAction =
   | "AFFILIATE_CREATED"
   | "AFFILIATE_UPDATED"
   | "AFFILIATE_DELETED"
-  | "AFFILIATE_PAID";
+  | "AFFILIATE_PAID"
+  | "CAMPAIGN_CREATED"
+  | "CAMPAIGN_DELETED"
+  | "CAMPAIGN_SENT"
+  | "CAMPAIGN_SCHEDULED"
+  | "CAMPAIGN_CANCELLED"
+  | "CAMPAIGN_STOPPED";
 
 export interface AuditEntry {
   action: AuditAction;

@@ -49,12 +49,14 @@ model User {
   twoFactors TwoFactor[]
   auditLogs  AuditLog[]  @relation("AuditActor")
 
-  customerNotes    CustomerNote[]
-  orderNotes       OrderNote[]
-  orderRefunds     OrderRefund[]
-  stockChanges     StockMovement[]
-  emailVersions    EmailTemplateVersion[]
-  affiliatePayouts AffiliatePayout[]
+  customerNotes     CustomerNote[]
+  orderNotes        OrderNote[]
+  orderRefunds      OrderRefund[]
+  stockChanges      StockMovement[]
+  emailVersions     EmailTemplateVersion[]
+  affiliatePayouts  AffiliatePayout[]
+  campaigns         Campaign[]
+  marketingConsents MarketingConsent[]
 
   @@map("user")
 }
@@ -395,7 +397,9 @@ model Page {
   title          String
   // Address of the page on the store: /pages/<slug>
   slug           String        @unique
-  // The page body in order; the block types are in src/content/content.ts. Never HTML.
+  // HTML, cleaned on save; what it may hold is in src/content/content.ts.
+  body           String        @default("")
+  // The body from before the text editor, kept as a copy. Not used.
   blocks         Json          @default("[]")
   status         ContentStatus @default(DRAFT)
   seoTitle       String?
@@ -452,7 +456,7 @@ model Media {
   size        Int
   createdAt   DateTime @default(now())
 
-  // Image blocks also use media, by id inside their JSON; see src/content/media-library.ts.
+  // Images in a body also use media, as src="media:<id>"; see src/content/media-library.ts.
   coverOf BlogPost[]
 
   @@index([createdAt])
@@ -469,6 +473,9 @@ model BlogPost {
   author         String        @default("")
   // Free text, e.g. "Articles" or "News"; the screen suggests the ones already used.
   category       String?
+  // HTML, like a page's body.
+  body           String        @default("")
+  // The body from before the text editor, kept as a copy. Not used.
   blocks         Json          @default("[]")
   coverId        String?
   cover          Media?        @relation(fields: [coverId], references: [id], onDelete: Restrict)
@@ -491,22 +498,27 @@ model BlogPost {
 
 // People who buy from the store. They are not staff: they have no login here and no row in "user".
 model Customer {
-  id          String   @id @default(cuid())
-  name        String
+  id           String    @id @default(cuid())
+  name         String
   // Lower case. A customer has an email, a phone number or both.
-  email       String?  @unique
+  email        String?   @unique
   // Digits only, with a leading + if it was given, so numbers can be searched however they are typed.
-  phone       String?
+  phone        String?
   // Free text, e.g. "VIP" or "Wholesale"; the screen suggests the ones already used.
-  tags        String[] @default([])
-  createdAt   DateTime @default(now())
+  tags         String[]  @default([])
+  createdAt    DateTime  @default(now())
   // Also used to refuse a save over someone else's newer changes.
-  updatedAt   DateTime @updatedAt
-  updatedById String?
+  updatedAt    DateTime  @updatedAt
+  updatedById  String?
+  // Since when they agree to receive campaigns. Null = they don't. How it came about is in MarketingConsent.
+  // Changed only by src/customers/consent.ts, on its own, so it never clashes with someone editing the customer.
+  subscribedAt DateTime?
 
   addresses CustomerAddress[]
   notes     CustomerNote[]
   orders    Order[]
+  consents  MarketingConsent[]
+  emails    EmailMessage[]
 
   @@index([createdAt])
   @@index([name])
@@ -547,6 +559,37 @@ model CustomerNote {
   @@index([customerId, createdAt])
   @@index([authorId])
   @@map("customer_note")
+}
+
+enum ConsentReason {
+  // Recorded by staff
+  STAFF
+  // The unsubscribe link, or the button of the customer's email app
+  LINK
+  // The address doesn't work
+  BOUNCED
+  // Marked an email as spam
+  COMPLAINED
+  // They agreed for another address
+  EMAIL_CHANGED
+}
+
+// Every time a customer agreed to receive campaigns, or stopped. Proof of consent, so rows are never changed.
+model MarketingConsent {
+  id          String        @id @default(cuid())
+  customerId  String
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  subscribed  Boolean
+  reason      ConsentReason
+  // How they agreed, e.g. "Asked at the counter".
+  note        String?
+  createdAt   DateTime      @default(now())
+  createdById String?
+  createdBy   User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([customerId, createdAt])
+  @@index([createdById])
+  @@map("marketing_consent")
 }
 
 // ---------- Orders ----------
@@ -730,43 +773,104 @@ enum EmailStatus {
 // Emails to customers: the queue, and afterwards the log. Sign-in codes, password resets and
 // staff invites are never stored here.
 model EmailMessage {
-  id            String        @id @default(cuid())
+  id               String        @id @default(cuid())
   // The template's key
-  kind          String
-  template      EmailTemplate @relation(fields: [kind], references: [key], onDelete: Restrict)
-  orderId       String?
-  order         Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  kind             String
+  template         EmailTemplate @relation(fields: [kind], references: [key], onDelete: Restrict)
+  orderId          String?
+  order            Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
   // Set instead of the order when it went to an affiliate.
-  affiliateId   String?
-  affiliate     Affiliate?    @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
+  affiliateId      String?
+  affiliate        Affiliate?    @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
+  // These three are for campaign emails only.
+  campaignId       String?
+  campaign         Campaign?     @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  customerId       String?
+  customer         Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  // In the unsubscribe link of this email.
+  unsubscribeToken String?       @unique
   // The address and the content are erased together with the customer.
-  toEmail       String?
-  subject       String
-  html          String?
-  text          String?
-  status        EmailStatus   @default(QUEUED)
-  attempts      Int           @default(0)
+  toEmail          String?
+  subject          String
+  html             String?
+  text             String?
+  status           EmailStatus   @default(QUEUED)
+  attempts         Int           @default(0)
   // When to try (again). While sending: when to assume the server stopped halfway.
-  nextAttemptAt DateTime      @default(now())
-  lastError     String?
+  nextAttemptAt    DateTime      @default(now())
+  lastError        String?
   // The email's id at Resend.
-  providerId    String?       @unique
+  providerId       String?       @unique
   // Sent again by hand.
-  resent        Boolean       @default(false)
-  createdAt     DateTime      @default(now())
-  sentAt        DateTime?
-  deliveredAt   DateTime?
-  openedAt      DateTime?
-  clickedAt     DateTime?
-  bouncedAt     DateTime?
-  complainedAt  DateTime?
+  resent           Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  sentAt           DateTime?
+  deliveredAt      DateTime?
+  openedAt         DateTime?
+  clickedAt        DateTime?
+  bouncedAt        DateTime?
+  complainedAt     DateTime?
+  // With the link in this email.
+  unsubscribedAt   DateTime?
 
   @@index([kind])
   @@index([status, nextAttemptAt])
   @@index([orderId])
   @@index([affiliateId])
+  @@index([campaignId])
+  @@index([customerId])
   @@index([createdAt])
   @@map("email_message")
+}
+
+enum CampaignStatus {
+  DRAFT
+  // Waiting for scheduledAt. "Send now" is a schedule for this moment.
+  SCHEDULED
+  // Its emails were put in the queue.
+  STARTED
+}
+
+enum CampaignOrders {
+  ANY
+  // At least one order; cancelled ones don't count
+  ORDERED
+  NEVER
+  // An order in the last audienceDays days
+  RECENT
+  // Ordered before, but not in the last audienceDays days
+  LAPSED
+}
+
+// One email to a group of customers who agreed to receive them.
+model Campaign {
+  id             String         @id @default(cuid())
+  // Only staff see it.
+  name           String
+  subject        String         @default("")
+  html           String
+  // Customers with any of these tags. Empty = all of them.
+  audienceTags   String[]       @default([])
+  audienceOrders CampaignOrders @default(ANY)
+  audienceDays   Int?
+  status         CampaignStatus @default(DRAFT)
+  scheduledAt    DateTime?
+  startedAt      DateTime?
+  // When staff stopped it before everyone got it.
+  stoppedAt      DateTime?
+  // How many customers were chosen when it started.
+  recipients     Int            @default(0)
+  createdAt      DateTime       @default(now())
+  createdById    String?
+  createdBy      User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  // Used to refuse a change over someone else's newer ones.
+  editedAt       DateTime       @default(now())
+
+  emails EmailMessage[]
+
+  @@index([status, scheduledAt])
+  @@index([createdById])
+  @@map("campaign")
 }
 
 // Someone outside the store who earns commission on the orders placed with their code.

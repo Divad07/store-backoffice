@@ -1,4 +1,4 @@
-/** The two things here that work without signing in: images inside emails, and Resend's delivery reports. */
+/** What works without signing in: images inside emails, unsubscribing from campaigns, and Resend's delivery reports. */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { BadRequestException, Controller, Get, Headers, HttpCode, NotFoundException, Param, Post, Req, Res, StreamableFile } from "@nestjs/common";
 import type { Request, Response } from "express";
@@ -6,7 +6,9 @@ import { z } from "zod";
 import { Public } from "../auth/auth.guard.js";
 import { readMedia } from "../catalog/media.js";
 import { config } from "../config.js";
+import { unsubscribe } from "../customers/consent.js";
 import { prisma } from "../prisma/prisma.js";
+import { getStoreName } from "../store/store-settings.js";
 import { recordEvent } from "./emails.js";
 import { templatesUsing } from "./templates.js";
 
@@ -21,6 +23,39 @@ export class EmailImagesController {
     if (!media || !data) throw new NotFoundException({ code: "IMAGE_NOT_FOUND", message: "No such image" });
     res.setHeader("Cache-Control", "public, max-age=86400");
     return new StreamableFile(data, { type: media.contentType });
+  }
+}
+
+/** The token in a campaign email is all it takes: people can't be asked to sign in to stop getting emails. */
+@Controller("unsubscribe")
+export class UnsubscribeController {
+  /** Changes nothing, so mail scanners that open every link don't unsubscribe anyone. */
+  @Get(":token")
+  @Public()
+  async look(@Param("token") token: string) {
+    const { customer } = await this.find(token);
+    // A customer who was deleted gets nothing any more either.
+    return { store: await getStoreName(), subscribed: Boolean(customer?.subscribedAt) };
+  }
+
+  /** From the page's button, or from the customer's email app (RFC 8058). Doing it twice is fine. */
+  @Post(":token")
+  @HttpCode(200)
+  @Public()
+  async leave(@Param("token") token: string) {
+    const { id, customer } = await this.find(token);
+    if (customer) {
+      await prisma.$transaction(async (tx) => {
+        if (await unsubscribe(tx, customer.id, "LINK")) await tx.emailMessage.updateMany({ where: { id, unsubscribedAt: null }, data: { unsubscribedAt: new Date() } });
+      });
+    }
+    return { store: await getStoreName(), subscribed: false };
+  }
+
+  private async find(token: string) {
+    const email = await prisma.emailMessage.findUnique({ where: { unsubscribeToken: token }, select: { id: true, customer: { select: { id: true, subscribedAt: true } } } });
+    if (!email) throw new NotFoundException({ code: "LINK_NOT_VALID", message: "This link isn't valid." });
+    return email;
   }
 }
 
@@ -46,7 +81,8 @@ const eventSchema = z.object({
     email_id: z.string().optional(),
     // { name: value }, or the list of { name, value } we sent.
     tags: z.union([z.array(z.object({ name: z.string(), value: z.string() })), z.record(z.string(), z.string())]).nullish().catch(null),
-    bounce: z.object({ message: z.string().optional() }).nullish().catch(null),
+    bounce: z.object({ message: z.string().optional(), type: z.string().optional() }).nullish().catch(null),
+    click: z.object({ link: z.string().optional() }).nullish().catch(null),
     failed: z.object({ reason: z.string().optional() }).nullish().catch(null),
   }),
 });
@@ -74,11 +110,14 @@ export class ResendWebhookController {
       const at = new Date(created_at ?? Date.now());
       const tags = Array.isArray(data.tags) ? Object.fromEntries(data.tags.map((t) => [t.name, t.value])) : data.tags;
       await recordEvent({
-        type,
+        // Leaving isn't interest in the campaign, though the email was opened for it.
+        type: type === "email.clicked" && data.click?.link?.includes("/unsubscribe/") ? "email.opened" : type,
         at: Number.isNaN(at.getTime()) ? new Date() : at,
         emailId: tags?.email_id,
         providerId: data.email_id,
         reason: data.bounce?.message ?? data.failed?.reason,
+        // Such as a full mailbox.
+        temporary: data.bounce?.type?.toLowerCase() === "transient",
       });
     }
     return { received: true };

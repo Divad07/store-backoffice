@@ -8,7 +8,6 @@ import { api } from "@/lib/api";
 import { isScheduled, type BlogPost, type ContentStatus } from "@/lib/content";
 import { canView } from "@/lib/permissions";
 import { ArticleEditor, ArticlePreview } from "./article";
-import { fromDraft, toDraft, type BlockDraft } from "./blocks-editor";
 import { ContentEditor } from "./content-editor";
 import { ImageChoice } from "./media-picker";
 import { SeoFields, SlugSection } from "./seo-fields";
@@ -20,7 +19,7 @@ interface Form {
   author: string;
   category: string;
   coverId: string | null;
-  blocks: BlockDraft[];
+  body: string;
   status: ContentStatus;
   /** ISO time, or null for "when it goes live". */
   publishedAt: string | null;
@@ -28,7 +27,7 @@ interface Form {
   seoDescription: string;
 }
 
-const EMPTY: Form = { title: "", slug: "", summary: "", author: "", category: "", coverId: null, blocks: [], status: "draft", publishedAt: null, seoTitle: "", seoDescription: "" };
+const EMPTY: Form = { title: "", slug: "", summary: "", author: "", category: "", coverId: null, body: "", status: "draft", publishedAt: null, seoTitle: "", seoDescription: "" };
 
 const toForm = (p: BlogPost): Form => ({
   title: p.title,
@@ -37,14 +36,14 @@ const toForm = (p: BlogPost): Form => ({
   author: p.author,
   category: p.category ?? "",
   coverId: p.coverId,
-  blocks: p.blocks.map(toDraft),
+  body: p.body,
   status: p.status,
   publishedAt: p.publishedAt,
   seoTitle: p.seoTitle ?? "",
   seoDescription: p.seoDescription ?? "",
 });
 
-const toBody = (f: Form) => ({ ...f, slug: f.slug.trim(), blocks: f.blocks.map(fromDraft) });
+const toBody = (f: Form) => ({ ...f, slug: f.slug.trim() });
 
 /** An ISO time as the local "2026-12-15T09:30" a date field needs. */
 function toLocal(iso: string | null) {

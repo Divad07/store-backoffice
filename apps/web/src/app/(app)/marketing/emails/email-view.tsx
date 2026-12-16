@@ -14,7 +14,7 @@ import { emailError, type EmailDetail } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { EmailBadge } from "../marketing-heading";
-import { EmailFrame } from "../templates/template-editor";
+import { EmailFrame } from "../templates/email-text-fields";
 
 /** One email as the customer got it, and what happened to it. */
 export function EmailView({ id }: { id: string }) {
@@ -55,6 +55,7 @@ export function EmailView({ id }: { id: string }) {
     ? [
         ["Created", email.createdAt], ["Sent", email.sentAt], ["Delivered", email.deliveredAt], ["Opened", email.openedAt],
         ["Clicked", email.clickedAt], ["Bounced", email.bouncedAt], ["Marked as spam", email.complainedAt],
+        ["Unsubscribed", email.unsubscribedAt],
       ].filter((e): e is [string, string] => Boolean(e[1]))
     : [];
 
@@ -74,7 +75,7 @@ export function EmailView({ id }: { id: string }) {
             <PanelHeader title="Content" />
             <div className="p-5 pt-3">
               {email.html ? <EmailFrame html={email.html} title="The email as it was sent" /> : (
-                <p className="text-sm text-muted">{email.contentHidden ? "Your role can't see orders, so the content is hidden." : `The ${email.affiliateId ? "affiliate" : "customer"} was deleted, and the content of their emails with them.`}</p>
+                <p className="text-sm text-muted">{email.contentHidden ? `Your role can't see ${email.campaignId ? "customers" : "orders"}, so the content is hidden.` : `The ${email.affiliateId ? "affiliate" : "customer"} was deleted, and the content of their emails with them.`}</p>
               )}
             </div>
           </Panel>
@@ -83,6 +84,7 @@ export function EmailView({ id }: { id: string }) {
               <dl className="space-y-2 break-words">
                 <div><dt className="text-note text-muted">To</dt><dd>{email.toEmail ?? (email.affiliateId ? "Deleted affiliate" : "Deleted customer")}</dd></div>
                 {email.affiliateId && email.toEmail && <div><dt className="text-note text-muted">Affiliate</dt><dd><Link href={`/marketing/affiliates/${email.affiliateId}`} className="font-medium text-primary hover:underline">Open affiliate</Link></dd></div>}
+                {email.campaignId && <div><dt className="text-note text-muted">Campaign</dt><dd><Link href={`/marketing/campaigns/${email.campaignId}`} className="font-medium text-primary hover:underline">{email.campaignName}</Link></dd></div>}
                 <div><dt className="text-note text-muted">Email</dt><dd>{email.name}{email.resent && ", sent again by staff"}</dd></div>
                 {email.orderNumber && <div><dt className="text-note text-muted">Order</dt><dd>{email.orderId ? <Link href={`/orders/${email.orderId}`} className="font-medium text-primary hover:underline">#{email.orderNumber}</Link> : `#${email.orderNumber}`}</dd></div>}
               </dl>

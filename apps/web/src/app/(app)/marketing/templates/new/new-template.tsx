@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
@@ -60,7 +61,7 @@ export function NewTemplate() {
             </Select>
           </Field>
           {others.length > 0 && <Alert tone="warning">{others.map((t) => t.name).join(", ")} {others.length === 1 ? "is" : "are"} already sent at this step. {toAffiliate(trigger) ? "Affiliates" : "Customers"} will get every email that is switched on.</Alert>}
-          {trigger === "manual" && <Alert>Use these for messages about the customer&apos;s order. Promotions need the customer&apos;s consent and a way to unsubscribe, which aren&apos;t built yet.</Alert>}
+          {trigger === "manual" && <Alert>Use these for messages about the customer&apos;s order. For news and offers, write a <Link href="/marketing/campaigns" className="font-medium underline">campaign</Link>: that goes only to customers who agreed, with a way to unsubscribe.</Alert>}
           <Field label="Start with" htmlFor="copy">
             <Select id="copy" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
               <option value="">A blank email</option>

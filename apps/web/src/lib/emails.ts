@@ -44,6 +44,7 @@ export interface TemplateSummary {
   /** Null = the original text, or not published yet if staff added it. */
   published: { number: number; by: string | null; createdAt: string } | null;
 }
+export interface TemplateField { key: string; label: string; html?: true }
 export interface Template {
   key: string;
   name: string;
@@ -55,7 +56,7 @@ export interface Template {
   published: TemplateText | null;
   /** Null = staff added it. */
   original: TemplateText | null;
-  fields: { key: string; label: string; html?: true }[];
+  fields: TemplateField[];
   versions: (TemplateText & { number: number; by: string | null; createdAt: string })[];
 }
 export interface Preview extends TemplateText { text: string; problems: string[]; removed: string[] }
@@ -69,6 +70,8 @@ export interface EmailSummary {
   orderId: string | null;
   /** Set when it went to an affiliate. */
   affiliateId: string | null;
+  /** Set when it was part of a campaign. */
+  campaignId: string | null;
   toEmail: string | null;
   subject: string;
   status: EmailStatus;
@@ -81,9 +84,10 @@ export interface EmailSummary {
   clickedAt: string | null;
   bouncedAt: string | null;
   complainedAt: string | null;
+  unsubscribedAt: string | null;
 }
 export interface LoggedEmail extends EmailSummary { orderNumber: number | null }
-export interface EmailDetail extends LoggedEmail { html: string | null; contentHidden: boolean }
+export interface EmailDetail extends LoggedEmail { campaignName: string | null; html: string | null; contentHidden: boolean }
 
 export interface EmailStats {
   mail: { driver: "console" | "resend"; tracking: boolean };

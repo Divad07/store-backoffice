@@ -1,29 +1,27 @@
 "use client";
 
-import { ImageIcon, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { useConfirm, useToast } from "@/components/ui/feedback";
-import { Alert, Field, Input, Textarea } from "@/components/ui/form";
+import { Alert, Input } from "@/components/ui/form";
 import { Menu, MenuItem } from "@/components/ui/menu";
-import { PageHeader, PageMessage, RecordSkeleton, Segmented } from "@/components/ui/page";
+import { PageHeader, PageMessage, RecordSkeleton } from "@/components/ui/page";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { emailError, toAffiliate, TRIGGERS, type Preview, type Template, type TemplateText, type Trigger } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { cn, formatDateTime } from "@/lib/utils";
-import { MediaPicker } from "../../content/media-picker";
+import { EmailTextFields, PreviewPanel } from "./email-text-fields";
 
 const same = (a: TemplateText, b: TemplateText) => a.subject === b.subject && a.html === b.html;
 const EMPTY: TemplateText = { subject: "", html: "" };
 /** What opens in the editor. */
 const textOf = (t: Template): TemplateText => t.draft ?? t.published ?? EMPTY;
-const VIEWS = [{ value: "desktop", label: "Desktop" }, { value: "mobile", label: "Mobile" }, { value: "text", label: "Plain text" }] as const;
-const attribute = (text: string) => text.replace(/[&<>"{}]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function TemplateEditor({ templateKey }: { templateKey: string }) {
   const { me } = useSession();
@@ -42,10 +40,9 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
   const [busy, setBusy] = useState<"draft" | "publish" | "test" | "discard" | "switch" | "name" | "delete" | null>(null);
   const [error, setError] = useState<{ text: string; reload?: boolean } | null>(null);
   const [missing, setMissing] = useState(false);
-  const [picking, setPicking] = useState(false);
   /** The name being typed, or null when it isn't being changed. */
   const [name, setName] = useState<string | null>(null);
-  const code = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
   const messages = useRef<HTMLDivElement>(null);
 
   function show(t: Template) {
@@ -82,17 +79,6 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
 
   function change(patch: Partial<TemplateText>) {
     setForm((f) => f && { ...f, ...patch });
-  }
-
-  /** Put text where the cursor is. execCommand keeps the browser's own undo working. */
-  function insert(text: string) {
-    const el = code.current;
-    if (!el) return;
-    el.focus();
-    if (!document.execCommand("insertText", false, text)) {
-      el.setRangeText(text, el.selectionStart, el.selectionEnd, "end");
-      change({ html: el.value });
-    }
   }
 
   async function run(action: "draft" | "publish" | "test" | "discard") {
@@ -154,7 +140,7 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
     setForm({ subject: text.subject, html: text.html });
     setError(null);
     toast(`${name} is in the editor. Publish it to use it again.`);
-    code.current?.scrollIntoView({ block: "center" });
+    editor.current?.scrollIntoView({ block: "start" });
   }
 
   const problems = preview?.problems ?? [];
@@ -203,59 +189,12 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
       {!saved || !form ? !error && <RecordSkeleton label="Loading email" /> : (
         <>
           <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-            <div className="min-w-0 space-y-6">
-              <Panel>
-                <PanelHeader title="Content" />
-                <div className="space-y-4 p-5 pt-3">
-                  {!isLayout && (
-                    <Field label="Subject" htmlFor="subject" required>
-                      <Input id="subject" value={form.subject} maxLength={200} disabled={!canEdit} onChange={(e) => change({ subject: e.target.value })} />
-                    </Field>
-                  )}
-                  <Field
-                    label="HTML"
-                    htmlFor="html"
-                    action={canEdit && canView(me.permissions, "content") && (
-                      <Button type="button" variant="secondary" size="sm" onClick={() => setPicking(true)}><ImageIcon aria-hidden />Insert image</Button>
-                    )}
-                  >
-                    <Textarea
-                      ref={code}
-                      id="html"
-                      value={form.html}
-                      onChange={(e) => change({ html: e.target.value })}
-                      rows={24}
-                      maxLength={100_000}
-                      spellCheck={false}
-                      autoCapitalize="off"
-                      disabled={!canEdit}
-                      className="resize-y font-mono text-note leading-[1.6]"
-                    />
-                  </Field>
-                </div>
-              </Panel>
-
-              {canEdit && (
-                <Panel>
-                  <PanelHeader title="Fields" description="Click one to add it where the cursor is. The real value takes its place in each email." />
-                  <div className="space-y-4 p-5 pt-3">
-                    <ul className="flex flex-wrap gap-1.5">
-                      {saved.fields.map((f) => (
-                        <li key={f.key}>
-                          <button type="button" title={`{{${f.key}}}`} onClick={() => insert(`{{${f.key}}}`)} className="h-7 rounded border border-line bg-canvas px-2 text-note hover:border-primary hover:text-primary-strong">{f.label}</button>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-note text-muted">
-                      To leave a part out when a field is empty, put it between <code className="font-mono text-ink-soft">{"{{#store_phone}}"}</code> and <code className="font-mono text-ink-soft">{"{{/store_phone}}"}</code>.
-                    </p>
-                  </div>
-                </Panel>
-              )}
+            <div ref={editor} className="min-w-0 scroll-mt-20 space-y-6">
+              <EmailTextFields text={form} fields={saved.fields} canEdit={canEdit} isLayout={isLayout} onChange={change} />
             </div>
 
             <div className="min-w-0 space-y-6 xl:sticky xl:top-20">
-              <PreviewPanel sample={toAffiliate(saved.trigger) ? "affiliate" : "order"} preview={preview} error={previewError} problems={problems} />
+              <PreviewPanel before="publishing" sample={toAffiliate(saved.trigger) ? "affiliate" : "order"} preview={preview} error={previewError} problems={problems} />
             </div>
           </div>
 
@@ -281,58 +220,8 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
           )}
         </>
       )}
-
-      {picking && (
-        <MediaPicker
-          selectedId={null}
-          onClose={() => setPicking(false)}
-          onPick={(m) => {
-            setPicking(false);
-            // After the dialog has closed and given the focus back.
-            setTimeout(() => insert(`<img src="media:${m.id}" alt="${attribute(m.alt)}" width="200" style="max-width:100%;height:auto;">`));
-          }}
-        />
-      )}
     </div>
   );
-}
-
-function PreviewPanel({ sample, preview, error, problems }: { sample: "order" | "affiliate"; preview: Preview | null; error: string | null; problems: string[] }) {
-  const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("desktop");
-  return (
-    <Panel>
-      <PanelHeader
-        title="Preview"
-        description={`With a made-up ${sample}`}
-        action={<Segmented label="Preview as" options={VIEWS} value={view} onChange={setView} />}
-      />
-      <div className="space-y-3 p-5 pt-3">
-        {error && <Alert tone="error">{error}</Alert>}
-        {problems.length > 0 && (
-          <Alert tone="warning">
-            <p className="font-medium">Fix this before publishing</p>
-            <ul className="mt-1 space-y-1">{problems.map((p) => <li key={p} className="break-words">{p}</li>)}</ul>
-          </Alert>
-        )}
-        {preview && preview.removed.length > 0 && <Alert>Left out because it isn&apos;t safe or doesn&apos;t work in emails: {preview.removed.join(", ")}</Alert>}
-        {!preview ? !error && <p className="text-sm text-muted">Loading preview…</p> : (
-          <>
-            <p className="break-words text-sm"><span className="text-muted">Subject: </span><span className="font-medium">{preview.subject}</span></p>
-            {view === "text" ? (
-              <pre className="max-h-[620px] overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-canvas p-4 font-mono text-note leading-relaxed">{preview.text}</pre>
-            ) : (
-              <EmailFrame html={preview.html} title="Email preview" className={view === "mobile" ? "mx-auto max-w-[375px]" : undefined} />
-            )}
-          </>
-        )}
-      </div>
-    </Panel>
-  );
-}
-
-/** Shows an email apart from the back office: no scripts, no forms, no access to this page. */
-export function EmailFrame({ html, title, className }: { html: string; title: string; className?: string }) {
-  return <iframe sandbox="" srcDoc={html} title={title} className={cn("block h-[620px] w-full rounded-control border border-line bg-white", className)} />;
 }
 
 function History({ template, canEdit, onLoad }: { template: Template; canEdit: boolean; onLoad: (text: TemplateText, name: string) => void }) {

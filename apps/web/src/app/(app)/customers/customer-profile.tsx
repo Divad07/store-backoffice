@@ -20,6 +20,7 @@ import { customerError, type Address, type Customer } from "@/lib/customers";
 import { FULFILMENTS, orderError, PAYMENTS, type CustomerOrders } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { ConsentSection } from "./consent-section";
 import { CustomerOrdersPanel } from "./customer-orders";
 import { EditCustomer } from "./edit-customer";
 
@@ -134,6 +135,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
                 <Link href={`/marketing/emails?q=${encodeURIComponent(customer.email)}`} className="mt-3 inline-block text-note font-medium text-primary hover:underline">Emails sent to them</Link>
               )}
             </RailSection>
+            <ConsentSection customer={customer} canEdit={canEdit} onChange={setCustomer} />
             <RailSection title="Tags">
               {customer.tags.length
                 ? <ul className="flex flex-wrap gap-1.5">{customer.tags.map((t) => <li key={t} className="max-w-full"><Link href={`/customers?tag=${encodeURIComponent(t)}`}><Badge className="hover:bg-line"><span className="truncate">{t}</span></Badge></Link></li>)}</ul>

@@ -2,18 +2,10 @@ import { ApiError } from "./api";
 
 export type ContentStatus = "draft" | "live";
 
-export type Block =
-  | { type: "heading"; text: string }
-  | { type: "text"; text: string }
-  | { type: "list"; items: string[] }
-  | { type: "question"; question: string; answer: string }
-  | { type: "button"; label: string; link: string }
-  | { type: "image"; mediaId: string; caption: string };
-export type BlockType = Block["type"];
-
 export interface PageSummary { id: string; title: string; slug: string; status: ContentStatus; updatedAt: string }
 export interface ContentPage extends PageSummary {
-  blocks: Block[];
+  /** HTML from the text editor. */
+  body: string;
   seoTitle: string | null;
   seoDescription: string | null;
 }
@@ -42,7 +34,8 @@ export interface PostSummary {
 }
 export interface BlogPost extends PostSummary {
   slug: string;
-  blocks: Block[];
+  /** HTML from the text editor. */
+  body: string;
   seoTitle: string | null;
   seoDescription: string | null;
 }
@@ -52,7 +45,7 @@ export interface PostPage extends Paged<PostSummary> {
 }
 /** An image in the media library. */
 export interface Media { id: string; name: string; alt: string; size: number; createdAt: string }
-export interface MediaDetail extends Media { uses: { kind: "page" | "post" | "email"; id: string; title: string }[] }
+export interface MediaDetail extends Media { uses: { kind: "page" | "post" | "email" | "campaign"; id: string; title: string }[] }
 export interface MediaPage extends Paged<Media & { used: boolean }> {
   /** The whole library, whatever the filters. */
   library: { count: number; bytes: number; unused: number; undescribed: number };
@@ -68,12 +61,22 @@ export const mediaUrl = (id: string) => `/api/content/media/${id}/file`;
 export const mediaThumbUrl = (id: string) => `/api/content/media/${id}/thumb`;
 export const bannerImageUrl = (id: string) => `/api/content/images/${id}`;
 
-/** Turn the API's "blocks.2.text: …" into "Block 3: …". */
+/** Only links a visitor can safely follow. The same rule as in the API. */
+export const isLink = (v: string) => /^(\/(?![/\\])|https?:\/\/[^\s/]|mailto:[^\s]|tel:[^\s])\S*$/i.test(v);
+/** "shop.com" → "https://shop.com". Null = not something to link to. */
+export function toLink(typed: string): string | null {
+  const text = typed.trim();
+  if (isLink(text)) return text;
+  if (/^[^\s@/:]+@[^\s@/:]+\.\w+$/.test(text)) return `mailto:${text}`;
+  return /^[\w-]+(\.[\w-]+)+([/?#:]\S*)?$/.test(text) ? `https://${text}` : null;
+}
+
+/** The API's messages, without the names of the fields. */
 export function contentError(err: unknown, fallback: string): string {
   if (!(err instanceof ApiError)) return fallback;
   if (err.code !== "VALIDATION_ERROR") return err.message;
   return err.message
     .split("; ")
-    .map((m) => m.replace(/^blocks\.(\d+)\.[\w.]+: /, (_, n) => `Block ${Number(n) + 1}: `).replace(/^[\w.]+: /, ""))
+    .map((m) => m.replace(/^[\w.]+: /, ""))
     .join(". ");
 }

@@ -17,7 +17,7 @@ import { canView } from "@/lib/permissions";
 import { useList } from "@/lib/use-list";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
-const FILTERS = ["q", "tag"] as const;
+const FILTERS = ["q", "tag", "subscribed"] as const;
 const SHOWN_TAGS = 2;
 
 const COLUMNS: Column<CustomerSummary>[] = [
@@ -99,10 +99,17 @@ export function CustomerList() {
         noun="customer"
         searchLabel="Search by name, email or phone"
         filters={
-          <Select aria-label="Tag" value={value("tag")} onChange={(e) => go({ tag: e.target.value })} className="w-auto min-w-[140px] max-sm:flex-1 sm:max-w-[200px]">
-            <option value="">All tags</option>
-            {tagOptions.map((t) => <option key={t.tag} value={t.tag}>{t.tag} ({t.count.toLocaleString("en")})</option>)}
-          </Select>
+          <>
+            <Select aria-label="Tag" value={value("tag")} onChange={(e) => go({ tag: e.target.value })} className="w-auto min-w-[140px] max-sm:flex-1 sm:max-w-[200px]">
+              <option value="">All tags</option>
+              {tagOptions.map((t) => <option key={t.tag} value={t.tag}>{t.tag} ({t.count.toLocaleString("en")})</option>)}
+            </Select>
+            <Select aria-label="Marketing emails" value={value("subscribed")} onChange={(e) => go({ subscribed: e.target.value })} className="w-auto min-w-[140px] max-sm:flex-1">
+              <option value="">Subscribed or not</option>
+              <option value="yes">Subscribed</option>
+              <option value="no">Not subscribed</option>
+            </Select>
+          </>
         }
         empty={
           <EmptyState title="No customers yet" action={canEdit && <Button asChild variant="secondary"><Link href="/customers/new">Add the first customer</Link></Button>}>

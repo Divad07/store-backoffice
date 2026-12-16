@@ -7,6 +7,7 @@ import { STATUSES, type EmailStatus } from "@/lib/emails";
 
 const TABS = [
   { href: "/marketing", label: "Overview" },
+  { href: "/marketing/campaigns", label: "Campaigns" },
   { href: "/marketing/affiliates", label: "Affiliates" },
   { href: "/marketing/templates", label: "Email templates" },
   { href: "/marketing/emails", label: "Email log" },

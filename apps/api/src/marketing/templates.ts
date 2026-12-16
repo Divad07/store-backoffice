@@ -25,7 +25,9 @@ export const TRIGGERS = [...ORDER_STEPS, MANUAL, ...AFFILIATE_STEPS] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 /** The frame around every email: both its key and its trigger. */
 export const LAYOUT = "layout";
-export type Kind = Trigger | typeof LAYOUT;
+/** What campaign emails count as in the log and the statistics. Not a template: each campaign has its own text, see campaigns.ts. */
+export const CAMPAIGN = "campaign";
+export type Kind = Trigger | typeof LAYOUT | typeof CAMPAIGN;
 
 export interface TemplateText { subject: string; html: string }
 export type Values = Record<string, string>;
@@ -75,6 +77,7 @@ const EXTRA_FIELDS: Partial<Record<Kind, Field[]>> = {
 /** What a template can use, by what sends it. */
 export function fieldsOf(kind: Kind): Field[] {
   if (kind === LAYOUT) return [{ key: "content", label: "The email itself", html: true }, { key: "subject", label: "Subject" }, ...STORE_FIELDS];
+  if (kind === CAMPAIGN) return [{ key: "customer_name", label: "Customer name" }, ...STORE_FIELDS];
   return [...(isAffiliateStep(kind) ? AFFILIATE_FIELDS : ORDER_FIELDS), ...(EXTRA_FIELDS[kind] ?? []), ...STORE_FIELDS];
 }
 
@@ -214,12 +217,12 @@ function toText(html: string): string {
     .trim();
 }
 
-/** Put the values in the template, the template in the layout, and clean the result. Library images are still media:<id>. */
-export function render(trigger: Trigger, template: TemplateText, layout: string, values: Values, onRemoved?: (what: string) => void) {
+/** Put the values in the template, the template in the layout, and clean the result. Library images are still media:<id>. `footer` is HTML that goes under the template. */
+export function render(kind: Trigger | typeof CAMPAIGN, template: TemplateText, layout: string, values: Values, onRemoved?: (what: string) => void, footer = "") {
   const subject = fill(template.subject, values, null).replace(/\s+/g, " ").trim();
-  const htmlFields = fieldsOf(trigger).flatMap((f) => (f.html ? [f.key] : []));
+  const htmlFields = fieldsOf(kind).flatMap((f) => (f.html ? [f.key] : []));
   // Cleaned on its own first: a stray </td> in an email must not break the layout around it.
-  const content = clean(fill(template.html, values, htmlFields), onRemoved);
+  const content = clean(fill(template.html, values, htmlFields), onRemoved) + footer;
   const html = `<!doctype html>\n${clean(fill(layout, { ...values, subject, content }, ["content"]), onRemoved)}`;
   return { subject, html, text: toText(html) };
 }
@@ -241,17 +244,19 @@ export async function withImages(html: string, address: (id: string) => string |
   return html.replace(IMAGE, (_, id: string) => `src="${found.get(id)}"`);
 }
 
-/** Every template text, current and past: customers may still open an email made with an old version. */
-const ALL_TEXTS = Prisma.sql`SELECT "templateKey" AS key, html FROM email_template_version UNION ALL SELECT key, "draftHtml" FROM email_template WHERE "draftHtml" IS NOT NULL`;
+/** Every text of a template, current and past, and of a campaign: customers may still open an email made with an old version. */
+const ALL_TEXTS = Prisma.sql`SELECT "templateKey" AS key, html FROM email_template_version UNION ALL SELECT key, "draftHtml" FROM email_template WHERE "draftHtml" IS NOT NULL UNION ALL SELECT id, html FROM campaign`;
 
 export async function imagesInTemplates(): Promise<string[]> {
   const rows = await prisma.$queryRaw<{ id: string }[]>`SELECT DISTINCT m[1] AS id FROM (${ALL_TEXTS}) t, regexp_matches(html, 'media:([A-Za-z0-9_-]+)', 'g') m`;
   return rows.map((r) => r.id);
 }
 export function templatesUsing(mediaId: string) {
-  return prisma.$queryRaw<{ key: string; name: string; deleted: boolean }[]>`
-    SELECT key, name, "deletedAt" IS NOT NULL AS deleted FROM email_template
-    WHERE key IN (SELECT t.key FROM (${ALL_TEXTS}) t WHERE position(${`media:${mediaId}`}::text IN t.html) > 0) ORDER BY name`;
+  return prisma.$queryRaw<{ key: string; name: string; deleted: boolean; campaign: boolean }[]>`
+    WITH found AS (SELECT t.key FROM (${ALL_TEXTS}) t WHERE position(${`media:${mediaId}`}::text IN t.html) > 0)
+    SELECT key, name, "deletedAt" IS NOT NULL AS deleted, FALSE AS campaign FROM email_template WHERE key IN (SELECT key FROM found)
+    UNION ALL SELECT id, name, FALSE, TRUE FROM campaign WHERE id IN (SELECT key FROM found)
+    ORDER BY name`;
 }
 
 // ---------- The text in use ----------

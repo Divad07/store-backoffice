@@ -1,6 +1,7 @@
 /** Content rules: what a valid page, blog post and banner look like. */
 import { ConflictException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
+import sanitizeHtml from "sanitize-html";
 import { z } from "zod";
 import { slugField, slugify } from "../catalog/products.js";
 
@@ -20,42 +21,56 @@ const status = z.enum(["draft", "live"], "Status must be draft or live");
 export const toDbStatus = (s: "draft" | "live") => (s === "live" ? ("LIVE" as const) : ("DRAFT" as const));
 export const fromDbStatus = (s: "DRAFT" | "LIVE") => (s === "LIVE" ? ("live" as const) : ("draft" as const));
 
-/** Page and post bodies are blocks of plain text, so the store decides how they look and no HTML gets in. */
-const block = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("heading"), text: required(200, "Write the heading, or remove the block", "a heading") }),
-  z.object({ type: z.literal("text"), text: z.string().transform(multiline).pipe(required(10_000, "Write some text, or remove the block", "a text block")) }),
-  z.object({
-    type: z.literal("list"),
-    items: z.array(required(500, "List items can't be empty", "a list item")).min(1, "Add at least one list item, or remove the block").max(100, "A list can have up to 100 items"),
-  }),
-  z.object({
-    type: z.literal("question"),
-    question: required(300, "Write the question", "a question"),
-    answer: z.string().transform(multiline).pipe(required(5_000, "Write the answer", "an answer")),
-  }),
-  z.object({
-    type: z.literal("button"),
-    label: required(60, "Write the button text", "the button text"),
-    link: required(500, "Enter the button link", "the button link").refine((v) => v === "" || isLink(v), LINK_HELP),
-  }),
-  z.object({
-    type: z.literal("image"),
-    mediaId: required(50, "Choose an image, or remove the block", "the image"),
-    caption: z.string().trim().max(300, "Use 300 characters or fewer for a caption").default(""),
-  }),
-]);
-type Blocks = z.output<typeof block>[];
+const MAX_BODY = 200_000;
+
+/**
+ * Page and post bodies are HTML from the text editor. Only structure is kept, never styles, so the store decides how
+ * it looks. Images come from the media library as <img src="media:<id>">; <a class="button"> is a button.
+ */
+function cleanBody(html: string): { body: string; problem?: string } {
+  let problem: string | undefined;
+  const body = sanitizeHtml(html, {
+    allowedTags: ["p", "br", "h2", "h3", "ul", "ol", "li", "blockquote", "hr", "strong", "em", "u", "s", "a", "figure", "img", "figcaption"],
+    allowedAttributes: { a: ["href", "class"], img: ["src"], ol: ["start"] },
+    allowedClasses: { a: ["button"] },
+    allowedSchemes: ["http", "https", "mailto", "tel"],
+    allowedSchemesByTag: { img: ["media"] },
+    transformTags: {
+      a: (tagName, attribs) => {
+        if (!isLink(attribs.href ?? "")) problem = LINK_HELP;
+        return { tagName, attribs };
+      },
+      img: (tagName, attribs) => {
+        if (!/^media:[\w-]+$/.test(attribs.src ?? "")) problem = "Choose images from the media library";
+        return { tagName, attribs };
+      },
+    },
+    // An image without a caption, and a button or link without text.
+    exclusiveFilter: (el) => (el.tag === "figcaption" || el.tag === "a") && !el.text.trim(),
+  });
+  const empty = !/<(img|hr)\b/.test(body) && !body.replace(/<[^>]*>|&nbsp;|\s/g, "");
+  return { body: empty ? "" : body, problem };
+}
+
+const bodyField = z
+  .string("The text is missing. Reload the page and try again.")
+  .max(MAX_BODY, "The text is too long. Split it into more than one page or post")
+  .transform((html, ctx) => {
+    const { body, problem } = cleanBody(html);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+    return body;
+  });
 
 const article = z.object({
   title: required(200, "Enter a title", "the title"),
   /** Left out or empty = kept, or made from the title when new. */
   slug: z.preprocess((v) => (v === "" ? undefined : v), slugField.optional()),
-  blocks: z.array(block).max(100, "Use up to 100 blocks"),
+  body: bodyField,
   status,
   seoTitle: optional(200, "the SEO title"),
   seoDescription: optional(500, "the SEO description"),
 });
-const notEmptyWhenLive = (p: { status: "draft" | "live"; blocks: Blocks }) => p.status === "draft" || p.blocks.length > 0;
+const notEmptyWhenLive = (p: { status: "draft" | "live"; body: string }) => p.status === "draft" || p.body !== "";
 
 export const pageSchema = article.refine(notEmptyWhenLive, { message: "Add some content before making the page live", path: ["status"] });
 
@@ -71,7 +86,7 @@ export const postSchema = article
   .refine(notEmptyWhenLive, { message: "Add some content before publishing the post", path: ["status"] });
 
 /** Ids of the library images used in a body. */
-export const imageIds = (blocks: Blocks) => blocks.flatMap((b) => (b.type === "image" ? [b.mediaId] : []));
+export const imageIds = (body: string) => [...body.matchAll(/<img src="media:([\w-]+)"/g)].map((m) => m[1]!);
 
 export const bannerSchema = z
   .object({

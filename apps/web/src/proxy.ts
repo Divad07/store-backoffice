@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * Fast first check: send people without a session cookie to the login page.
  * The API still validates every request (expiry, idle timeout, disabled staff).
  */
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/unsubscribe"];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

@@ -1,10 +1,10 @@
-/** Which pages, posts and emails use the images in the media library. */
+/** Which pages, posts, emails and campaigns use the images in the media library. */
 import { BadRequestException } from "@nestjs/common";
 import { imagesInTemplates, templatesUsing } from "../marketing/templates.js";
 import { prisma } from "../prisma/prisma.js";
 
 export interface MediaUse {
-  kind: "page" | "post" | "email";
+  kind: "page" | "post" | "email" | "campaign";
   id: string;
   title: string;
 }
@@ -18,26 +18,26 @@ export async function requireMedia(ids: string[]): Promise<void> {
   }
 }
 
-/** Ids of every image used as a cover, or inside a page, post or email. */
+/** Ids of every image used as a cover, or inside a page, post, email or campaign. */
 export async function usedMediaIds(): Promise<string[]> {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     SELECT "coverId" AS "id" FROM "blog_post" WHERE "coverId" IS NOT NULL
-    UNION SELECT b->>'mediaId' FROM "blog_post", jsonb_array_elements("blocks") b WHERE b->>'type' = 'image'
-    UNION SELECT b->>'mediaId' FROM "page", jsonb_array_elements("blocks") b WHERE b->>'type' = 'image'`;
+    UNION SELECT m[1] FROM "blog_post", regexp_matches("body", '<img src="media:([A-Za-z0-9_-]+)"', 'g') m
+    UNION SELECT m[1] FROM "page", regexp_matches("body", '<img src="media:([A-Za-z0-9_-]+)"', 'g') m`;
   return [...rows.map((r) => r.id), ...(await imagesInTemplates())];
 }
 
 export async function findMediaUses(id: string): Promise<MediaUse[]> {
-  const inBlocks = { blocks: { array_contains: [{ type: "image", mediaId: id }] } };
+  const inBody = { body: { contains: `<img src="media:${id}"` } };
   const select = { id: true, title: true };
   const [pages, posts, emails] = await Promise.all([
-    prisma.page.findMany({ where: inBlocks, select, orderBy: { title: "asc" } }),
-    prisma.blogPost.findMany({ where: { OR: [{ coverId: id }, inBlocks] }, select, orderBy: { title: "asc" } }),
+    prisma.page.findMany({ where: inBody, select, orderBy: { title: "asc" } }),
+    prisma.blogPost.findMany({ where: { OR: [{ coverId: id }, inBody] }, select, orderBy: { title: "asc" } }),
     templatesUsing(id),
   ]);
   return [
     ...pages.map((p) => ({ kind: "page" as const, ...p })),
     ...posts.map((p) => ({ kind: "post" as const, ...p })),
-    ...emails.map((t) => ({ kind: "email" as const, id: t.key, title: `${t.name} email${t.deleted ? " (deleted)" : ""}` })),
+    ...emails.map((t) => (t.campaign ? { kind: "campaign" as const, id: t.key, title: `${t.name} campaign` } : { kind: "email" as const, id: t.key, title: `${t.name} email${t.deleted ? " (deleted)" : ""}` })),
   ];
 }

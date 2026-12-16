@@ -2,31 +2,30 @@
 
 import type { ContentPage, ContentStatus } from "@/lib/content";
 import { ArticleEditor, ArticlePreview } from "./article";
-import { fromDraft, toDraft, type BlockDraft } from "./blocks-editor";
 import { ContentEditor } from "./content-editor";
 import { SeoFields, SlugSection } from "./seo-fields";
 
 interface Form {
   title: string;
   slug: string;
-  blocks: BlockDraft[];
+  body: string;
   status: ContentStatus;
   seoTitle: string;
   seoDescription: string;
 }
 
-const EMPTY: Form = { title: "", slug: "", blocks: [], status: "draft", seoTitle: "", seoDescription: "" };
+const EMPTY: Form = { title: "", slug: "", body: "", status: "draft", seoTitle: "", seoDescription: "" };
 
 const toForm = (p: ContentPage): Form => ({
   title: p.title,
   slug: p.slug,
-  blocks: p.blocks.map(toDraft),
+  body: p.body,
   status: p.status,
   seoTitle: p.seoTitle ?? "",
   seoDescription: p.seoDescription ?? "",
 });
 
-const toBody = (f: Form) => ({ ...f, slug: f.slug.trim(), blocks: f.blocks.map(fromDraft) });
+const toBody = (f: Form) => ({ ...f, slug: f.slug.trim() });
 
 export function PageEditor({ id }: { id: string | null }) {
   return (

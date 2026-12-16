@@ -8,7 +8,7 @@ import { config } from "../config.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import { emailSummary, summaryFields } from "./emails.js";
-import { LAYOUT, TRIGGERS, type Trigger } from "./templates.js";
+import { CAMPAIGN, LAYOUT, TRIGGERS, type Trigger } from "./templates.js";
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -16,6 +16,8 @@ const listSchema = z.object({
   q: z.string().trim().max(200).optional(),
   /** A template's key. */
   kind: z.string().max(60).optional(),
+  /** A campaign's id. */
+  campaign: z.string().max(60).optional(),
   status: z.enum(["queued", "failed", "sent", "delivered", "opened", "clicked", "bounced", "complained"]).optional(),
   sort: z.enum(["created"]).default("created"),
   dir: z.enum(["asc", "desc"]).default("desc"),
@@ -24,8 +26,15 @@ const statsSchema = z.object({ days: z.coerce.number().int().refine((n) => [7, 3
 
 /** "ana@example.com" → "a***@example.com" */
 const masked = (email: string | null) => email && email.replace(/^(.).*(?=@)/, "$1***");
-/** For roles that can't see orders: how an email went, but not who bought or what it said. */
+/** An email to an affiliate says nothing about a customer. A campaign says who is a customer, the others who bought something. */
+async function accessOf(role: string) {
+  const [orders, customers] = await Promise.all([can(role, "orders", "view"), can(role, "customers", "view")]);
+  return { orders, customers, sees: (e: { affiliateId: string | null; campaignId: string | null }) => Boolean(e.affiliateId) || (e.campaignId ? customers : orders) };
+}
+/** For roles that may not know: how an email went, but not who got it or what it said. */
 const withoutBuyer = <T extends ReturnType<typeof emailSummary>>(e: T) => ({ ...e, toEmail: masked(e.toEmail), subject: "", orderId: null, lastError: null });
+
+const place = (trigger: Trigger | typeof CAMPAIGN) => (trigger === CAMPAIGN ? TRIGGERS.length : TRIGGERS.indexOf(trigger));
 
 /** The log of emails to customers, and the numbers. */
 @Controller("marketing/emails")
@@ -33,18 +42,24 @@ export class EmailsController {
   @Get()
   @RequirePermission("marketing", "view")
   async list(@Query() query: unknown, @CurrentStaff() me: StaffContext) {
-    const { page, pageSize, q, kind, status, dir } = parse(listSchema, query);
-    const seesOrders = await can(me.user.role, "orders", "view");
+    const { page, pageSize, q, kind, campaign, status, dir } = parse(listSchema, query);
+    const access = await accessOf(me.user.role);
     const number = q && /^#?\d{1,9}$/.test(q) ? Number(q.replace("#", "")) : null;
     const where: Prisma.EmailMessageWhereInput = {
       ...(kind ? { kind } : {}),
+      ...(campaign ? { campaignId: campaign } : {}),
       ...(status ? { status: { in: status === "queued" ? ["QUEUED", "SENDING"] : [status.toUpperCase() as EmailStatus] } } : {}),
       ...(q
         ? {
             OR: [
               ...(number !== null ? [{ order: { number } }] : []),
               // Finding an address or a name would reveal it.
-              ...(seesOrders ? [{ toEmail: { contains: q, mode: "insensitive" as const } }, { subject: { contains: q, mode: "insensitive" as const } }] : [{ affiliateId: { not: null }, toEmail: { contains: q, mode: "insensitive" as const } }]),
+              {
+                AND: [
+                  { OR: [{ toEmail: { contains: q, mode: "insensitive" } }, { subject: { contains: q, mode: "insensitive" } }] },
+                  { OR: [{ affiliateId: { not: null } }, ...(access.customers ? [{ campaignId: { not: null } }] : []), ...(access.orders ? [{ campaignId: null }] : [])] },
+                ],
+              },
             ],
           }
         : {}),
@@ -55,7 +70,7 @@ export class EmailsController {
     ]);
     const items = rows.map(({ order, ...e }) => {
       const summary = { ...emailSummary(e), orderNumber: order?.number ?? null };
-      return seesOrders || e.affiliateId ? summary : withoutBuyer(summary);
+      return access.sees(e) ? summary : withoutBuyer(summary);
     });
     return { items, total, page, pages: Math.max(1, Math.ceil(total / pageSize)) };
   }
@@ -84,7 +99,7 @@ export class EmailsController {
                COUNT(e.id) FILTER (WHERE e.status IN ('FAILED', 'BOUNCED'))::int AS problems
         FROM days LEFT JOIN email_message e ON e."createdAt" >= starts AND e."createdAt" < ends
         GROUP BY day ORDER BY day`,
-      prisma.$queryRaw<{ kind: string; name: string; trigger: Trigger; deleted: boolean; waiting: number; sent: number; delivered: number; opened: number; clicked: number; bounced: number; complained: number; failed: number }[]>`
+      prisma.$queryRaw<{ kind: string; name: string; trigger: Trigger | typeof CAMPAIGN; deleted: boolean; waiting: number; sent: number; delivered: number; opened: number; clicked: number; bounced: number; complained: number; failed: number }[]>`
         SELECT t.key AS kind, t.name, t.trigger, t."deletedAt" IS NOT NULL AS deleted,
                COUNT(*) FILTER (WHERE status IN ('QUEUED', 'SENDING'))::int AS waiting,
                COUNT("sentAt")::int AS sent,
@@ -104,20 +119,19 @@ export class EmailsController {
       /** "console" = emails are printed in the server logs, not sent. `tracking` = Resend can report back. */
       mail: { driver: config.MAIL_DRIVER, tracking: Boolean(config.RESEND_WEBHOOK_SECRET) },
       byDay,
-      /** One row per template, in the order of the steps that send them. Deleted ones only if they were sent in this period. */
-      byKind: byKind.sort((a, b) => TRIGGERS.indexOf(a.trigger) - TRIGGERS.indexOf(b.trigger)),
+      /** One row per template, in the order of the steps that send them, then one for all campaigns. Deleted ones only if they were sent in this period. */
+      byKind: byKind.sort((a, b) => place(a.trigger) - place(b.trigger)),
     };
   }
 
   @Get(":id")
   @RequirePermission("marketing", "view")
   async get(@Param("id") id: string, @CurrentStaff() me: StaffContext) {
-    const email = await prisma.emailMessage.findUnique({ where: { id }, include: { order: { select: { number: true } }, template: { select: { name: true } } } });
+    const email = await prisma.emailMessage.findUnique({ where: { id }, include: { order: { select: { number: true } }, template: { select: { name: true } }, campaign: { select: { name: true } } } });
     if (!email) throw new NotFoundException({ code: "EMAIL_NOT_FOUND", message: "This email doesn't exist any more." });
-    // An email to an affiliate says nothing about a customer.
-    const seesOrders = Boolean(email.affiliateId) || (await can(me.user.role, "orders", "view"));
-    const summary = { ...emailSummary(email), orderNumber: email.order?.number ?? null };
-    /** `html` is null when the customer was erased, and for roles that can't see orders. */
-    return seesOrders ? { ...summary, html: email.html, contentHidden: false } : { ...withoutBuyer(summary), html: null, contentHidden: true };
+    const access = await accessOf(me.user.role);
+    const summary = { ...emailSummary(email), orderNumber: email.order?.number ?? null, campaignName: email.campaign?.name ?? null };
+    /** `html` is null when the customer was erased, and for roles that may not know who got it. */
+    return access.sees(email) ? { ...summary, html: email.html, contentHidden: false } : { ...withoutBuyer(summary), html: null, contentHidden: true };
   }
 }

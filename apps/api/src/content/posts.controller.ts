@@ -35,7 +35,7 @@ const toDetail = (p: BlogPost) => ({
   summary: p.summary,
   author: p.author,
   category: p.category,
-  blocks: p.blocks,
+  body: p.body,
   coverId: p.coverId,
   status: fromDbStatus(p.status),
   publishedAt: p.publishedAt,
@@ -142,7 +142,7 @@ export class PostsController {
         action === "publish"
           ? { status: "LIVE" as const, publishedAt: post.publishedAt && post.publishedAt <= now ? post.publishedAt : now }
           : { status: "DRAFT" as const };
-      const empty = action === "publish" && !(post.blocks as unknown[]).length;
+      const empty = action === "publish" && !post.body;
       // Matching on updatedAt leaves a post alone if someone saved it just now.
       const { count } = empty ? { count: 0 } : await prisma.blogPost.updateMany({ where: { id: post.id, updatedAt: post.updatedAt }, data: { ...data, updatedById: me.user.id } });
       if (!count) {
@@ -182,14 +182,13 @@ export class PostsController {
   }
 
   private async toData(input: z.output<typeof postSchema>, me: StaffContext, id?: string) {
-    await requireMedia([...imageIds(input.blocks), ...(input.coverId ? [input.coverId] : [])]);
+    await requireMedia([...imageIds(input.body), ...(input.coverId ? [input.coverId] : [])]);
     // "news" joins an existing "News" instead of starting a second category.
     const others = await prisma.blogPost.findMany({ where: { category: { not: null }, ...(id ? { id: { not: id } } : {}) }, distinct: ["category"], select: { category: true } });
     const same = others.find((o) => o.category?.toLowerCase() === input.category?.toLowerCase());
     return {
       ...input,
       category: same?.category ?? input.category,
-      blocks: input.blocks as Prisma.InputJsonValue,
       status: toDbStatus(input.status),
       publishedAt: input.publishedAt ?? (input.status === "live" ? new Date() : null),
       updatedById: me.user.id,

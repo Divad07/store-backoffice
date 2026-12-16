@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/module-placeholder";
+import { Suspense } from "react";
+import { CampaignList } from "./campaign-list";
 
 export const metadata: Metadata = { title: "Campaigns" };
 
 export default function CampaignsPage() {
-  return <ModulePlaceholder moduleKey="marketing" href="/marketing/campaigns" />;
+  return (
+    <Suspense>
+      <CampaignList />
+    </Suspense>
+  );
 }

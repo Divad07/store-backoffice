@@ -18,9 +18,10 @@ import { WebsiteController } from "./content/website.controller.js";
 import { CustomersController } from "./customers/customers.controller.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
 import { AffiliatesController } from "./marketing/affiliates.controller.js";
+import { CampaignsController } from "./marketing/campaigns.controller.js";
 import { EmailsController } from "./marketing/emails.controller.js";
 import { EmailQueue } from "./marketing/emails.js";
-import { EmailImagesController, ResendWebhookController } from "./marketing/public.controller.js";
+import { EmailImagesController, ResendWebhookController, UnsubscribeController } from "./marketing/public.controller.js";
 import { TemplatesController } from "./marketing/templates.controller.js";
 import { OrdersController } from "./orders/orders.controller.js";
 import { prisma } from "./prisma/prisma.js";
@@ -39,7 +40,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, WebsiteController, CustomersController, OrdersController, TemplatesController, EmailsController, AffiliatesController, EmailImagesController, ResendWebhookController],
+  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, WebsiteController, CustomersController, OrdersController, TemplatesController, EmailsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
   // Every route requires a signed-in, active staff member unless marked @Public().
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, EmailQueue],
 })

@@ -1,5 +1,5 @@
 /** The layout and emails that come with the back office: used until someone publishes their own text, and staff can always go back. */
-import type { TemplateText, Trigger } from "./templates.js";
+import type { CAMPAIGN, TemplateText, Trigger } from "./templates.js";
 
 const p = (text: string) => `<p style="margin:0 0 16px;">${text}</p>`;
 const heading = (text: string) => `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#16202a;">${text}</h1>`;
@@ -29,7 +29,7 @@ const HELLO = p("Hello {{customer_name}},");
 const HELLO_AFFILIATE = p("Hello {{affiliate_name}},");
 
 /** Where a new template starts when nothing is copied. */
-export const blankFor = (trigger: Trigger): TemplateText => ({ subject: "", html: body(trigger.startsWith("affiliate_") ? HELLO_AFFILIATE : HELLO, p("Write your message here.")) });
+export const blankFor = (trigger: Trigger | typeof CAMPAIGN): TemplateText => ({ subject: "", html: body(trigger.startsWith("affiliate_") ? HELLO_AFFILIATE : HELLO, p("Write your message here.")) });
 
 /** By template key. */
 export const ORIGINALS = {

@@ -5,10 +5,11 @@ import { z } from "zod";
 import { audit, clientInfo } from "../audit/audit.js";
 import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
 import { parse } from "../common/zod.js";
-import { emailsForExport } from "../marketing/emails.js";
+import { emailsForExport, eraseCampaignEmails } from "../marketing/emails.js";
 import { erasePersonalDetails, ordersForExport, ordersOf } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreName } from "../store/store-settings.js";
+import { consentSchema, subscribe, unsubscribe } from "./consent.js";
 import { changedFields, customerSchema, findCustomer, noteSchema, phoneSearch, rethrowEmail, saveCustomer, toDetail, toNote, toPersonalData, usedTags } from "./customers.js";
 
 const listSchema = z.object({
@@ -16,6 +17,8 @@ const listSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   q: z.string().trim().max(200).optional(),
   tag: z.string().optional(),
+  /** Whether they agreed to receive campaigns. */
+  subscribed: z.enum(["yes", "no"]).optional(),
   sort: z.enum(["newest", "name", "updated"]).default("newest"),
   // Left out = the usual direction for that column.
   dir: z.enum(["asc", "desc"]).optional(),
@@ -32,10 +35,11 @@ export class CustomersController {
   @Get()
   @RequirePermission("customers", "view")
   async list(@Query() query: unknown) {
-    const { page, pageSize, q, tag, sort, dir } = parse(listSchema, query);
+    const { page, pageSize, q, tag, subscribed, sort, dir } = parse(listSchema, query);
     const phone = q ? phoneSearch(q) : null;
     const where: Prisma.CustomerWhereInput = {
       ...(tag ? { tags: { has: tag } } : {}),
+      ...(subscribed ? { subscribedAt: subscribed === "yes" ? { not: null } : null } : {}),
       ...(q
         ? {
             OR: [
@@ -114,6 +118,7 @@ export class CustomersController {
       // Locked first, so no order can be placed for them while their details are being erased.
       await tx.$queryRaw`SELECT id FROM customer WHERE id = ${id} FOR UPDATE`;
       await erasePersonalDetails(tx, await findCustomer(tx, id));
+      await eraseCampaignEmails(tx, id);
       await tx.customer.delete({ where: { id } });
     });
     await audit({ action: "CUSTOMER_DELETED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id });
@@ -124,12 +129,23 @@ export class CustomersController {
   @RequirePermission("customers", "edit")
   async export(@Param("id") id: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
     const customer = await findCustomer(prisma, id);
-    const data = toPersonalData(customer, await ordersForExport(customer), await emailsForExport(ordersOf(customer)), await getStoreName());
+    const data = toPersonalData(customer, await ordersForExport(customer), await emailsForExport(id, ordersOf(customer)), await getStoreName());
     await audit({ action: "CUSTOMER_EXPORTED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id });
     return new StreamableFile(Buffer.from(JSON.stringify(data, null, 2), "utf8"), {
       type: "application/json; charset=utf-8",
       disposition: `attachment; filename="customer-${id}.json"`,
     });
+  }
+
+  /** Record that they agreed to receive campaigns, or don't want them any more. */
+  @Put(":id/consent")
+  @RequirePermission("customers", "edit")
+  async consent(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const input = parse(consentSchema, body);
+    await findCustomer(prisma, id);
+    const changed = await prisma.$transaction((tx) => (input.subscribed ? subscribe(tx, id, input.how, me.user.id) : unsubscribe(tx, id, "STAFF", me.user.id)));
+    if (changed) await audit({ action: input.subscribed ? "CUSTOMER_SUBSCRIBED" : "CUSTOMER_UNSUBSCRIBED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id });
+    return toDetail(await findCustomer(prisma, id));
   }
 
   /** Notes are saved on their own, so adding one never clashes with someone editing the customer. */

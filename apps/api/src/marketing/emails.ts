@@ -5,15 +5,17 @@
 import { ConflictException, Injectable, NotFoundException, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import type { EmailMessage, EmailStatus, Prisma } from "@prisma/client";
 import { config } from "../config.js";
+import { unsubscribe } from "../customers/consent.js";
 import { deliver, MailError } from "../mail/mailer.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
+import { startDueCampaigns, unsubscribeHeaders } from "./campaigns.js";
 
 // ---------- Reading ----------
 
 export const summaryFields = {
-  id: true, kind: true, orderId: true, affiliateId: true, toEmail: true, subject: true, status: true, resent: true, lastError: true, template: { select: { name: true } },
-  createdAt: true, sentAt: true, deliveredAt: true, openedAt: true, clickedAt: true, bouncedAt: true, complainedAt: true,
+  id: true, kind: true, orderId: true, affiliateId: true, campaignId: true, toEmail: true, subject: true, status: true, resent: true, lastError: true, template: { select: { name: true } },
+  createdAt: true, sentAt: true, deliveredAt: true, openedAt: true, clickedAt: true, bouncedAt: true, complainedAt: true, unsubscribedAt: true,
 } satisfies Prisma.EmailMessageSelect;
 type Summary = Prisma.EmailMessageGetPayload<{ select: typeof summaryFields }>;
 
@@ -21,8 +23,8 @@ type Summary = Prisma.EmailMessageGetPayload<{ select: typeof summaryFields }>;
 const shownStatus = (s: EmailStatus) => (s === "SENDING" ? "queued" : (s.toLowerCase() as Lowercase<Exclude<EmailStatus, "SENDING">>));
 
 export const emailSummary = (e: Summary) => ({
-  id: e.id, kind: e.kind, name: e.template.name, orderId: e.orderId, affiliateId: e.affiliateId, toEmail: e.toEmail, subject: e.subject, status: shownStatus(e.status), resent: e.resent, lastError: e.lastError,
-  createdAt: e.createdAt, sentAt: e.sentAt, deliveredAt: e.deliveredAt, openedAt: e.openedAt, clickedAt: e.clickedAt, bouncedAt: e.bouncedAt, complainedAt: e.complainedAt,
+  id: e.id, kind: e.kind, name: e.template.name, orderId: e.orderId, affiliateId: e.affiliateId, campaignId: e.campaignId, toEmail: e.toEmail, subject: e.subject, status: shownStatus(e.status), resent: e.resent, lastError: e.lastError,
+  createdAt: e.createdAt, sentAt: e.sentAt, deliveredAt: e.deliveredAt, openedAt: e.openedAt, clickedAt: e.clickedAt, bouncedAt: e.bouncedAt, complainedAt: e.complainedAt, unsubscribedAt: e.unsubscribedAt,
 });
 
 export async function emailsOfOrder(orderId: string) {
@@ -46,28 +48,24 @@ export async function resendEmail(tx: Prisma.TransactionClient, orderId: string,
 // ---------- GDPR ----------
 
 /** For a GDPR access request. */
-export function emailsForExport(orders: Prisma.OrderWhereInput) {
+export function emailsForExport(customerId: string, orders: Prisma.OrderWhereInput) {
   return prisma.emailMessage.findMany({
-    where: { order: orders },
+    where: { OR: [{ order: orders }, { customerId }] },
     orderBy: { createdAt: "asc" },
-    select: { toEmail: true, subject: true, text: true, createdAt: true, sentAt: true, deliveredAt: true, openedAt: true, clickedAt: true, bouncedAt: true, complainedAt: true },
+    select: { toEmail: true, subject: true, text: true, createdAt: true, sentAt: true, deliveredAt: true, openedAt: true, clickedAt: true, bouncedAt: true, complainedAt: true, unsubscribedAt: true },
   });
 }
 
 /** GDPR erasure: the dates stay for the statistics; who got it and what it said goes. What wasn't sent yet never will be. */
-export async function eraseEmails(tx: Prisma.TransactionClient, orderIds: string[]) {
-  await tx.emailMessage.deleteMany({ where: { orderId: { in: orderIds }, status: "QUEUED" } });
-  await tx.emailMessage.updateMany({
-    where: { orderId: { in: orderIds } },
-    data: { toEmail: null, subject: "", html: null, text: null, lastError: null, providerId: null },
-  });
+async function erase(tx: Prisma.TransactionClient, where: Prisma.EmailMessageWhereInput) {
+  await tx.emailMessage.deleteMany({ where: { ...where, status: "QUEUED" } });
+  await tx.emailMessage.updateMany({ where, data: { toEmail: null, subject: "", html: null, text: null, lastError: null, providerId: null } });
 }
-
+export const eraseEmails = (tx: Prisma.TransactionClient, orderIds: string[]) => erase(tx, { orderId: { in: orderIds } });
+/** The campaigns a customer got. */
+export const eraseCampaignEmails = (tx: Prisma.TransactionClient, customerId: string) => erase(tx, { customerId });
 /** The same when an affiliate is deleted. */
-export async function eraseAffiliateEmails(tx: Prisma.TransactionClient, affiliateId: string) {
-  await tx.emailMessage.deleteMany({ where: { affiliateId, status: "QUEUED" } });
-  await tx.emailMessage.updateMany({ where: { affiliateId }, data: { toEmail: null, subject: "", html: null, text: null, lastError: null, providerId: null } });
-}
+export const eraseAffiliateEmails = (tx: Prisma.TransactionClient, affiliateId: string) => erase(tx, { affiliateId });
 
 // ---------- Sending ----------
 
@@ -75,32 +73,42 @@ export async function eraseAffiliateEmails(tx: Prisma.TransactionClient, affilia
 const RETRY_MINUTES = [1, 5, 30, 120, 480];
 const POLL_MS = 10_000;
 const BATCH = 10;
+/** Resend accepts a few emails per second. Campaigns leave room for order emails and sign-in codes. */
+const CAMPAIGN_PAUSE_MS = 300;
 
-/** Take some emails that are due. Several API instances never take the same one. */
+/** Take some emails that are due, campaigns last: an order email doesn't wait for them. Several API instances never take the same one. */
 function claim() {
   // An email still "sending" after 5 minutes belonged to a server that stopped halfway; Resend ignores it if it did go out.
   return prisma.$queryRaw<EmailMessage[]>`
     UPDATE email_message SET status = 'SENDING', attempts = attempts + 1, "nextAttemptAt" = (now() AT TIME ZONE 'UTC') + interval '5 minutes'
     WHERE id IN (
       SELECT id FROM email_message WHERE status IN ('QUEUED', 'SENDING') AND "nextAttemptAt" <= (now() AT TIME ZONE 'UTC')
-      ORDER BY "createdAt" LIMIT ${BATCH}::int FOR UPDATE SKIP LOCKED
+      ORDER BY "campaignId" IS NOT NULL, "createdAt" LIMIT ${BATCH}::int FOR UPDATE SKIP LOCKED
     ) RETURNING *`;
 }
 
 /** "Formosa Goods" <no-reply@…>: the address we may send from, under the store's name. */
-function sender(storeName: string): string {
-  const address = /<([^>]+)>/.exec(config.MAIL_FROM)?.[1] ?? config.MAIL_FROM.trim();
+function sender(storeName: string, from = config.MAIL_FROM): string {
+  const address = /<([^>]+)>/.exec(from)?.[1] ?? from.trim();
   return `"${storeName.replace(/["\\<>\r\n]/g, "")}" <${address}>`;
 }
+
+export const campaignSender = (storeName: string) => sender(storeName, config.CAMPAIGN_MAIL_FROM || config.MAIL_FROM);
 
 async function sendOne(claimed: EmailMessage): Promise<void> {
   const { id, attempts } = claimed;
   // Read again: the customer may have been erased while earlier emails in the batch were sent.
-  const email = await prisma.emailMessage.findUnique({ where: { id } });
+  const email = await prisma.emailMessage.findUnique({ where: { id }, include: { customer: { select: { email: true, subscribedAt: true } } } });
   if (!email?.toEmail || !email.html || !email.text) return void (await prisma.emailMessage.deleteMany({ where: { id, status: "SENDING", toEmail: null } }));
+  const token = email.campaignId ? email.unsubscribeToken : null;
+  // Unsubscribed or got another address since the campaign started.
+  if (token && !(email.customer?.subscribedAt && email.customer.email === email.toEmail)) return void (await prisma.emailMessage.deleteMany({ where: { id, status: "SENDING", sentAt: null } }));
   try {
     const store = await getStoreSettings();
-    const providerId = await deliver({ id, to: email.toEmail, subject: email.subject, html: email.html, text: email.text, from: sender(store.name), replyTo: store.contactEmail ?? undefined });
+    const providerId = await deliver({
+      id, to: email.toEmail, subject: email.subject, html: email.html, text: email.text, replyTo: store.contactEmail ?? undefined,
+      ...(token ? { from: campaignSender(store.name), headers: unsubscribeHeaders(token) } : { from: sender(store.name) }),
+    });
     await prisma.emailMessage.updateMany({ where: { id, sentAt: null }, data: { sentAt: new Date() } });
     // An email erased meanwhile stays erased.
     await prisma.emailMessage.updateMany({ where: { id, toEmail: { not: null } }, data: { providerId, lastError: null } });
@@ -124,9 +132,15 @@ let stopped = false;
 async function run() {
   do {
     again = false;
-    for (let batch = await claim(); batch.length; batch = stopped ? [] : await claim()) {
+    while (!stopped) {
+      await startDueCampaigns();
+      const batch = await claim();
+      if (!batch.length) break;
       // One after the other: Resend only accepts a few per second.
-      for (const email of batch) await sendOne(email);
+      for (const email of batch) {
+        await sendOne(email);
+        if (email.campaignId && config.MAIL_DRIVER === "resend") await new Promise((done) => setTimeout(done, CAMPAIGN_PAUSE_MS));
+      }
     }
   } while (again && !stopped);
 }
@@ -178,14 +192,24 @@ const EVENTS = new Map<string, { status: EmailStatus; date?: DateField }>([
  * Record one webhook event. They can arrive twice or in the wrong order: the first date is kept, and the
  * status only moves forward. Emails we don't know, such as sign-in codes, are ignored.
  */
-export async function recordEvent(event: { type: string; at: Date; emailId?: string; providerId?: string; reason?: string }): Promise<void> {
+export async function recordEvent(event: { type: string; at: Date; emailId?: string; providerId?: string; reason?: string; temporary?: boolean }): Promise<void> {
   const known = EVENTS.get(event.type);
   const ids = [...(event.emailId ? [{ id: event.emailId }] : []), ...(event.providerId ? [{ providerId: event.providerId }] : [])];
   if (!known || !ids.length) return;
   const { status, date } = known;
   // Once the customer is erased nothing more is recorded.
   const where: Prisma.EmailMessageWhereInput = { OR: ids, toEmail: { not: null } };
-  if (date) await prisma.emailMessage.updateMany({ where: { AND: [where, { [date]: null }] }, data: { [date]: event.at } });
+  if (date) {
+    await prisma.$transaction(async (tx) => {
+      const first = { AND: [where, { [date]: null }] };
+      const email = await tx.emailMessage.findFirst({ where: first, select: { toEmail: true } });
+      const { count } = await tx.emailMessage.updateMany({ where: first, data: { [date]: event.at } });
+      // Whatever email it was about: no more campaigns to an address that doesn't work, or to someone who calls us spam.
+      if (!count || !email?.toEmail || !(status === "COMPLAINED" || (status === "BOUNCED" && !event.temporary))) return;
+      const customer = await tx.customer.findUnique({ where: { email: email.toEmail }, select: { id: true } });
+      if (customer) await unsubscribe(tx, customer.id, status);
+    });
+  }
   // "Failed" comes after Resend accepted it, so it does replace "sent".
   const earlier = status === "FAILED" ? (["QUEUED", "SENDING", "SENT"] as const) : IN_ORDER.slice(0, IN_ORDER.indexOf(status));
   const bad = status === "BOUNCED" || status === "FAILED";

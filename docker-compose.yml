@@ -43,6 +43,7 @@ services:
       LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
       MAIL_DRIVER: ${MAIL_DRIVER:-console}
       MAIL_FROM: ${MAIL_FROM:-Back Office <no-reply@example.com>}
+      CAMPAIGN_MAIL_FROM: ${CAMPAIGN_MAIL_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
       SMS_DRIVER: ${SMS_DRIVER:-console}

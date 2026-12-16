@@ -131,7 +131,7 @@ yet**: they open a page that says what they will do, and have no API or data. Su
 | E-commerce | Own menu items | | Discounts (needs Marketing access), Payments and Shipping (need Orders access) |
 | CRM | Customers | Customers | |
 | CRM | Support | | Support (whole module) |
-| Marketing | Marketing | Overview, Affiliates, Email templates, Email log | Campaigns, Promotions |
+| Marketing | Marketing | Overview, Campaigns, Affiliates, Email templates, Email log | Promotions |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
 | System | Reports | Google Analytics (sample numbers only) | Sales reports, Business analytics |
 | System | Settings | Store details, Staff, Roles and permissions, Audit log | |
@@ -192,11 +192,14 @@ The screen and the import share one set of rules, in [products.ts](apps/api/src/
 Pages, homepage banners, blog posts and a media library, under *Content*. Content *view* can look; *edit* can change things.
 
 - **Pages** (About, FAQ, policies) have a title, a web address (`/pages/<slug>`), SEO fields and a body
-  made of blocks: heading, text, list, question and answer, button, image. Blocks are plain text, never HTML;
-  the types are in [content.ts](apps/api/src/content/content.ts). An empty page can't go live.
+  written in a text editor ([text-editor.tsx](apps/web/src/app/(app)/content/text-editor.tsx), made with Tiptap): headings, bold
+  and so on, lists, quotes, links, buttons, lines and library images with a caption. It is saved as HTML with structure
+  but no styles, so the store decides how it looks; on save [content.ts](apps/api/src/content/content.ts) removes everything else.
+  Images are `<img src="media:<id>">`: whatever shows a body to customers has to fill in the address and the alt text. An empty page can't go live.
+  The `blocks` columns hold the text from before the text editor, as a copy that nothing reads.
 - **Banners** have a title, text, an optional button and one image (same rules as product images).
   Staff set the order they show in.
-- **Blog posts** have the same blocks and SEO fields as pages, plus a summary, author, category (such as
+- **Blog posts** have the same text editor and SEO fields as pages, plus a summary, author, category (such as
   Articles or News), cover image and publish date. Their address is `/blog/<slug>`. A live post with a
   publish date in the future is *scheduled*: nothing runs at that moment, so whatever shows posts to
   customers must check `status = LIVE` **and** `publishedAt <= now`. Several posts can be published, moved
@@ -211,7 +214,7 @@ Pages, homepage banners, blog posts and a media library, under *Content*. Conten
   addresses and titles are private. The logo, default SEO texts and social links can be added to the same row and screen later.
 - Pages, banners and posts are draft or live. Like products, a save is refused if someone else changed it in the
   meantime, and creating, changing and deleting are in the audit log.
-- Button links must start with `/`, `https://`, `http://`, `mailto:` or `tel:`.
+- Links and buttons must start with `/`, `https://`, `http://`, `mailto:` or `tel:`.
 
 There is no customer-facing store yet, so *live* content isn't public anywhere: the routes under
 `/api/content` are for signed-in staff only.
@@ -227,7 +230,7 @@ Contact details, addresses, tags, internal notes, and GDPR export and delete, un
 - **Tags** are free text, up to 20 per customer; the list can be filtered by tag.
 - **Notes** show who wrote them and when. They are saved on their own, apart from the customer.
 - **Export data** downloads everything held about one person as JSON, notes included, without staff names.
-  Their orders and the emails about them are included. Add tickets and consent to `toPersonalData` in [customers.ts](apps/api/src/customers/customers.ts) when they exist.
+  Their orders, emails and marketing consent are included. Add tickets to `toPersonalData` in [customers.ts](apps/api/src/customers/customers.ts) when they exist.
 - **Delete** erases the customer, addresses and notes for good. Their orders stay for the accounts, without name, contact details,
   address or notes. It is refused while an order is still open. The audit log records customers by id only,
   never by name or contact details, so nothing personal stays behind there. Database backups are not changed.
@@ -271,8 +274,10 @@ Emails to customers about their orders, an HTML template editor, tracking and st
   renamed and switched off. What was sent stays in the log.
 - **Queue.** An email is saved in the same transaction as the order change, sent in the background, and tried again after 1, 5,
   30, 120 and 480 minutes if Resend can't be reached. An order never fails because of its email.
-- **Template editor.** Subject and HTML beside a live preview (desktop, mobile, plain text), fields to click in, a test email to
+- **Template editor.** Subject and text beside a live preview (desktop, mobile, plain text), fields to click in, a test email to
   yourself, drafts, and a history to go back to. One shared layout holds the header, footer and colours of every email.
+  - The text is written in a visual editor ([visual-editor.tsx](apps/web/src/app/(app)/marketing/templates/visual-editor.tsx)), or as HTML. Campaigns use the
+    same one. The layout can only be edited as HTML.
   - `{{customer_name}}` is replaced; `{{#carrier}}…{{/carrier}}` is left out when the field is empty. The fields depend on what sends the email
     and are in [templates.ts](apps/api/src/marketing/templates.ts), the original texts in [defaults.ts](apps/api/src/marketing/defaults.ts).
   - A misspelled or unfinished field can't be published. Values are escaped, and scripts, forms and frames are always removed.
@@ -295,6 +300,32 @@ With `MAIL_DRIVER=console` emails are only printed in the api logs, and the Mark
    `RESEND_WEBHOOK_SECRET`. Without it emails are sent, but not tracked.
 
 Open rates are approximate, because some email apps open messages automatically.
+
+## What's built: campaigns
+
+News and offers by email to groups of customers who agreed to receive them, under *Marketing → Campaigns*. Marketing *view* can look;
+*edit* can write and send. The rules are in [campaigns.ts](apps/api/src/marketing/campaigns.ts) and [consent.ts](apps/api/src/customers/consent.ts).
+
+- **Consent first.** Nobody is subscribed until staff with Customers *edit* record on the customer's page that they agreed, and how. Existing
+  customers start as not subscribed. Every change is kept with its date and reason, as proof, and is part of the data export.
+- **The subscription ends** when the customer unsubscribes, their email address changes, an email to them bounces for good, or they mark one
+  as spam. The last two need the Resend webhook. Emails about their own orders still go out.
+- **Unsubscribing** works without signing in: with the link under every campaign, which staff can't remove, or the button in the customer's
+  email app. The link opens a page with a button, because mail scanners open every link.
+- **Audience.** By tag (any of the chosen ones) and by orders: ever, never, in the last so many days, or not any more. It is decided when the
+  campaign starts, not when it is scheduled.
+- **Sending.** Now, or at a chosen time up to a year ahead. A scheduled campaign can be cancelled, and one on its way can be stopped, but emails that
+  were sent can't be called back. A sent campaign can't be changed or deleted, only copied.
+- **Speed.** About 3 emails per second at most, so 1,000 customers take at least 5 minutes. Order emails go first. Check the daily and monthly
+  limits of your Resend plan before a large campaign: emails over the limit are tried again for about 10 hours, and then fail.
+- **Numbers.** Sent, delivered, opened, clicked, unsubscribed, problems, and the orders placed within 7 days after a click. Clicks on the
+  unsubscribe link don't count as clicks.
+
+Before the first real campaign, besides [sending real emails](#sending-real-emails): fill in the address in *Settings → Store details*, which
+many countries require in marketing emails, and set `CAMPAIGN_MAIL_FROM` to an address on its own subdomain (such as
+`news@news.example.com`, verified in Resend with click tracking on), so spam complaints are less likely to affect order emails.
+
+Not built: signing up by customers themselves (it needs the store website), and recording consent for many customers at once.
 
 ## What's built: affiliates
 
@@ -352,9 +383,9 @@ apps/
     src/audit/                 Audit log writer and listing
     src/catalog/               Products, variants, images, categories, inventory, CSV import and export
     src/content/               Pages, banners, blog posts and the media library
-    src/customers/             Customers, addresses, tags, notes, GDPR export and delete
+    src/customers/             Customers, addresses, tags, notes, marketing consent, GDPR export and delete
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
-    src/marketing/             Emails: templates, queue, log, Resend webhook; affiliates and their commission
+    src/marketing/             Emails: templates, queue, log, Resend webhook; campaigns; affiliates and their commission
     src/dashboard/             Dashboard summary (real sales and low stock, sample support tickets)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
@@ -363,6 +394,7 @@ apps/
     src/app/api/[...path]/     Same-origin proxy to the API (keeps cookies first-party)
     src/app/(auth)/            Login, forgot and reset password
     src/app/setup-2fa/         First-time two-step sign-in setup
+    src/app/unsubscribe/       For customers: the link in campaigns, works without signing in
     src/app/(app)/             Signed-in screens: dashboard, modules, profile, settings
     src/components/            App shell, session provider (idle timer), UI parts
 ```
@@ -460,6 +492,16 @@ cd apps/api
 API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:affiliates
 ```
 
+### Running the end-to-end campaigns test
+
+Like the affiliates test, with one more setting for the API, `CAMPAIGN_MAIL_FROM=news@news.example.com`, against a **throwaway** database
+with no orders, products, customers or campaigns:
+
+```bash
+cd apps/api
+API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:campaigns
+```
+
 ### Running the end-to-end emails test
 
 Against a **throwaway** database with no orders. The test plays the part of Resend on port 4599, so the API has to run outside Docker,
@@ -481,32 +523,11 @@ Set `MAIL_DRIVER=resend` and `RESEND_API_KEY` to send real email.
 For production: put HTTPS in front of the `web` container, set `PUBLIC_URL=https://…`,
 use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 
-## Planned: campaigns
-
-**Not built yet.** Phase 1, the [marketing emails](#whats-built-marketing-emails), and phase 2, the [affiliates](#whats-built-affiliates),
-are done; campaigns reuse the queue, tracking and templates.
-
-### Phase 3: campaigns
-
-- **Consent first.** When and how each customer agreed, and an unsubscribe link in every campaign. Existing customers start as
-  not subscribed.
-- **Campaigns.** Choose an audience by tag or order history, write, test, then send or schedule.
-- Bounced addresses, spam complaints and unsubscribes are skipped automatically.
-
-### Statistics
-
-| Area | Numbers |
-|---|---|
-| Campaigns | Delivered, clicks, unsubscribes, orders within 7 days of a click |
-
-Campaigns should go out from their own subdomain, so spam complaints about them are less likely to affect order emails.
-
 ## Next steps (from the roadmap)
 
 1. Stripe payments, shipping labels and invoices for orders.
-2. Campaigns: see [the plan](#planned-campaigns).
-3. Discount codes, basic sales reports.
-4. More content: navigation menus, scheduled publishing for pages and banners.
+2. Discount codes, basic sales reports.
+3. More content: navigation menus, scheduled publishing for pages and banners.
 
 The other planned screens in [the menu](#the-menu) (such as Payments and Shipping) have no place in this order yet.
 

@@ -33,18 +33,12 @@ let r = await owner("GET", "/content/pages");
 if (r.json?.length !== 0 || (await owner("GET", "/content/banners")).json?.length !== 0) throw new Error("There is content already. Run this against a throwaway database.");
 
 // --- Pages ---
-const blocks = [
-  { type: "heading", text: "Who we are" },
-  { type: "text", text: "First paragraph.\r\n\r\n<script>alert(1)</script>" },
-  { type: "list", items: ["One", "Two"] },
-  { type: "question", question: "Do you ship?", answer: "Yes." },
-  { type: "button", label: "Contact", link: "/pages/contact" },
-];
-const about = { title: "About Üs", slug: "", blocks, status: "live", seoTitle: "", seoDescription: "Our story" };
+const body = '<h2>Who we are</h2><p>First <strong>paragraph</strong>.<br />A &lt;tag&gt;</p><ul><li><p>One</p></li></ul><h3>Do you ship?</h3><p><a href="https://example.com">Yes</a></p><a class="button" href="/pages/contact">Contact</a>';
+const about = { title: "About Üs", slug: "", body, status: "live", seoTitle: "", seoDescription: "Our story" };
 r = await owner("POST", "/content/pages", about);
 let page = r.json;
-ok(r.status === 201 && page.slug === "about-us" && page.blocks.length === 5 && page.blocks[1].text.startsWith("First paragraph.\n\n<script>") && page.seoTitle === null, "A page is created with every block type, kept as plain text", r.json);
-r = await owner("POST", "/content/pages", { title: "About us", blocks: [], status: "draft" });
+ok(r.status === 201 && page.slug === "about-us" && page.body === body && page.seoTitle === null, "A page is created, and its formatting kept", r.json);
+r = await owner("POST", "/content/pages", { title: "About us", body: "", status: "draft" });
 const draft = r.json;
 ok(draft?.slug === "about-us-2", "A second page with the same title gets its own address", r.json);
 r = await owner("PUT", `/content/pages/${draft.id}`, { ...draft, slug: "about-us" });
@@ -55,12 +49,15 @@ const badPage = async (patch, label) => {
   ok(res.status === 400, label, res.json);
 };
 await badPage({ title: " " }, "A page without a title is refused");
-await badPage({ blocks: [] }, "An empty page can't go live");
-await badPage({ blocks: [{ type: "html", text: "x" }] }, "An unknown block type is refused");
-await badPage({ blocks: [{ type: "text", text: " " }] }, "An empty block is refused");
+await badPage({ body: "" }, "An empty page can't go live");
+await badPage({ body: "<p> </p><p>&nbsp;</p>" }, "A page with only empty lines can't go live");
+await badPage({ body: undefined }, "A page without a body is refused, not emptied");
+await badPage({ body: '<figure><img src="https://evil.example/x.png"></figure>' }, "An image from elsewhere is refused");
 for (const link of ["javascript:alert(1)", "//evil.example", "/\\evil.example", "data:text/html,x", "shop"]) {
-  await badPage({ blocks: [{ type: "button", label: "Go", link }] }, `The link ${link} is refused`);
+  await badPage({ body: `<p><a href="${link}">Go</a></p>` }, `The link ${link} is refused`);
 }
+r = await owner("POST", "/content/pages", { title: "Cleaned", status: "draft", body: '<p style="color:red" onclick="x()" class="x">Hi<script>alert(1)</script></p><iframe src="/x"></iframe><a class="button x" href="/a" target="_blank">Go</a><figure><figcaption></figcaption></figure>' });
+ok(r.json?.body === '<p>Hi</p><a class="button" href="/a">Go</a><figure></figure>', "Scripts, styles and anything else the editor doesn't make are removed", r.json);
 
 const first = page.updatedAt;
 r = await owner("PUT", `/content/pages/${page.id}`, { ...page, title: "About the shop", status: "draft" });
@@ -110,16 +107,16 @@ r = await owner("GET", `/content/media/${media.id}/thumb`);
 ok(r.status === 200 && r.headers.get("content-type") === "image/webp" && r.bytes.subarray(8, 12).toString() === "WEBP", "A small preview is made for lists");
 
 // --- Blog posts ---
-const image = { type: "image", mediaId: media.id, caption: "Our shirt" };
-const article = { title: "Linen care", summary: "Wash cool", author: "Sam", category: "Articles", coverId: null, blocks: [blocks[0], image], status: "live", publishedAt: null };
+const image = `<figure><img src="media:${media.id}" /><figcaption>Our shirt</figcaption></figure>`;
+const article = { title: "Linen care", summary: "Wash cool", author: "Sam", category: "Articles", coverId: null, body: body + image, status: "live", publishedAt: null };
 r = await owner("POST", "/content/posts", article);
 let post = r.json;
 ok(r.status === 201 && post.slug === "linen-care" && Math.abs(Date.now() - new Date(post.publishedAt)) < 60_000, "A live post without a date is published now", r.json);
 const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
-r = await owner("POST", "/content/posts", { ...article, title: "Coming soon", category: "articles", coverId: media.id, blocks: [blocks[0]], publishedAt: tomorrow });
+r = await owner("POST", "/content/posts", { ...article, title: "Coming soon", category: "articles", coverId: media.id, body, publishedAt: tomorrow });
 const soon = r.json;
 ok(soon?.publishedAt === tomorrow && soon.category === "Articles", "A post can be scheduled; a category ignores capitals", r.json);
-r = await owner("POST", "/content/posts", { title: "Idea", category: "%", blocks: [], status: "draft" });
+r = await owner("POST", "/content/posts", { title: "Idea", category: "%", body: "", status: "draft" });
 const idea = r.json;
 ok(idea?.publishedAt === null && idea.category === "%", "A draft needs no content or date", r.json);
 const posts = async (query) => (await owner("GET", `/content/posts?${query}`)).json?.items.map((x) => x.title).join();
@@ -135,14 +132,14 @@ ok(r?.changed === 2 && r.skipped === 0 && (await posts("status=live")) === "", "
 r = await bulk("publish", post.id);
 ok(r?.changed === 1 && (await owner("GET", `/content/posts/${post.id}`)).json.publishedAt === post.publishedAt, "Publishing again keeps the first publish date", r);
 post = (await owner("GET", `/content/posts/${post.id}`)).json;
-const extra = (await owner("POST", "/content/posts", { title: "Extra", blocks: [], status: "draft" })).json;
+const extra = (await owner("POST", "/content/posts", { title: "Extra", body: "", status: "draft" })).json;
 r = await bulk("delete", extra.id, "gone");
 ok(r?.changed === 1 && (await owner("GET", `/content/posts/${extra.id}`)).status === 404, "Posts can be deleted in bulk", r);
 ok((await owner("GET", "/content/posts/categories")).json?.join() === "%,Articles", "Categories in use are listed");
 const badPost = async (patch, label) => ok([400, 409].includes((await owner("POST", "/content/posts", { ...article, ...patch })).status), label);
-await badPost({ blocks: [] }, "An empty post can't be published");
+await badPost({ body: "" }, "An empty post can't be published");
 await badPost({ coverId: "nope" }, "A cover that isn't in the library is refused");
-await badPost({ blocks: [{ type: "image", mediaId: "nope" }] }, "A block with an unknown image is refused");
+await badPost({ body: '<figure><img src="media:nope" /></figure>' }, "A text with an unknown image is refused");
 await badPost({ publishedAt: "soon" }, "A date that isn't a date is refused");
 await badPost({ slug: "coming-soon" }, "Two posts can't share an address");
 const firstPost = post.updatedAt;
@@ -152,7 +149,7 @@ r = await owner("PUT", `/content/posts/${post.id}`, { ...post, updatedAt: firstP
 ok(r.status === 409 && r.json?.code === "CONTENT_CHANGED", "Saving over a newer post is refused", r.json);
 
 // --- Images in use ---
-const withImage = (await owner("POST", "/content/pages", { title: "Gallery", blocks: [image], status: "live" })).json;
+const withImage = (await owner("POST", "/content/pages", { title: "Gallery", body: image, status: "live" })).json;
 r = await owner("GET", `/content/media/${media.id}`);
 ok(r.json?.uses.map((u) => u.title).sort().join() === "Coming soon,Gallery,Linen care guide", "An image lists the pages and posts using it, as cover or in the text", r.json?.uses);
 r = await owner("DELETE", `/content/media/${media.id}`);
@@ -170,7 +167,7 @@ ok(r.json?.deleted === 2 && r.json.kept === 1 && (await names("")) === "Shirt", 
 ok((await owner("GET", `/content/media/${spare[0].id}/thumb`)).status === 404, "A deleted image has no preview either");
 
 // --- Permissions ---
-ok((await marketer("POST", "/content/pages", { title: "Promo", blocks: [], status: "draft" })).status === 201, "A marketer can add content");
+ok((await marketer("POST", "/content/pages", { title: "Promo", body: "", status: "draft" })).status === 201, "A marketer can add content");
 const roleUpdate = (content) => owner("GET", "/roles").then(() => owner("PUT", "/roles/SUPPORT_AGENT", { permissions: { dashboard: "view", catalog: "view", content, orders: "edit", customers: "edit", marketing: "none", support: "edit", reports: "none", settings: "none" } }));
 // --- Website settings ---
 let site = (await owner("GET", "/content/website")).json;

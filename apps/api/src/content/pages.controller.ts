@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Req } from "@nestjs/common";
-import type { Page, Prisma } from "@prisma/client";
+import type { Page } from "@prisma/client";
 import type { Request } from "express";
 import { audit, clientInfo } from "../audit/audit.js";
 import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
@@ -12,7 +12,7 @@ const toDetail = (p: Page) => ({
   id: p.id,
   title: p.title,
   slug: p.slug,
-  blocks: p.blocks,
+  body: p.body,
   status: fromDbStatus(p.status),
   seoTitle: p.seoTitle,
   seoDescription: p.seoDescription,
@@ -43,12 +43,12 @@ export class PagesController {
   @RequirePermission("content", "edit")
   async create(@Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
     const input = parse(pageSchema, body);
-    await requireMedia(imageIds(input.blocks));
+    await requireMedia(imageIds(input.body));
     const slug = input.slug
       ? await this.checkSlug(input.slug)
       : await freeSlug(input.title, "page", (base) => prisma.page.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } }));
     const page = await prisma.page
-      .create({ data: { ...input, slug, blocks: input.blocks as Prisma.InputJsonValue, status: toDbStatus(input.status), updatedById: me.user.id } })
+      .create({ data: { ...input, slug, status: toDbStatus(input.status), updatedById: me.user.id } })
       .catch(rethrowSlug(slug, "another page"));
     await audit({ action: "PAGE_CREATED", actorId: me.user.id, ...clientInfo(req.headers), targetId: page.id, metadata: { name: page.title, status: input.status } });
     return toDetail(page);
@@ -61,12 +61,12 @@ export class PagesController {
     const input = parse(pageSchema, body);
     const { updatedAt } = parse(versionSchema, body);
     const current = await this.find(id);
-    await requireMedia(imageIds(input.blocks));
+    await requireMedia(imageIds(input.body));
     const slug = input.slug ? await this.checkSlug(input.slug, id) : current.slug;
     const { count } = await prisma.page
       .updateMany({
         where: { id, updatedAt: new Date(updatedAt) },
-        data: { ...input, slug, blocks: input.blocks as Prisma.InputJsonValue, status: toDbStatus(input.status), updatedById: me.user.id },
+        data: { ...input, slug, status: toDbStatus(input.status), updatedById: me.user.id },
       })
       .catch(rethrowSlug(slug, "another page"));
     if (!count) throw changedConflict(current.title);

@@ -11,6 +11,15 @@ export interface Address {
   country: string;
 }
 export interface Note { id: string; text: string; author: string | null; createdAt: string }
+export interface Consent {
+  id: string;
+  subscribed: boolean;
+  reason: "staff" | "link" | "bounced" | "complained" | "email_changed";
+  /** How they agreed. */
+  note: string | null;
+  by: string | null;
+  createdAt: string;
+}
 interface CustomerBase {
   id: string;
   name: string;
@@ -25,6 +34,10 @@ export interface Customer extends CustomerBase {
   addresses: Address[];
   /** Newest first. */
   notes: Note[];
+  /** Since when they agree to receive campaigns, or null. */
+  subscribedAt: string | null;
+  /** Newest first. */
+  consents: Consent[];
 }
 /** A row in the list, with the place of the default address. */
 export interface CustomerSummary extends CustomerBase { city: string | null; country: string | null }

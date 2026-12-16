@@ -14,7 +14,7 @@ import { useList } from "@/lib/use-list";
 import { formatDateTime } from "@/lib/utils";
 import { EmailBadge, MarketingHeading } from "../marketing-heading";
 
-const FILTERS = ["q", "kind", "status"] as const;
+const FILTERS = ["q", "kind", "status", "campaign"] as const;
 
 const COLUMNS: Column<LoggedEmail>[] = [
   {
@@ -43,6 +43,7 @@ export function EmailList() {
   const { me } = useSession();
   const allowed = canView(me.permissions, "marketing");
   const seesOrders = canView(me.permissions, "orders");
+  const seesCustomers = canView(me.permissions, "customers");
   const list = useList<LoggedEmail>({ path: "/marketing/emails", endpoint: "/marketing/emails", filters: FILTERS, enabled: allowed });
   const { value, go, error } = list;
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
@@ -57,20 +58,22 @@ export function EmailList() {
   return (
     <div className="space-y-5">
       <MarketingHeading current="/marketing/emails" />
-      {!seesOrders && <Alert>Your role can&apos;t see orders, so the addresses and contents of emails to customers are hidden.</Alert>}
+      {!seesOrders && <Alert>Your role can&apos;t see orders, so the addresses and contents of emails about orders are hidden.</Alert>}
+      {value("campaign") && <Alert>Only the emails of one campaign. <Link href={`/marketing/campaigns/${value("campaign")}`} className="font-medium underline">Back to the campaign</Link></Alert>}
       {error != null && <Alert tone="error">{emailError(error, "The emails couldn't load. Try again.")}</Alert>}
       <DataTable
         list={list}
         columns={COLUMNS}
         defaultSort="created"
         noun="email"
-        searchLabel={seesOrders ? "Search by address, subject or order number" : "Search by order number or affiliate address"}
+        searchLabel={seesOrders ? "Search by address, subject or order number" : seesCustomers ? "Search campaigns by address, or by order number" : "Search by order number or affiliate address"}
         filters={
           <>
             <Select aria-label="Email" value={value("kind")} onChange={(e) => go({ kind: e.target.value })} className="w-auto min-w-[150px] max-sm:flex-1">
               <option value="">Any email</option>
               {templates.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-              {templates.length > 0 && value("kind") && !templates.some((t) => t.key === value("kind")) && <option value={value("kind")}>Deleted email</option>}
+              <option value="campaign">Campaigns</option>
+              {templates.length > 0 && value("kind") && value("kind") !== "campaign" && !templates.some((t) => t.key === value("kind")) && <option value={value("kind")}>Deleted email</option>}
             </Select>
             <Select aria-label="Status" value={value("status")} onChange={(e) => go({ status: e.target.value })} className="w-auto min-w-[150px] max-sm:flex-1">
               <option value="">Any status</option>
@@ -80,7 +83,7 @@ export function EmailList() {
         }
         empty={
           <EmptyState title="No emails yet">
-            Emails to customers about their orders, and to affiliates, show up here. <Link href="/marketing/templates" className="font-medium text-primary hover:underline">Choose which ones to send</Link>
+            Emails to customers about their orders, to affiliates, and campaigns show up here. <Link href="/marketing/templates" className="font-medium text-primary hover:underline">Choose which ones to send</Link>
           </EmptyState>
         }
       />
