@@ -12,7 +12,7 @@ import { getStoreSettings } from "../store/store-settings.js";
 // ---------- Reading ----------
 
 export const summaryFields = {
-  id: true, kind: true, orderId: true, toEmail: true, subject: true, status: true, resent: true, lastError: true, template: { select: { name: true } },
+  id: true, kind: true, orderId: true, affiliateId: true, toEmail: true, subject: true, status: true, resent: true, lastError: true, template: { select: { name: true } },
   createdAt: true, sentAt: true, deliveredAt: true, openedAt: true, clickedAt: true, bouncedAt: true, complainedAt: true,
 } satisfies Prisma.EmailMessageSelect;
 type Summary = Prisma.EmailMessageGetPayload<{ select: typeof summaryFields }>;
@@ -21,7 +21,7 @@ type Summary = Prisma.EmailMessageGetPayload<{ select: typeof summaryFields }>;
 const shownStatus = (s: EmailStatus) => (s === "SENDING" ? "queued" : (s.toLowerCase() as Lowercase<Exclude<EmailStatus, "SENDING">>));
 
 export const emailSummary = (e: Summary) => ({
-  id: e.id, kind: e.kind, name: e.template.name, orderId: e.orderId, toEmail: e.toEmail, subject: e.subject, status: shownStatus(e.status), resent: e.resent, lastError: e.lastError,
+  id: e.id, kind: e.kind, name: e.template.name, orderId: e.orderId, affiliateId: e.affiliateId, toEmail: e.toEmail, subject: e.subject, status: shownStatus(e.status), resent: e.resent, lastError: e.lastError,
   createdAt: e.createdAt, sentAt: e.sentAt, deliveredAt: e.deliveredAt, openedAt: e.openedAt, clickedAt: e.clickedAt, bouncedAt: e.bouncedAt, complainedAt: e.complainedAt,
 });
 
@@ -61,6 +61,12 @@ export async function eraseEmails(tx: Prisma.TransactionClient, orderIds: string
     where: { orderId: { in: orderIds } },
     data: { toEmail: null, subject: "", html: null, text: null, lastError: null, providerId: null },
   });
+}
+
+/** The same when an affiliate is deleted. */
+export async function eraseAffiliateEmails(tx: Prisma.TransactionClient, affiliateId: string) {
+  await tx.emailMessage.deleteMany({ where: { affiliateId, status: "QUEUED" } });
+  await tx.emailMessage.updateMany({ where: { affiliateId }, data: { toEmail: null, subject: "", html: null, text: null, lastError: null, providerId: null } });
 }
 
 // ---------- Sending ----------

@@ -12,7 +12,7 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { PageHeader, PageMessage, RecordSkeleton, Segmented } from "@/components/ui/page";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
-import { emailError, TRIGGERS, type Preview, type Template, type TemplateText, type Trigger } from "@/lib/emails";
+import { emailError, toAffiliate, TRIGGERS, type Preview, type Template, type TemplateText, type Trigger } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { cn, formatDateTime } from "@/lib/utils";
@@ -255,7 +255,7 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
             </div>
 
             <div className="min-w-0 space-y-6 xl:sticky xl:top-20">
-              <PreviewPanel preview={preview} error={previewError} problems={problems} />
+              <PreviewPanel sample={toAffiliate(saved.trigger) ? "affiliate" : "order"} preview={preview} error={previewError} problems={problems} />
             </div>
           </div>
 
@@ -297,13 +297,13 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
   );
 }
 
-function PreviewPanel({ preview, error, problems }: { preview: Preview | null; error: string | null; problems: string[] }) {
+function PreviewPanel({ sample, preview, error, problems }: { sample: "order" | "affiliate"; preview: Preview | null; error: string | null; problems: string[] }) {
   const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("desktop");
   return (
     <Panel>
       <PanelHeader
         title="Preview"
-        description="With a made-up order"
+        description={`With a made-up ${sample}`}
         action={<Segmented label="Preview as" options={VIEWS} value={view} onChange={setView} />}
       />
       <div className="space-y-3 p-5 pt-3">

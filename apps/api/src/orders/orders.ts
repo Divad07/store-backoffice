@@ -5,6 +5,7 @@ import { z } from "zod";
 import { moneyText } from "../catalog/products.js";
 import { lockProducts, moveStock } from "../catalog/stock.js";
 import { addressFields, contactFields, optionalText } from "../customers/customers.js";
+import { commissionOf, percentOf, requireAffiliate } from "../marketing/commission.js";
 import { eraseEmails } from "../marketing/emails.js";
 import { prisma } from "../prisma/prisma.js";
 
@@ -46,7 +47,10 @@ export function orderSchema(digits: number) {
         .max(MAX_ITEMS, `An order can have up to ${MAX_ITEMS} lines`)
         .refine((items) => new Set(items.map((i) => i.variantId)).size === items.length, "A product is listed twice"),
       shippingCost: moneyOrZero(digits, "the shipping cost"),
+      /** On top of what an affiliate's code gives. */
       discount: moneyOrZero(digits, "the discount"),
+      /** With the discount on the screen, so nobody quotes one total and saves another. */
+      affiliate: z.object({ code: z.string().trim().toUpperCase().min(1).max(40), discountRate: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/, "The discount isn't a number") }).nullish(),
     })
     .refine((o) => o.email || o.phone, { message: "Enter an email address or a phone number", path: ["email"] });
 }
@@ -66,6 +70,7 @@ const orderInclude = {
   items: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: { variant: { select: { productId: true } } } },
   refunds: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { createdBy: { select: { name: true } } } },
   notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { author: { select: { name: true } } } },
+  affiliateSale: { include: { affiliate: { select: { id: true, code: true } } } },
 } satisfies Prisma.OrderInclude;
 export type FullOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
@@ -119,6 +124,8 @@ export function toDetail(o: FullOrder) {
     cancelledAt: o.cancelledAt,
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
+    /** Whose code was used. `code` is null once that affiliate was deleted. */
+    affiliate: o.affiliateSale && o.affiliateSale.affiliate,
     items: o.items.map((i) => ({
       id: i.id,
       productId: i.variant?.productId ?? null,
@@ -162,7 +169,10 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
     subtotal = subtotal.plus(v.price.times(quantity));
     items.push({ variantId, title: v.product.title, sku: v.sku, optionValues: v.optionValues, unitPrice: v.price, quantity, sortOrder });
   }
-  const total = subtotal.plus(input.shippingCost).minus(input.discount);
+  const digits = digitsOf(currency);
+  const affiliate = input.affiliate ? await requireAffiliate(tx, input.affiliate) : null;
+  const discount = affiliate ? input.discount.plus(percentOf(subtotal, affiliate.discountRate, digits)) : input.discount;
+  const total = subtotal.plus(input.shippingCost).minus(discount);
   if (total.isNegative()) throw new BadRequestException({ code: "DISCOUNT_TOO_HIGH", message: "The discount is more than the order costs." });
   if (subtotal.plus(input.shippingCost).greaterThan(99_999_999_999)) {
     throw new BadRequestException({ code: "TOTAL_TOO_HIGH", message: "This order is too large. Split it into several orders." });
@@ -186,10 +196,11 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
       currency,
       subtotal,
       shippingCost: input.shippingCost,
-      discount: input.discount,
+      discount,
       total,
       updatedById,
       items: { create: items },
+      ...(affiliate ? { affiliateSale: { create: commissionOf(affiliate, subtotal.minus(discount), digits) } } : {}),
     },
     select: { id: true },
   });
@@ -283,7 +294,7 @@ export const ordersOf = (c: Person): Prisma.OrderWhereInput => ({
 /** For a GDPR access request. Who handled the order is staff data, so it is left out. */
 export async function ordersForExport(customer: Person) {
   const orders = await prisma.order.findMany({ where: ordersOf(customer), include: orderInclude, orderBy: { number: "asc" } });
-  return orders.map(toDetail).map(({ id: _id, customerId: _customer, updatedAt: _updated, refundable: _refundable, items, refunds, notes, ...o }) => ({
+  return orders.map(toDetail).map(({ id: _id, customerId: _customer, updatedAt: _updated, refundable: _refundable, affiliate: _affiliate, items, refunds, notes, ...o }) => ({
     ...o,
     items: items.map(({ title, sku, optionValues, unitPrice, quantity }) => ({ title, sku, optionValues, unitPrice, quantity })),
     refunds: refunds.map(({ amount, reason, createdAt }) => ({ amount, reason, createdAt })),

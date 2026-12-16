@@ -1,5 +1,5 @@
 /** The layout and emails that come with the back office: used until someone publishes their own text, and staff can always go back. */
-import type { TemplateText } from "./templates.js";
+import type { TemplateText, Trigger } from "./templates.js";
 
 const p = (text: string) => `<p style="margin:0 0 16px;">${text}</p>`;
 const heading = (text: string) => `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#16202a;">${text}</h1>`;
@@ -26,8 +26,10 @@ ${p("{{shipping_address}}")}
 const body = (...parts: string[]) => `${parts.join("\n\n")}\n`;
 const HELLO = p("Hello {{customer_name}},");
 
+const HELLO_AFFILIATE = p("Hello {{affiliate_name}},");
+
 /** Where a new template starts when nothing is copied. */
-export const BLANK: TemplateText = { subject: "", html: body(HELLO, p("Write your message here.")) };
+export const blankFor = (trigger: Trigger): TemplateText => ({ subject: "", html: body(trigger.startsWith("affiliate_") ? HELLO_AFFILIATE : HELLO, p("Write your message here.")) });
 
 /** By template key. */
 export const ORIGINALS = {
@@ -116,6 +118,33 @@ export const ORIGINALS = {
   order_cancelled: {
     subject: "Your order #{{order_number}} was cancelled",
     html: body(heading("Your order was cancelled"), HELLO, p("Order #{{order_number}} was cancelled and won't be sent."), "{{order_items}}", p("Didn't expect this? Please contact us and we will help.")),
+  },
+  affiliate_welcome: {
+    subject: "Welcome to the {{store_name}} affiliate program",
+    html: body(
+      heading("Welcome, {{affiliate_name}}"),
+      p("Your code is <strong>{{affiliate_code}}</strong>. You earn <strong>{{commission_rate}}</strong> of the products in every order placed with it, after discounts and without shipping."),
+      `{{#customer_discount}}\n${p("Customers who use it get {{customer_discount}} off.")}\n{{/customer_discount}}`,
+      p("Ask people to mention your code when they order. A commission is approved 14 days after the order is delivered, once it is paid."),
+    ),
+  },
+  affiliate_sale: {
+    subject: "You made a sale",
+    html: body(
+      heading("You made a sale"),
+      HELLO_AFFILIATE,
+      p("Order #{{order_number}} was placed with your code <strong>{{affiliate_code}}</strong>. Your commission: <strong>{{commission}}</strong>."),
+      p("It is approved 14 days after the order is delivered, once it is paid. Refunds lower it, and a cancelled or returned order earns nothing."),
+    ),
+  },
+  affiliate_payout: {
+    subject: "We paid your commission: {{payout_amount}}",
+    html: body(
+      heading("Your commission was paid"),
+      HELLO_AFFILIATE,
+      p("We paid you <strong>{{payout_amount}}</strong>{{#payout_method}} ({{payout_method}}){{/payout_method}}. It can take a few days to arrive."),
+      p("Thank you for recommending us."),
+    ),
   },
 } satisfies Record<string, TemplateText>;
 

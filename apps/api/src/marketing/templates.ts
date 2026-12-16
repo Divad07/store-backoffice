@@ -17,7 +17,11 @@ export const ORDER_STEPS = ["order_placed", "order_paid", "order_shipped", "orde
 export type OrderStep = (typeof ORDER_STEPS)[number];
 /** Sent by staff, from the order page. */
 export const MANUAL = "manual";
-export const TRIGGERS = [...ORDER_STEPS, MANUAL] as const;
+/** Emails to affiliates, not customers. */
+export const AFFILIATE_STEPS = ["affiliate_welcome", "affiliate_sale", "affiliate_payout"] as const;
+export type AffiliateStep = (typeof AFFILIATE_STEPS)[number];
+export const isAffiliateStep = (kind: string): kind is AffiliateStep => (AFFILIATE_STEPS as readonly string[]).includes(kind);
+export const TRIGGERS = [...ORDER_STEPS, MANUAL, ...AFFILIATE_STEPS] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 /** The frame around every email: both its key and its trigger. */
 export const LAYOUT = "layout";
@@ -49,6 +53,12 @@ const ORDER_FIELDS: Field[] = [
   { key: "shipping_address", label: "Delivery address", html: true },
   { key: "payment_method", label: "Payment method" },
 ];
+const AFFILIATE_FIELDS: Field[] = [
+  { key: "affiliate_name", label: "Affiliate name" },
+  { key: "affiliate_code", label: "Code" },
+  { key: "commission_rate", label: "Commission %" },
+  { key: "customer_discount", label: "Customer discount %" },
+];
 const SHIPPING_FIELDS: Field[] = [{ key: "carrier", label: "Carrier" }, { key: "tracking_number", label: "Tracking number" }];
 const REFUNDED: Field = { key: "refunded_total", label: "Refunded in all" };
 const EXTRA_FIELDS: Partial<Record<Kind, Field[]>> = {
@@ -58,12 +68,14 @@ const EXTRA_FIELDS: Partial<Record<Kind, Field[]>> = {
   order_refunded: [{ key: "refund_amount", label: "Refunded now" }, REFUNDED],
   // Staff choose the moment, so some can still be empty.
   manual: [...SHIPPING_FIELDS, REFUNDED],
+  affiliate_sale: [{ key: "order_number", label: "Order number" }, { key: "commission", label: "Commission" }],
+  affiliate_payout: [{ key: "payout_amount", label: "Amount paid" }, { key: "payout_method", label: "How it was paid" }],
 };
 
 /** What a template can use, by what sends it. */
 export function fieldsOf(kind: Kind): Field[] {
   if (kind === LAYOUT) return [{ key: "content", label: "The email itself", html: true }, { key: "subject", label: "Subject" }, ...STORE_FIELDS];
-  return [...ORDER_FIELDS, ...(EXTRA_FIELDS[kind] ?? []), ...STORE_FIELDS];
+  return [...(isAffiliateStep(kind) ? AFFILIATE_FIELDS : ORDER_FIELDS), ...(EXTRA_FIELDS[kind] ?? []), ...STORE_FIELDS];
 }
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

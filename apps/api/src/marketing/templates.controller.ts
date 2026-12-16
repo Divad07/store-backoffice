@@ -11,9 +11,10 @@ import { requireMedia } from "../content/media-library.js";
 import { deliver } from "../mail/mailer.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
-import { BLANK, originalOf, ORIGINALS } from "./defaults.js";
+import { blankFor, originalOf, ORIGINALS } from "./defaults.js";
 import { sampleValues } from "./order-emails.js";
-import { fieldsOf, findProblems, imageIds, LAYOUT, layoutHtml, publishedText, render, textSchema, TRIGGERS, withImages, type Kind, type TemplateText, type Trigger } from "./templates.js";
+import { sampleAffiliateValues } from "./affiliate-emails.js";
+import { fieldsOf, findProblems, imageIds, isAffiliateStep, LAYOUT, layoutHtml, publishedText, render, textSchema, TRIGGERS, withImages, type Kind, type TemplateText, type Trigger } from "./templates.js";
 
 /** The version the person was editing. */
 const versionSchema = z.object({ editedAt: z.iso.datetime() });
@@ -84,7 +85,7 @@ export class TemplatesController {
       if ((await tx.emailTemplate.count({ where: { deletedAt: null } })) >= MAX_TEMPLATES) {
         throw new ConflictException({ code: "TOO_MANY_TEMPLATES", message: `You can have up to ${MAX_TEMPLATES} emails. Delete one you don't use first.` });
       }
-      let text: TemplateText = BLANK;
+      let text: TemplateText = blankFor(trigger);
       if (copyFrom) {
         const source = await findTemplate(tx, copyFrom);
         if (source.key === LAYOUT) throw new BadRequestException({ code: "NOT_POSSIBLE", message: "The layout can't be used as an email." });
@@ -186,7 +187,7 @@ export class TemplatesController {
     return { enabled };
   }
 
-  /** The text on screen, filled with a made-up order. */
+  /** The text on screen, filled with a made-up order or affiliate. */
   @Post(":key/preview")
   @HttpCode(200)
   @RequirePermission("marketing", "view")
@@ -226,7 +227,8 @@ export class TemplatesController {
   }
 
   private async sample(kind: Kind, text: TemplateText, onRemoved?: (what: string) => void) {
-    const values = sampleValues(await getStoreSettings());
+    const store = await getStoreSettings();
+    const values = isAffiliateStep(kind) ? sampleAffiliateValues(store) : sampleValues(store);
     // The layout is shown around a typical email.
     if (kind === LAYOUT) return render("order_placed", (await publishedText(prisma, "order_placed")) ?? ORIGINALS.order_placed, text.html, values, onRemoved);
     return render(kind, text, await layoutHtml(prisma), values, onRemoved);

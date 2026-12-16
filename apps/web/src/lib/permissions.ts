@@ -75,8 +75,9 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Marketing",
     items: [
-      { key: "marketing", label: "Marketing", href: "/marketing", icon: Megaphone, summary: "Emails to customers about their orders; affiliates, campaigns and discount codes follow.", phase: "MVP", children: [
+      { key: "marketing", label: "Marketing", href: "/marketing", icon: Megaphone, summary: "Affiliates and emails to customers about their orders; campaigns and discount codes follow.", phase: "MVP", children: [
         { label: "Overview", href: "/marketing" },
+        { label: "Affiliates", href: "/marketing/affiliates" },
         { label: "Email templates", href: "/marketing/templates" },
         { label: "Email log", href: "/marketing/emails" },
         { label: "Campaigns", href: "/marketing/campaigns", planned: "Emails to a chosen group of customers who agreed to receive them, sent now or scheduled." },

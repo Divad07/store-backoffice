@@ -10,7 +10,7 @@ import { Alert, Switch } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/page";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
-import { emailError, TRIGGERS, type TemplateSummary, type Trigger } from "@/lib/emails";
+import { emailError, toAffiliate, TRIGGERS, type TemplateSummary, type Trigger } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
 import { formatDate } from "@/lib/utils";
 import { MarketingHeading } from "../marketing-heading";
@@ -43,8 +43,9 @@ export function TemplateList() {
 
   const layout = items?.find((t) => t.key === "layout");
   const groups = [
-    { title: "Sent automatically", description: "Once you switch one on, it is sent by itself to customers with an email address.", emails: items?.filter((t) => t.key !== "layout" && t.trigger !== "manual") ?? [] },
+    { title: "Sent automatically", description: "Once you switch one on, it is sent by itself to customers with an email address.", emails: items?.filter((t) => t.key !== "layout" && t.trigger !== "manual" && !toAffiliate(t.trigger)) ?? [] },
     { title: "Sent by staff", description: "Once you switch one on, staff can choose it on an order's page and send it to that customer.", emails: items?.filter((t) => t.trigger === "manual") ?? [] },
+    { title: "To affiliates", description: "Once you switch one on, it is sent by itself to the affiliate it is about.", emails: items?.filter((t) => toAffiliate(t.trigger)) ?? [] },
   ];
 
   return (

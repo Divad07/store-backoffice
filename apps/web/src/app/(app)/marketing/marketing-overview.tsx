@@ -12,7 +12,7 @@ import { emailError, type EmailStats } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { EmailChart } from "./email-chart";
-import { MarketingHeading } from "./marketing-heading";
+import { Figure, MarketingHeading } from "./marketing-heading";
 
 const PERIODS = [{ value: 7, label: "7 days" }, { value: 30, label: "30 days" }, { value: 90, label: "90 days" }] as const;
 type Counts = Omit<EmailStats["byKind"][number], "kind" | "name" | "deleted">;
@@ -65,7 +65,7 @@ export function MarketingOverview() {
               <Figure label="Opened" value={tracking ? percent(all.opened, all.delivered) : "–"} note={tracking ? "Approximate: some apps open emails automatically" : "Not tracked yet"} />
               <Figure label="Problems" value={problems.toLocaleString("en")} note="Bounced, failed or marked as spam" />
             </dl>
-            <PanelHeader title="Emails sent per day" description="Emails to customers about their orders." />
+            <PanelHeader title="Emails sent per day" description="To customers about their orders, and to affiliates." />
             <div className="px-5 pb-4 pt-3">
               {all.sent ? <EmailChart data={stats.byDay} tracking={tracking} /> : (
                 <p className="py-12 text-center text-sm text-muted">
@@ -98,16 +98,6 @@ export function MarketingOverview() {
           </Panel>
         </>
       )}
-    </div>
-  );
-}
-
-function Figure({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div className="px-5 py-4">
-      <dt className="text-note text-muted">{label}</dt>
-      <dd className="mt-0.5 text-title">{value}</dd>
-      <dd className="mt-0.5 text-note text-muted">{note}</dd>
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { Alert, Field, Input, Select } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page";
 import { Panel } from "@/components/ui/panel";
 import { api } from "@/lib/api";
-import { emailError, TRIGGERS, type Template, type TemplateSummary, type Trigger } from "@/lib/emails";
+import { emailError, toAffiliate, TRIGGERS, type Template, type TemplateSummary, type Trigger } from "@/lib/emails";
 
 export function NewTemplate() {
   const { me } = useSession();
@@ -55,10 +55,11 @@ export function NewTemplate() {
           <Field label="When to send it" htmlFor="trigger" required hint="You can't change this later, because the fields you can use depend on it.">
             <Select id="trigger" value={trigger} required onChange={(e) => setTrigger(e.target.value as Trigger)}>
               <option value="">Choose</option>
-              {Object.entries(TRIGGERS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              <optgroup label="To the customer">{Object.entries(TRIGGERS).map(([key, label]) => !toAffiliate(key) && <option key={key} value={key}>{label}</option>)}</optgroup>
+              <optgroup label="To the affiliate">{Object.entries(TRIGGERS).map(([key, label]) => toAffiliate(key) && <option key={key} value={key}>{label}</option>)}</optgroup>
             </Select>
           </Field>
-          {others.length > 0 && <Alert tone="warning">{others.map((t) => t.name).join(", ")} {others.length === 1 ? "is" : "are"} already sent at this step. Customers will get every email that is switched on.</Alert>}
+          {others.length > 0 && <Alert tone="warning">{others.map((t) => t.name).join(", ")} {others.length === 1 ? "is" : "are"} already sent at this step. {toAffiliate(trigger) ? "Affiliates" : "Customers"} will get every email that is switched on.</Alert>}
           {trigger === "manual" && <Alert>Use these for messages about the customer&apos;s order. Promotions need the customer&apos;s consent and a way to unsubscribe, which aren&apos;t built yet.</Alert>}
           <Field label="Start with" htmlFor="copy">
             <Select id="copy" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>

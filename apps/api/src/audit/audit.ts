@@ -77,7 +77,12 @@ export type AuditAction =
   | "EMAIL_TEMPLATE_DELETED"
   | "EMAIL_TEMPLATE_PUBLISHED"
   | "EMAIL_SWITCHED_ON"
-  | "EMAIL_SWITCHED_OFF";
+  | "EMAIL_SWITCHED_OFF"
+  // Affiliate entries hold the id and amounts, never the name, address or code.
+  | "AFFILIATE_CREATED"
+  | "AFFILIATE_UPDATED"
+  | "AFFILIATE_DELETED"
+  | "AFFILIATE_PAID";
 
 export interface AuditEntry {
   action: AuditAction;

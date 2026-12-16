@@ -51,6 +51,8 @@ export interface Order extends OrderSummary {
   returnedAt: string | null;
   cancelledAt: string | null;
   updatedAt: string;
+  /** Whose code was used; `code` is null once that affiliate was deleted. */
+  affiliate: { id: string; code: string | null } | null;
   items: { id: string; productId: string | null; title: string; sku: string; optionValues: string[]; unitPrice: string; quantity: number; lineTotal: string }[];
   refunds: { id: string; amount: string; reason: string | null; by: string | null; createdAt: string }[];
   notes: Note[];
@@ -58,6 +60,8 @@ export interface Order extends OrderSummary {
 
 /** A variant that can be added to an order. */
 export interface OrderProduct { variantId: string; title: string; optionValues: string[]; sku: string; price: string; stock: number }
+/** An affiliate's code, and what the customer gets off in %. */
+export interface AffiliateCode { code: string; name: string; discountRate: string }
 export interface CustomerOrders { count: number; latest: OrderSummary[]; currency: string; lifetimeValue: string }
 
 /** Drop the field names from the API's "email: Enter …". */

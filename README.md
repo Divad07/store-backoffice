@@ -131,7 +131,7 @@ yet**: they open a page that says what they will do, and have no API or data. Su
 | E-commerce | Own menu items | | Discounts (needs Marketing access), Payments and Shipping (need Orders access) |
 | CRM | Customers | Customers | |
 | CRM | Support | | Support (whole module) |
-| Marketing | Marketing | Overview, Email templates, Email log | Campaigns, Promotions |
+| Marketing | Marketing | Overview, Affiliates, Email templates, Email log | Campaigns, Promotions |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
 | System | Reports | Google Analytics (sample numbers only) | Sales reports, Business analytics |
 | System | Settings | Store details, Staff, Roles and permissions, Audit log | |
@@ -296,6 +296,27 @@ With `MAIL_DRIVER=console` emails are only printed in the api logs, and the Mark
 
 Open rates are approximate, because some email apps open messages automatically.
 
+## What's built: affiliates
+
+Outside partners who earn commission on the orders placed with their code, under *Marketing → Affiliates*. Marketing *view* can look;
+*edit* can add and change them and record payouts. The rules are in [commission.ts](apps/api/src/marketing/commission.ts).
+
+- **An affiliate** has a name, email, unique code, commission (10% to start with) and an optional customer discount, both in percent.
+  A paused affiliate's code can't be used on new orders. Affiliates have no login.
+- **On an order.** Staff enter the code when they take the order. The customer discount comes on top of any discount staff give. A
+  code can't be added to an order that was already placed.
+- **Commission** is a percentage of the products after discount, without shipping. Each order keeps the rate it was placed with.
+- **Pending, then to pay.** It can be paid once the order is paid and was delivered 14 days ago (`RETURN_DAYS`). A refund lowers it
+  by the same share of the order's total, also when only the shipping was refunded. A cancelled or returned order earns nothing.
+- **Payouts** always cover everything that is due, and only record what staff paid; no money is moved. If an order is refunded after its
+  commission was paid, the difference comes off the next payout.
+- **Emails.** Welcome, new sale and payout, **switched off** until you switch them on under *Email templates*. Someone added while the
+  welcome email is off doesn't get it later. They never say who bought.
+- **Privacy.** Deleting an affiliate erases their name, email address, code, and the content of their emails. It is refused while
+  commission is pending or due. Orders and payouts stay for the accounts. There is no data export for affiliates yet.
+
+Not built: `/r/<code>` links that count clicks. They need a store website to lead to.
+
 ## Lists
 
 Orders, customers and products share one table, [data-table.tsx](apps/web/src/components/ui/data-table.tsx): click a column
@@ -333,7 +354,7 @@ apps/
     src/content/               Pages, banners, blog posts and the media library
     src/customers/             Customers, addresses, tags, notes, GDPR export and delete
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
-    src/marketing/             Emails to customers: templates, queue, log, Resend webhook
+    src/marketing/             Emails: templates, queue, log, Resend webhook; affiliates and their commission
     src/dashboard/             Dashboard summary (real sales and low stock, sample support tickets)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
@@ -429,6 +450,16 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:inventory
 ```
 
+### Running the end-to-end affiliates test
+
+Like the emails test below, with the same settings, against a **throwaway** database with no orders, products or affiliates. It also
+needs the API's `DATABASE_URL`, to move delivery dates back:
+
+```bash
+cd apps/api
+API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:affiliates
+```
+
 ### Running the end-to-end emails test
 
 Against a **throwaway** database with no orders. The test plays the part of Resend on port 4599, so the API has to run outside Docker,
@@ -450,19 +481,10 @@ Set `MAIL_DRIVER=resend` and `RESEND_API_KEY` to send real email.
 For production: put HTTPS in front of the `web` container, set `PUBLIC_URL=https://…`,
 use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 
-## Planned: affiliates and campaigns
+## Planned: campaigns
 
-**Not built yet.** Phase 1, the [marketing emails](#whats-built-marketing-emails), is done; these reuse its queue, tracking and templates.
-
-### Phase 2: affiliates
-
-- **Profile.** Name, email, unique code, commission %, optional customer discount, active or paused.
-- **Sales.** Staff enter the code on the order, which applies the discount and records the commission. `/r/<code>` links count
-  clicks, but can't be matched to a sale until there is a customer-facing store.
-- **Commission.** Pending until the order is paid and the return period is over, then approved, then paid. Refunds reduce it;
-  cancelling removes it.
-- **Payouts** are recorded by staff; no money is moved.
-- **Emails to affiliates.** Welcome, new sale, payout sent.
+**Not built yet.** Phase 1, the [marketing emails](#whats-built-marketing-emails), and phase 2, the [affiliates](#whats-built-affiliates),
+are done; campaigns reuse the queue, tracking and templates.
 
 ### Phase 3: campaigns
 
@@ -475,21 +497,14 @@ use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 
 | Area | Numbers |
 |---|---|
-| Affiliates | Clicks, orders, revenue after refunds, commission owed and paid, top affiliates |
 | Campaigns | Delivered, clicks, unsubscribes, orders within 7 days of a click |
 
 Campaigns should go out from their own subdomain, so spam complaints about them are less likely to affect order emails.
 
-### To be decided (before phase 2)
-
-- Who the affiliates are. Assumed: outside partners who earn commission on this store's products.
-- Commission rules. Suggested: 10% of the product total after discount, without shipping, approved 14 days after delivery.
-- Whether affiliates get their own login. Suggested: not at first.
-
 ## Next steps (from the roadmap)
 
 1. Stripe payments, shipping labels and invoices for orders.
-2. Affiliates, then campaigns: see [the plan](#planned-affiliates-and-campaigns).
+2. Campaigns: see [the plan](#planned-campaigns).
 3. Discount codes, basic sales reports.
 4. More content: navigation menus, scheduled publishing for pages and banners.
 

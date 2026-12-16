@@ -49,11 +49,12 @@ model User {
   twoFactors TwoFactor[]
   auditLogs  AuditLog[]  @relation("AuditActor")
 
-  customerNotes CustomerNote[]
-  orderNotes    OrderNote[]
-  orderRefunds  OrderRefund[]
-  stockChanges  StockMovement[]
-  emailVersions EmailTemplateVersion[]
+  customerNotes    CustomerNote[]
+  orderNotes       OrderNote[]
+  orderRefunds     OrderRefund[]
+  stockChanges     StockMovement[]
+  emailVersions    EmailTemplateVersion[]
+  affiliatePayouts AffiliatePayout[]
 
   @@map("user")
 }
@@ -610,6 +611,7 @@ model Order {
   notes          OrderNote[]
   emails         EmailMessage[]
   stockMovements StockMovement[]
+  affiliateSale  AffiliateSale?
 
   @@index([customerId])
   @@index([email])
@@ -734,6 +736,9 @@ model EmailMessage {
   template      EmailTemplate @relation(fields: [kind], references: [key], onDelete: Restrict)
   orderId       String?
   order         Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  // Set instead of the order when it went to an affiliate.
+  affiliateId   String?
+  affiliate     Affiliate?    @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
   // The address and the content are erased together with the customer.
   toEmail       String?
   subject       String
@@ -759,6 +764,77 @@ model EmailMessage {
   @@index([kind])
   @@index([status, nextAttemptAt])
   @@index([orderId])
+  @@index([affiliateId])
   @@index([createdAt])
   @@map("email_message")
+}
+
+// Someone outside the store who earns commission on the orders placed with their code.
+model Affiliate {
+  id             String    @id @default(cuid())
+  name           String
+  // Lower case. Both are null once the affiliate is deleted; the sales stay for the accounts.
+  email          String?   @unique
+  // Upper case, e.g. "MARIA10".
+  code           String?   @unique
+  // Percentages. Each sale keeps the commission rate it was made with.
+  commissionRate Decimal   @db.Decimal(5, 2)
+  discountRate   Decimal   @default(0) @db.Decimal(5, 2)
+  // Paused = the code can't be used on new orders.
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  // Also used to refuse a save over someone else's newer changes.
+  updatedAt      DateTime  @updatedAt
+  updatedById    String?
+  deletedAt      DateTime?
+
+  sales   AffiliateSale[]
+  payouts AffiliatePayout[]
+  emails  EmailMessage[]
+
+  @@map("affiliate")
+}
+
+// The commission on one order, in the order's currency.
+model AffiliateSale {
+  orderId     String           @id
+  order       Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  affiliateId String
+  affiliate   Affiliate        @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  rate        Decimal          @db.Decimal(5, 2)
+  // What the commission is a percentage of: the products after discount, without shipping.
+  base        Decimal          @db.Decimal(14, 3)
+  // What it is worth now: refunds lower it, cancelling and returning make it 0.
+  commission  Decimal          @db.Decimal(14, 3)
+  // How much of it was in payouts. Higher than the commission = refunded afterwards, taken off the next payout.
+  settled     Decimal          @default(0) @db.Decimal(14, 3)
+  // The first payout it was in.
+  payoutId    String?
+  payout      AffiliatePayout? @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  createdAt   DateTime         @default(now())
+
+  @@index([affiliateId])
+  @@index([payoutId])
+  @@map("affiliate_sale")
+}
+
+// A record that an affiliate was paid. It doesn't move any money itself.
+model AffiliatePayout {
+  id          String    @id @default(cuid())
+  affiliateId String
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  currency    String
+  amount      Decimal   @db.Decimal(14, 3)
+  // Free text, e.g. "Bank transfer".
+  method      String?
+  note        String?
+  createdAt   DateTime  @default(now())
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  sales AffiliateSale[]
+
+  @@index([affiliateId])
+  @@index([createdById])
+  @@map("affiliate_payout")
 }

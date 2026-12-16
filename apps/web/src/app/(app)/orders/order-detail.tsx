@@ -155,6 +155,15 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 ? <p>{order.paymentMethod ?? "Paid"}<span className="block text-note text-muted">{formatDateTime(order.paidAt)}</span></p>
                 : <p className="text-muted">Not paid yet.</p>}
             </RailSection>
+            {order.affiliate && (
+              <RailSection title="Affiliate">
+                {!order.affiliate.code
+                  ? <p className="text-muted">Deleted affiliate</p>
+                  : canView(me.permissions, "marketing")
+                    ? <Link href={`/marketing/affiliates/${order.affiliate.id}`} className="font-medium text-primary hover:underline">{order.affiliate.code}</Link>
+                    : <p className="font-medium">{order.affiliate.code}</p>}
+              </RailSection>
+            )}
             <OrderEmails orderId={order.id} version={order.updatedAt} hasAddress={Boolean(order.email)} />
           </Rail>
         </div>

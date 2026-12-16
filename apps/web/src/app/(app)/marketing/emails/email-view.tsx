@@ -63,7 +63,7 @@ export function EmailView({ id }: { id: string }) {
       <PageHeader
         title={email ? email.subject || email.name : "Email"}
         badges={email && <EmailBadge value={email.status} />}
-        actions={email?.html && email.status !== "queued" && me.permissions.orders === "edit" && <Button type="button" variant="secondary" loading={busy} disabled={resent} onClick={resend}>Send again</Button>}
+        actions={email?.html && email.orderId && email.status !== "queued" && me.permissions.orders === "edit" && <Button type="button" variant="secondary" loading={busy} disabled={resent} onClick={resend}>Send again</Button>}
       />
       {error && <Alert tone="error">{error}</Alert>}
       {email?.lastError && <Alert tone="warning">{email.status === "queued" ? "It will be tried again. " : ""}{email.lastError}</Alert>}
@@ -74,14 +74,15 @@ export function EmailView({ id }: { id: string }) {
             <PanelHeader title="Content" />
             <div className="p-5 pt-3">
               {email.html ? <EmailFrame html={email.html} title="The email as it was sent" /> : (
-                <p className="text-sm text-muted">{email.contentHidden ? "Your role can't see orders, so the content is hidden." : "The customer was deleted, and the content of their emails with them."}</p>
+                <p className="text-sm text-muted">{email.contentHidden ? "Your role can't see orders, so the content is hidden." : `The ${email.affiliateId ? "affiliate" : "customer"} was deleted, and the content of their emails with them.`}</p>
               )}
             </div>
           </Panel>
           <Rail>
             <RailSection title="Details">
               <dl className="space-y-2 break-words">
-                <div><dt className="text-note text-muted">To</dt><dd>{email.toEmail ?? "Deleted customer"}</dd></div>
+                <div><dt className="text-note text-muted">To</dt><dd>{email.toEmail ?? (email.affiliateId ? "Deleted affiliate" : "Deleted customer")}</dd></div>
+                {email.affiliateId && email.toEmail && <div><dt className="text-note text-muted">Affiliate</dt><dd><Link href={`/marketing/affiliates/${email.affiliateId}`} className="font-medium text-primary hover:underline">Open affiliate</Link></dd></div>}
                 <div><dt className="text-note text-muted">Email</dt><dd>{email.name}{email.resent && ", sent again by staff"}</dd></div>
                 {email.orderNumber && <div><dt className="text-note text-muted">Order</dt><dd>{email.orderId ? <Link href={`/orders/${email.orderId}`} className="font-medium text-primary hover:underline">#{email.orderNumber}</Link> : `#${email.orderNumber}`}</dd></div>}
               </dl>

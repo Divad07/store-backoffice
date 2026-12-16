@@ -1,7 +1,7 @@
 import { ApiError } from "./api";
 
-/** What sends an email: a step of the order, or staff from the order page. */
-export type Trigger = "order_placed" | "order_paid" | "order_shipped" | "order_delivered" | "order_returned" | "order_refunded" | "order_cancelled" | "manual";
+/** What sends an email: a step of the order, staff from the order page, or something about an affiliate. */
+export type Trigger = "order_placed" | "order_paid" | "order_shipped" | "order_delivered" | "order_returned" | "order_refunded" | "order_cancelled" | "manual" | "affiliate_welcome" | "affiliate_sale" | "affiliate_payout";
 export type EmailStatus = "queued" | "failed" | "sent" | "delivered" | "opened" | "clicked" | "bounced" | "complained";
 type Tone = "info" | "good" | "warn" | "bad" | "neutral";
 
@@ -14,7 +14,12 @@ export const TRIGGERS: Record<Trigger, string> = {
   order_refunded: "When a refund is recorded",
   order_cancelled: "When an order is cancelled",
   manual: "When staff send it from the order page",
+  affiliate_welcome: "When an affiliate is added",
+  affiliate_sale: "When an order is placed with an affiliate's code",
+  affiliate_payout: "When a payout to an affiliate is recorded",
 };
+/** These go to the affiliate, not to a customer. */
+export const toAffiliate = (trigger: string) => trigger.startsWith("affiliate_");
 
 export const STATUSES: Record<EmailStatus, { label: string; tone: Tone }> = {
   queued: { label: "Waiting", tone: "warn" },
@@ -62,6 +67,8 @@ export interface EmailSummary {
   name: string;
   /** Null when the order can't be shown to this person. */
   orderId: string | null;
+  /** Set when it went to an affiliate. */
+  affiliateId: string | null;
   toEmail: string | null;
   subject: string;
   status: EmailStatus;

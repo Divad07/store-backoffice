@@ -7,6 +7,8 @@ import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth
 import { moneyText } from "../catalog/products.js";
 import { parse } from "../common/zod.js";
 import { findCustomer, noteSchema, phoneSearch } from "../customers/customers.js";
+import { queueSaleEmail } from "../marketing/affiliate-emails.js";
+import { findActiveAffiliate, updateCommission } from "../marketing/commission.js";
 import { emailsOfOrder, emailSummary, kickQueue, resendEmail } from "../marketing/emails.js";
 import { manualTemplates, queueOrderEmails, sendManualEmail } from "../marketing/order-emails.js";
 import type { OrderStep } from "../marketing/templates.js";
@@ -102,6 +104,16 @@ export class OrdersController {
     return rows.map((v) => ({ variantId: v.id, title: v.product.title, optionValues: v.optionValues, sku: v.sku, price: moneyText(v.price, digitsOf(currency)), stock: v.stock }));
   }
 
+  /** Whose code it is and what the customer gets off. Separate from Marketing, so taking orders doesn't need access to it. */
+  @Get("affiliate-code")
+  @RequirePermission("orders", "edit")
+  async affiliateCode(@Query() query: unknown) {
+    const { code } = parse(z.object({ code: z.string("Enter a code").trim().toUpperCase().min(1, "Enter a code").max(40, "That code is too long") }), query);
+    const found = await findActiveAffiliate(prisma, code);
+    if (!found) throw new NotFoundException({ code: "CODE_NOT_FOUND", message: `No active affiliate has the code ${code}.` });
+    return { code, name: found.name, discountRate: found.discountRate.toString() };
+  }
+
   /** The emails staff can choose to send about an order. */
   @Get("email-templates")
   @RequirePermission("orders", "edit")
@@ -141,7 +153,9 @@ export class OrdersController {
     const id = await prisma
       .$transaction(async (tx) => {
         const orderId = await createOrder(tx, input, currency, me.user.id);
-        await queueOrderEmails(tx, "order_placed", await findOrder(tx, orderId), store);
+        const placed = await findOrder(tx, orderId);
+        await queueOrderEmails(tx, "order_placed", placed, store);
+        await queueSaleEmail(tx, placed, store);
         return orderId;
       })
       .catch(rethrowCustomer);
@@ -261,9 +275,11 @@ export class OrdersController {
     await prisma.$transaction(async (tx) => {
       const before = await findOrder(tx, id);
       await run(tx, before);
+      const after = await findOrder(tx, id);
+      await updateCommission(tx, after, digitsOf(after.currency));
       // Someone who picked up their order doesn't need an email saying so.
       const email = action === "ORDER_DELIVERED" && !before.shippingAddress ? undefined : EMAILS[action];
-      if (email) await queueOrderEmails(tx, email, await findOrder(tx, id), store);
+      if (email) await queueOrderEmails(tx, email, after, store);
     });
     kickQueue();
     const order = toDetail(await findOrder(prisma, id));

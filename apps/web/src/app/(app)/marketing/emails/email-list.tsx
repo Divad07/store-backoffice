@@ -22,7 +22,7 @@ const COLUMNS: Column<LoggedEmail>[] = [
     main: true,
     cell: (e) => (
       <>
-        <Link href={`/marketing/emails/${e.id}`} className={rowLink}>{e.toEmail ?? "Deleted customer"}</Link>
+        <Link href={`/marketing/emails/${e.id}`} className={rowLink}>{e.toEmail ?? (e.affiliateId ? "Deleted affiliate" : "Deleted customer")}</Link>
         <span className="block truncate text-note text-muted">{e.subject || e.name}</span>
         <span className="block truncate text-note text-muted md:hidden">{formatDateTime(e.createdAt)}</span>
       </>
@@ -57,14 +57,14 @@ export function EmailList() {
   return (
     <div className="space-y-5">
       <MarketingHeading current="/marketing/emails" />
-      {!seesOrders && <Alert>Your role can&apos;t see orders, so addresses and contents are hidden.</Alert>}
+      {!seesOrders && <Alert>Your role can&apos;t see orders, so the addresses and contents of emails to customers are hidden.</Alert>}
       {error != null && <Alert tone="error">{emailError(error, "The emails couldn't load. Try again.")}</Alert>}
       <DataTable
         list={list}
         columns={COLUMNS}
         defaultSort="created"
         noun="email"
-        searchLabel={seesOrders ? "Search by address, subject or order number" : "Search by order number"}
+        searchLabel={seesOrders ? "Search by address, subject or order number" : "Search by order number or affiliate address"}
         filters={
           <>
             <Select aria-label="Email" value={value("kind")} onChange={(e) => go({ kind: e.target.value })} className="w-auto min-w-[150px] max-sm:flex-1">
@@ -80,7 +80,7 @@ export function EmailList() {
         }
         empty={
           <EmptyState title="No emails yet">
-            Emails to customers about their orders show up here. <Link href="/marketing/templates" className="font-medium text-primary hover:underline">Choose which ones to send</Link>
+            Emails to customers about their orders, and to affiliates, show up here. <Link href="/marketing/templates" className="font-medium text-primary hover:underline">Choose which ones to send</Link>
           </EmptyState>
         }
       />

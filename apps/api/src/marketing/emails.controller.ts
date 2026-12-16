@@ -44,7 +44,7 @@ export class EmailsController {
             OR: [
               ...(number !== null ? [{ order: { number } }] : []),
               // Finding an address or a name would reveal it.
-              ...(seesOrders ? [{ toEmail: { contains: q, mode: "insensitive" as const } }, { subject: { contains: q, mode: "insensitive" as const } }] : []),
+              ...(seesOrders ? [{ toEmail: { contains: q, mode: "insensitive" as const } }, { subject: { contains: q, mode: "insensitive" as const } }] : [{ affiliateId: { not: null }, toEmail: { contains: q, mode: "insensitive" as const } }]),
             ],
           }
         : {}),
@@ -55,7 +55,7 @@ export class EmailsController {
     ]);
     const items = rows.map(({ order, ...e }) => {
       const summary = { ...emailSummary(e), orderNumber: order?.number ?? null };
-      return seesOrders ? summary : withoutBuyer(summary);
+      return seesOrders || e.affiliateId ? summary : withoutBuyer(summary);
     });
     return { items, total, page, pages: Math.max(1, Math.ceil(total / pageSize)) };
   }
@@ -114,7 +114,8 @@ export class EmailsController {
   async get(@Param("id") id: string, @CurrentStaff() me: StaffContext) {
     const email = await prisma.emailMessage.findUnique({ where: { id }, include: { order: { select: { number: true } }, template: { select: { name: true } } } });
     if (!email) throw new NotFoundException({ code: "EMAIL_NOT_FOUND", message: "This email doesn't exist any more." });
-    const seesOrders = await can(me.user.role, "orders", "view");
+    // An email to an affiliate says nothing about a customer.
+    const seesOrders = Boolean(email.affiliateId) || (await can(me.user.role, "orders", "view"));
     const summary = { ...emailSummary(email), orderNumber: email.order?.number ?? null };
     /** `html` is null when the customer was erased, and for roles that can't see orders. */
     return seesOrders ? { ...summary, html: email.html, contentHidden: false } : { ...withoutBuyer(summary), html: null, contentHidden: true };
