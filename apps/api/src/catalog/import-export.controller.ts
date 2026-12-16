@@ -57,7 +57,7 @@ export class ImportExportController {
       .$transaction(
         async (tx) => {
           for (const { existing, input } of plan.changes) {
-            await saveProduct(tx, existing && { product: existing, expectedUpdatedAt: existing.updatedAt }, input, plan.digits, actor);
+            await saveProduct(tx, existing && { product: existing, expectedUpdatedAt: existing.updatedAt }, input, plan.digits, actor, "import");
           }
         },
         { maxWait: 10_000, timeout: 240_000 },

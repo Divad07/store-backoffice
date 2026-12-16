@@ -21,6 +21,7 @@ export function useList<T>({ path, endpoint, filters, enabled }: { path: string;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [query, setQuery] = useState(value("q"));
+  const [version, setVersion] = useState(0);
 
   /** Change some of the address; an empty value removes it. Anything but a page change goes back to page 1. */
   const go = useCallback((changes: Record<string, string>) => {
@@ -45,10 +46,12 @@ export function useList<T>({ path, endpoint, filters, enabled }: { path: string;
       .catch((e) => { if (current) setError(e); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [key, endpoint, filters, enabled]);
+  }, [key, endpoint, filters, enabled, version]);
 
   return {
     data, loading, error, query, setQuery, value, go,
+    /** Ask the server again, after something in the list was changed. */
+    reload: useCallback(() => setVersion((v) => v + 1), []),
     filtered: filters.some((name) => value(name)),
     clear: () => go(Object.fromEntries(filters.map((name) => [name, ""]))),
   };

@@ -58,7 +58,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { key: "catalog", label: "Catalog", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP", children: [
         { label: "Products", href: "/catalog" },
         { label: "Categories", href: "/catalog/categories" },
-        { label: "Inventory", href: "/catalog/inventory", planned: "Stock of every variant in one list, with low-stock warnings, adjustments and a history of changes. Until then, stock is edited on the product." },
+        { label: "Inventory", href: "/catalog/inventory" },
       ] },
       { key: "marketing", label: "Discounts", href: "/discounts", icon: TicketPercent, planned: "Discount codes with an amount, limits and an end date. Until then, staff can enter a discount amount on an order." },
       { key: "orders", label: "Payments", href: "/payments", icon: CreditCard, planned: "Payments and refunds across all orders in one list. Until then, each order shows its own." },

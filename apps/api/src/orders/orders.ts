@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, NotFoundException } from "@nest
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { moneyText } from "../catalog/products.js";
+import { lockProducts, moveStock } from "../catalog/stock.js";
 import { addressFields, contactFields, optionalText } from "../customers/customers.js";
 import { eraseEmails } from "../marketing/emails.js";
 import { prisma } from "../prisma/prisma.js";
@@ -137,14 +138,6 @@ export function toDetail(o: FullOrder) {
 
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
 
-/**
- * Lock the products about to change stock, always in the same order so two orders can't block each other.
- * Touching updatedAt makes the product screen refuse a save that would put the old stock back.
- */
-async function lockProducts(tx: Prisma.TransactionClient, productIds: string[]) {
-  for (const id of [...new Set(productIds)].sort()) await tx.product.updateMany({ where: { id }, data: { updatedAt: new Date() } });
-}
-
 /** Place an order: prices come from the catalog and the stock is taken, all or nothing. */
 export async function createOrder(tx: Prisma.TransactionClient, input: OrderInput, currency: string, updatedById: string): Promise<string> {
   const ids = input.items.map((i) => i.variantId);
@@ -166,7 +159,6 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
       throw conflict("PRICE_CHANGED", `The price of ${name} is now ${moneyText(v.price, digitsOf(currency))}. Remove it and add it again to use the new price.`);
     }
     if (v.stock < quantity) throw conflict("OUT_OF_STOCK", v.stock ? `Only ${v.stock} of ${name} left in stock.` : `${name} is out of stock.`);
-    await tx.productVariant.update({ where: { id: v.id }, data: { stock: { decrement: quantity } } });
     subtotal = subtotal.plus(v.price.times(quantity));
     items.push({ variantId, title: v.product.title, sku: v.sku, optionValues: v.optionValues, unitPrice: v.price, quantity, sortOrder });
   }
@@ -201,6 +193,7 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
     },
     select: { id: true },
   });
+  for (const i of input.items) await moveStock(tx, i.variantId, -i.quantity, { reason: "ORDER_PLACED", orderId: order.id, createdById: updatedById });
   return order.id;
 }
 
@@ -221,10 +214,12 @@ async function change(tx: Prisma.TransactionClient, order: FullOrder, updatedAt:
 }
 
 /** Put everything in the order back on the shelf. Variants deleted since are skipped. */
-async function restock(tx: Prisma.TransactionClient, order: FullOrder) {
+async function restock(tx: Prisma.TransactionClient, order: FullOrder, reason: "ORDER_CANCELLED" | "ORDER_RETURNED", createdById: string) {
   await lockProducts(tx, order.items.flatMap((i) => (i.variant ? [i.variant.productId] : [])));
+  // Read again now that nobody can delete them.
+  const left = await tx.productVariant.findMany({ where: { id: { in: order.items.flatMap((i) => i.variantId ?? []) } }, select: { id: true } });
   for (const i of order.items) {
-    if (i.variantId) await tx.productVariant.updateMany({ where: { id: i.variantId }, data: { stock: { increment: i.quantity } } });
+    if (left.some((v) => v.id === i.variantId)) await moveStock(tx, i.variantId!, i.quantity, { reason, orderId: order.id, createdById });
   }
 }
 
@@ -266,14 +261,14 @@ export const markDelivered: Step<z.output<typeof versionSchema>> = async (tx, or
 export const markReturned: Step<z.output<typeof returnedSchema>> = async (tx, order, input, updatedById) => {
   if (order.fulfilment !== "SHIPPED" && order.fulfilment !== "DELIVERED") throw refuse("Only an order that was shipped or delivered can come back.");
   await change(tx, order, input.updatedAt, { fulfilment: "RETURNED", returnedAt: new Date(), updatedById });
-  if (input.restock) await restock(tx, order);
+  if (input.restock) await restock(tx, order, "ORDER_RETURNED", updatedById);
 };
 
 export const cancel: Step<z.output<typeof versionSchema>> = async (tx, order, { updatedAt }, updatedById) => {
   if (order.fulfilment !== "UNFULFILLED") throw refuse("Only an order that hasn't left yet can be cancelled.");
   if (order.payment !== "PENDING" && order.refundedTotal.lessThan(order.total)) throw refuse("This order is paid. Refund it first, then cancel it.");
   await change(tx, order, updatedAt, { fulfilment: "CANCELLED", cancelledAt: new Date(), updatedById });
-  await restock(tx, order);
+  await restock(tx, order, "ORDER_CANCELLED", updatedById);
 };
 
 // ---------- One person's orders ----------

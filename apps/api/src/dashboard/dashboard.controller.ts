@@ -1,6 +1,6 @@
 import { Controller, Get } from "@nestjs/common";
 import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
-import { LOW_STOCK } from "../catalog/products.js";
+import { lowStockWhere } from "../catalog/stock.js";
 import { can } from "../common/rbac.js";
 import { summarySelect, toSummary } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
@@ -20,7 +20,7 @@ export class DashboardController {
     const { currency, timezone } = await getStoreSettings();
     const [seesCatalog, seesOrders, seesReports] = await Promise.all((["catalog", "orders", "reports"] as const).map((m) => can(me.user.role, m, "view")));
     // Drafts aren't for sale yet, so they don't count.
-    const lowWhere = { stock: { lte: LOW_STOCK }, product: { status: "LIVE" as const } };
+    const lowWhere = { ...lowStockWhere(), product: { status: "LIVE" as const } };
     const [lowStockCount, lowStock, sales, recentOrders] = await Promise.all([
       seesCatalog ? prisma.productVariant.count({ where: lowWhere }) : 0,
       seesCatalog

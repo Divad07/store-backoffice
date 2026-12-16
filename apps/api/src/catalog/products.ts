@@ -6,11 +6,10 @@ import { BadRequestException, ConflictException, NotFoundException } from "@nest
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getStoreSettings } from "../store/store-settings.js";
+import { MAX_STOCK, recordStock, type StockChange } from "./stock.js";
 
 export const MAX_OPTIONS = 3;
 export const MAX_VARIANTS = 100;
-/** Variants with this many or fewer in stock count as "low". */
-export const LOW_STOCK = 5;
 
 export interface ProductOption {
   name: string;
@@ -84,7 +83,7 @@ export function productSchema(digits: number) {
       .number("Stock must be a whole number")
       .int("Stock must be a whole number")
       .min(0, "Stock can't be below 0")
-      .max(1_000_000, "Stock can be up to 1,000,000"),
+      .max(MAX_STOCK, "Stock can be up to 1,000,000"),
     weightGrams: z
       .number("Weight must be a whole number of grams")
       .int("Weight must be a whole number of grams")
@@ -212,7 +211,9 @@ async function freeSlug(tx: Prisma.TransactionClient, title: string): Promise<st
 
 /**
  * Create a product, or replace an existing one with `input`. Variants left out are removed.
- * Price changes are written to the audit log in the same transaction, so none can be missed.
+ * Price changes are written to the audit log, and stock changes to the stock history, in the same transaction,
+ * so none can be missed. Only an import may change the stock of a variant that exists: on the product screen that
+ * belongs to Inventory, where it gets a reason.
  */
 export async function saveProduct(
   tx: Prisma.TransactionClient,
@@ -220,6 +221,7 @@ export async function saveProduct(
   input: ProductInput,
   digits: number,
   actor: Actor,
+  from: "editor" | "import" = "editor",
 ): Promise<string> {
   const current = existing?.product;
 
@@ -267,6 +269,11 @@ export async function saveProduct(
   if (new Set(keptIds).size !== keptIds.length || keptIds.some((id) => !before.has(id))) {
     throw new BadRequestException({ code: "VARIANT_NOT_FOUND", message: "A variant you edited doesn't exist any more. Reload the page and try again." });
   }
+  const stockChanges: StockChange[] = [];
+  const stockChange = (variantId: string | null, v: { sku: string; optionValues: string[] }, reason: StockChange["reason"], change: number, stockAfter: number) => {
+    if (change) stockChanges.push({ variantId, title: input.title, sku: v.sku, optionValues: v.optionValues, reason, change, stockAfter, createdById: actor.actorId });
+  };
+  for (const v of before.values()) if (!keptIds.includes(v.id)) stockChange(null, v, "REMOVED", -v.stock, 0);
   if (current) await tx.productVariant.deleteMany({ where: { productId, id: { notIn: keptIds } } });
   // SKUs are unique: park the ones that change first, so two variants can swap SKUs.
   for (const v of input.variants) {
@@ -277,9 +284,14 @@ export async function saveProduct(
   for (const [sortOrder, { id, ...v }] of input.variants.entries()) {
     const old = id ? before.get(id)! : null;
     if (!old) {
-      await tx.productVariant.create({ data: { ...v, productId, sortOrder } });
+      const created = await tx.productVariant.create({ data: { ...v, productId, sortOrder }, select: { id: true } });
+      stockChange(created.id, v, "OPENING", v.stock, v.stock);
       continue;
     }
+    if (from === "editor" && old.stock !== v.stock) {
+      throw new BadRequestException({ code: "STOCK_IN_INVENTORY", message: `Change the stock of ${old.sku} in Inventory, so the reason is kept.` });
+    }
+    stockChange(old.id, v, "IMPORTED", v.stock - old.stock, v.stock);
     const oldPrice = describe(moneyText(old.price, digits), old.compareAtPrice && moneyText(old.compareAtPrice, digits));
     const newPrice = describe(v.price, v.compareAtPrice);
     if (oldPrice !== newPrice) priceChanges.push({ sku: v.sku, from: oldPrice, to: newPrice });
@@ -288,6 +300,8 @@ export async function saveProduct(
       old.sortOrder === sortOrder && JSON.stringify(old.optionValues) === JSON.stringify(v.optionValues);
     if (!same) await tx.productVariant.update({ where: { id: old.id }, data: { ...v, sortOrder } });
   }
+
+  await recordStock(tx, stockChanges);
 
   // Categories and collections
   const groupsBefore = (current?.groups ?? []).map((g) => g.groupId);

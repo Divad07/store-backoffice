@@ -46,6 +46,7 @@ function toForm(p: Product): Form {
     variants: p.variants.map((v) => ({
       key: newKey(),
       id: v.id,
+      savedSku: v.sku,
       sku: v.sku,
       optionValues: v.optionValues,
       price: v.price,
@@ -63,7 +64,7 @@ function toBody(form: Form) {
   return {
     ...form,
     slug: form.slug.trim() || undefined,
-    variants: form.variants.map(({ key: _, ...v }) => ({ ...v, stock: whole(v.stock), weightGrams: whole(v.weightGrams) })),
+    variants: form.variants.map(({ key: _, savedSku: __, ...v }) => ({ ...v, stock: whole(v.stock), weightGrams: whole(v.weightGrams) })),
   };
 }
 

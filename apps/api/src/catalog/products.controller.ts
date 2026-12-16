@@ -8,7 +8,8 @@ import { parse } from "../common/zod.js";
 import { prisma } from "../prisma/prisma.js";
 import { withDescendants } from "./groups.js";
 import { deleteMedia } from "./media.js";
-import { LOW_STOCK, currencyDigits, findProduct, moneyText, productSchema, rethrowUnique, saveProduct, toDetail } from "./products.js";
+import { currencyDigits, findProduct, moneyText, productSchema, rethrowUnique, saveProduct, toDetail } from "./products.js";
+import { isLow, lockProducts, lowStockWhere, recordStock } from "./stock.js";
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -29,7 +30,7 @@ const ORDER: Record<"updated" | "title" | "newest" | "status", (dir: Direction) 
   status: (dir = "asc") => [{ status: dir }, { title: "asc" }, { id: "asc" }],
 };
 const listInclude = {
-  variants: { select: { sku: true, price: true, stock: true } },
+  variants: { select: { sku: true, price: true, stock: true, lowStockAt: true } },
   images: { select: { id: true, alt: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: 1 },
   groups: { where: { group: { kind: "CATEGORY" } }, select: { group: { select: { name: true } } } },
 } satisfies Prisma.ProductInclude;
@@ -60,7 +61,7 @@ export class ProductsController {
     const where: Prisma.ProductWhereInput = {
       ...(status ? { status: status === "live" ? "LIVE" : "DRAFT" } : {}),
       // Any variant counts. "Low" includes sold out, like "Running low" on the dashboard.
-      ...(stock ? { variants: { some: { stock: stock === "out" ? 0 : { lte: LOW_STOCK } } } } : {}),
+      ...(stock ? { variants: { some: stock === "out" ? { stock: 0 } : lowStockWhere() } } : {}),
       ...(group ? { groups: { some: { groupId: { in: await withDescendants(group) } } } } : {}),
       ...(q
         ? {
@@ -93,7 +94,7 @@ export class ProductsController {
         priceTo: prices[0] ? moneyText(prices.at(-1)!, digits) : null,
         stock: p.variants.reduce((sum, v) => sum + v.stock, 0),
         outOfStock: p.variants.filter((v) => v.stock === 0).length,
-        lowStock: p.variants.filter((v) => v.stock > 0 && v.stock <= LOW_STOCK).length,
+        lowStock: p.variants.filter((v) => v.stock > 0 && isLow(v)).length,
         categories: p.groups.map((g) => g.group.name).sort(),
         updatedAt: p.updatedAt,
       };
@@ -139,8 +140,15 @@ export class ProductsController {
   @HttpCode(204)
   @RequirePermission("catalog", "edit")
   async remove(@Param("id") id: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
-    const product = await findProduct(prisma, id);
-    await prisma.product.delete({ where: { id } });
+    const product = await prisma.$transaction(async (tx) => {
+      await lockProducts(tx, [id]);
+      const p = await findProduct(tx, id);
+      await recordStock(tx, p.variants.filter((v) => v.stock).map((v) => ({
+        variantId: null, title: p.title, sku: v.sku, optionValues: v.optionValues, reason: "REMOVED", change: -v.stock, stockAfter: 0, createdById: me.user.id,
+      })));
+      await tx.product.delete({ where: { id } });
+      return p;
+    });
     await deleteMedia(product.images.map((i) => i.id));
     await audit({
       action: "PRODUCT_DELETED",

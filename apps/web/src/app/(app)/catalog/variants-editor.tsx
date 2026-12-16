@@ -1,11 +1,13 @@
 "use client";
 
 import { Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { addOption, addValue, removeOption, removeValue, type OptionsDraft, type VariantDraft } from "@/lib/catalog";
+import { cn } from "@/lib/utils";
 
 const MAX_OPTIONS = 3;
 const MAX_VARIANTS = 100;
@@ -40,7 +42,11 @@ export function VariantsEditor({ value, onChange, canEdit, currency }: { value: 
             <Field label="Price" htmlFor="price" required><Input id="price" {...input(single, "price")} placeholder="0.00" /></Field>
             <Field label="Compare-at price" htmlFor="compareAt" optional hint="The higher price to show crossed out."><Input id="compareAt" {...input(single, "compareAtPrice")} /></Field>
             <Field label="SKU" htmlFor="sku" required hint="Your own code for this item. Must be unique."><Input id="sku" {...input(single, "sku")} /></Field>
-            <Field label="Stock" htmlFor="stock" required><Input id="stock" {...input(single, "stock")} /></Field>
+            {single.id ? (
+              <Field label="Stock" htmlFor="stock" hint={<StockLink v={single}>{canEdit ? "Change it in Inventory" : "See its history in Inventory"}</StockLink>}><Input id="stock" value={single.stock} disabled /></Field>
+            ) : (
+              <Field label="Stock" htmlFor="stock" required><Input id="stock" {...input(single, "stock")} /></Field>
+            )}
             <Field label="Weight in grams" htmlFor="weight" optional hint="For shipping rates."><Input id="weight" {...input(single, "weightGrams")} /></Field>
           </div>
         )}
@@ -96,7 +102,13 @@ export function VariantsEditor({ value, onChange, canEdit, currency }: { value: 
                       <td className="px-2 py-2"><Input aria-label={`SKU for ${name}`} className="min-w-[130px]" {...input(v, "sku")} /></td>
                       <td className="px-2 py-2"><Input aria-label={`Price for ${name}`} className="w-24 text-right tabular-nums" {...input(v, "price")} /></td>
                       <td className="px-2 py-2"><Input aria-label={`Compare-at price for ${name}`} className="w-24 text-right tabular-nums" {...input(v, "compareAtPrice")} /></td>
-                      <td className="px-2 py-2"><Input aria-label={`Stock for ${name}`} className="w-20 text-right tabular-nums" {...input(v, "stock")} /></td>
+                      <td className="px-2 py-2">
+                        {v.id ? (
+                          <StockLink v={v} className="block w-20 px-3 text-right tabular-nums" label={`Stock for ${name}: ${v.stock}. Open in Inventory`}>{v.stock}</StockLink>
+                        ) : (
+                          <Input aria-label={`Stock for ${name}`} className="w-20 text-right tabular-nums" {...input(v, "stock")} />
+                        )}
+                      </td>
                       <td className="px-2 py-2"><Input aria-label={`Weight for ${name}`} className="w-20 text-right tabular-nums" {...input(v, "weightGrams")} /></td>
                       <td className="px-3 py-2 text-right">
                         {canEdit && (
@@ -114,6 +126,15 @@ export function VariantsEditor({ value, onChange, canEdit, currency }: { value: 
         )}
       </fieldset>
     </Panel>
+  );
+}
+
+/** Stock of a saved variant is changed in Inventory, where it gets a reason. In a new tab, so nothing typed here is lost. */
+function StockLink({ v, className, label, children }: { v: VariantDraft; className?: string; label?: string; children: React.ReactNode }) {
+  return (
+    <Link href={`/catalog/inventory?q=${encodeURIComponent(v.savedSku ?? v.sku)}`} target="_blank" aria-label={label} title={label && "Open in Inventory"} className={cn("font-medium text-primary hover:underline", className)}>
+      {children}
+    </Link>
   );
 }
 

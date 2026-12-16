@@ -65,6 +65,8 @@ export function groupTree(groups: Group[], parentId: string | null = null, depth
 export interface VariantDraft {
   key: string;
   id?: string;
+  /** The SKU Inventory knows it by, while another one is typed here. */
+  savedSku?: string;
   sku: string;
   optionValues: string[];
   price: string;
@@ -136,7 +138,7 @@ export function addValue({ options, variants }: OptionsDraft, index: number, val
   const used = new Set(variants.map((v) => v.sku));
   const added = withoutRepeats(variants.map((v) => ({ ...v, optionValues: place(v) }))).map((v) => {
     const source = variants.find((s) => s.key === v.key)!;
-    return { ...v, key: newKey(), id: undefined, stock: "0", sku: suggestSku(source.sku, source.optionValues[index]!, value, used) };
+    return { ...v, key: newKey(), id: undefined, savedSku: undefined, stock: "0", sku: suggestSku(source.sku, source.optionValues[index]!, value, used) };
   });
   return { options: nextOptions, variants: sortVariants(nextOptions, [...variants, ...added]) };
 }

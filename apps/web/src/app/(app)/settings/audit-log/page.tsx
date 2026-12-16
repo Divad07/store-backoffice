@@ -10,6 +10,7 @@ import { Alert, Input, Select } from "@/components/ui/form";
 import { EmptyState, PageHeader, Skeleton } from "@/components/ui/page";
 import { PageButtons } from "@/components/ui/pager";
 import { Badge } from "@/components/ui/panel";
+import { REASONS, type StockReason } from "@/lib/inventory";
 import { api } from "@/lib/api";
 import { cn, describeDevice, formatDateTime } from "@/lib/utils";
 
@@ -56,6 +57,8 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   PRODUCT_TEXT_REQUESTED: { label: "AI product text requested", tone: "neutral" },
   PRICE_CHANGED: { label: "Price changed", tone: "warn" },
   CATALOG_IMPORTED: { label: "Products imported", tone: "neutral" },
+  STOCK_ADJUSTED: { label: "Stock changed", tone: "neutral" },
+  LOW_STOCK_LEVEL_CHANGED: { label: "Low-stock level changed", tone: "neutral" },
   CATALOG_GROUP_CREATED: { label: "Category or collection created", tone: "neutral" },
   CATALOG_GROUP_UPDATED: { label: "Category or collection changed", tone: "neutral" },
   CATALOG_GROUP_DELETED: { label: "Category or collection deleted", tone: "warn" },
@@ -221,6 +224,15 @@ function RecordDetail({ entry }: { entry: Entry }) {
         {entry.action === "EMAIL_TEMPLATE_DELETED" ? name : <Link href={`/marketing/templates/${template}`} className="font-medium text-primary hover:underline">{name}</Link>}
         {version ? `, version ${version}` : ""}
       </p>
+    );
+  }
+  if (entry.action === "STOCK_ADJUSTED" || entry.action === "LOW_STOCK_LEVEL_CHANGED") {
+    const { name, sku, from, to, reason } = (entry.metadata ?? {}) as { name?: string; sku?: string; from?: number; to?: number; reason?: StockReason };
+    return (
+      <div className="mt-1 max-w-[320px] text-note text-muted">
+        <p className="break-words">{name}</p>
+        <p className="break-words">{sku}: {from} → {to}{reason && `, ${REASONS[reason].toLowerCase()}`}</p>
+      </div>
     );
   }
   if (!/^(PRODUCT_|PRICE_|CATALOG_|PAGE_|BANNER_|BLOG_POST_|MEDIA_)/.test(entry.action) || !entry.metadata) return null;

@@ -76,7 +76,7 @@ export default function DashboardPage() {
       { href: "/orders?fulfilment=unfulfilled", label: "Orders to fulfil", count: counts.byFulfilment.unfulfilled },
       { href: "/orders?payment=pending&fulfilment=delivered", label: "Delivered but not paid", count: counts.deliveredUnpaid },
     ] : []),
-    ...(seesCatalog ? [{ href: "/catalog?stock=low", label: "Variants low on stock", count: data.lowStockCount }] : []),
+    ...(seesCatalog ? [{ href: "/catalog/inventory?stock=low&status=live", label: "Variants low on stock", count: data.lowStockCount }] : []),
   ];
   const orderTotal = counts ? STEPS.reduce((n, s) => n + counts.byFulfilment[s], 0) : 0;
   const hasSide = todo.length > 0 || seesCatalog;
@@ -207,14 +207,14 @@ export default function DashboardPage() {
               <section aria-labelledby="stock">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 id="stock" className="text-section">Lowest stock</h2>
-                  <Link href="/catalog?stock=low" className={textLink}>See all</Link>
+                  <Link href="/catalog/inventory?stock=low&status=live" className={textLink}>See all</Link>
                 </div>
                 {data.lowStock.length === 0 ? <p className="mt-2 text-sm text-muted">Nothing on sale is running low.</p> : (
                   <ul className="mt-2 divide-y divide-line border-y border-line text-sm">
                     {data.lowStock.map((s) => (
                       <li key={s.sku} className="relative flex items-center gap-3 py-2">
                         <span className="min-w-0 flex-1">
-                          <Link href={`/catalog/${s.productId}`} className="block truncate after:absolute after:inset-0 hover:underline">{s.product}</Link>
+                          <Link href={`/catalog/inventory?q=${encodeURIComponent(s.sku)}`} className="block truncate after:absolute after:inset-0 hover:underline">{s.product}</Link>
                           <span className="block truncate text-xs text-muted">{s.sku}</span>
                         </span>
                         <span className={cn("font-medium", s.stock === 0 ? "text-danger" : "text-warning")}>{s.stock === 0 ? "Sold out" : `${s.stock} left`}</span>

@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/module-placeholder";
+import { Suspense } from "react";
+import { InventoryList } from "./inventory-list";
 
 export const metadata: Metadata = { title: "Inventory" };
 
 export default function InventoryPage() {
-  return <ModulePlaceholder moduleKey="catalog" href="/catalog/inventory" />;
+  return (
+    <Suspense>
+      <InventoryList />
+    </Suspense>
+  );
 }

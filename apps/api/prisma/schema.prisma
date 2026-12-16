@@ -52,6 +52,7 @@ model User {
   customerNotes CustomerNote[]
   orderNotes    OrderNote[]
   orderRefunds  OrderRefund[]
+  stockChanges  StockMovement[]
   emailVersions EmailTemplateVersion[]
 
   @@map("user")
@@ -275,17 +276,62 @@ model ProductVariant {
   // In the store currency. Three decimals cover every currency (e.g. KWD).
   price          Decimal  @db.Decimal(14, 3)
   compareAtPrice Decimal? @db.Decimal(14, 3)
+  // What can still be sold. Change it only through src/catalog/stock.ts, which keeps the history.
   stock          Int      @default(0)
+  // At or below this it counts as low. Null = the usual level, LOW_STOCK.
+  lowStockAt     Int?
   weightGrams    Int?
   sortOrder      Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  orderItems OrderItem[]
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
 
   @@index([productId])
   @@index([stock])
   @@map("product_variant")
+}
+
+enum StockReason {
+  // The stock a variant started with.
+  OPENING
+  ORDER_PLACED
+  ORDER_CANCELLED
+  ORDER_RETURNED
+  IMPORTED
+  RECEIVED
+  DAMAGED
+  LOST
+  COUNTED
+  OTHER
+  // The variant or its product was deleted.
+  REMOVED
+}
+
+// One change of stock. Never edited or deleted.
+model StockMovement {
+  id           Int             @id @default(autoincrement())
+  // Null once the variant is deleted; the copies below say what it was.
+  variantId    String?
+  variant      ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  title        String
+  sku          String
+  optionValues String[]
+  reason       StockReason
+  change       Int
+  stockAfter   Int
+  note         String?
+  orderId      String?
+  order        Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdById  String?
+  createdBy    User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+
+  @@index([variantId, id])
+  @@index([orderId])
+  @@index([createdById])
+  @@map("stock_movement")
 }
 
 // The file itself is kept by src/catalog/media.ts under the image's id.
@@ -559,10 +605,11 @@ model Order {
   updatedAt       DateTime        @updatedAt
   updatedById     String?
 
-  items   OrderItem[]
-  refunds OrderRefund[]
-  notes   OrderNote[]
-  emails  EmailMessage[]
+  items          OrderItem[]
+  refunds        OrderRefund[]
+  notes          OrderNote[]
+  emails         EmailMessage[]
+  stockMovements StockMovement[]
 
   @@index([customerId])
   @@index([email])

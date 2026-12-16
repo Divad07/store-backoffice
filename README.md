@@ -127,7 +127,7 @@ yet**: they open a page that says what they will do, and have no API or data. Su
 |---|---|---|---|
 | Overview | Dashboard | Dashboard | |
 | E-commerce | Orders | Orders | |
-| E-commerce | Catalog | Products, Categories | Inventory |
+| E-commerce | Catalog | Products, Categories, Inventory | |
 | E-commerce | Own menu items | | Discounts (needs Marketing access), Payments and Shipping (need Orders access) |
 | CRM | Customers | Customers | |
 | CRM | Support | | Support (whole module) |
@@ -171,6 +171,21 @@ export, under *Catalog*. Catalog *view* can look and export; *edit* can change t
   [import-export.ts](apps/api/src/catalog/import-export.ts).
 
 The screen and the import share one set of rules, in [products.ts](apps/api/src/catalog/products.ts).
+
+### Inventory
+
+*Catalog → Inventory* lists the stock of every variant. Catalog *view* can look; *edit* can change it.
+
+- **Three numbers.** *Available* is the variant's `stock`: what can still be sold. *To ship* is in orders that haven't left yet.
+  *On shelf* is both together, so it is what someone counting should find.
+- **Changing stock.** Add (received, other), remove (damaged, lost, other) or enter a count, with an optional note. A count is of
+  everything on the shelf; what waits to ship is taken off. It is refused if the number on the shelf changed in the meantime.
+- **History.** Every change is a row in `stock_movement`, written in the same transaction as the stock: orders placed, cancelled and
+  returned, imports, adjustments, and the stock a variant started with. Rows stay in the database when a product is deleted, but no
+  screen shows those yet. Code that changes stock must use [stock.ts](apps/api/src/catalog/stock.ts), or the history has gaps.
+- **The product screen** sets the stock of new variants only. After that it is changed in Inventory, so there is always a reason.
+- **Low stock** is 5 or fewer (`LOW_STOCK`), or the variant's own level. The dashboard and the product list use it too.
+- One location only. Suppliers, purchase orders, cost prices and barcode scanning aren't built.
 
 ## What's built: content
 
@@ -314,7 +329,7 @@ apps/
     src/common/permissions.ts  Role → module permission matrix
     src/staff/                 Invite, role change, disable, end sessions
     src/audit/                 Audit log writer and listing
-    src/catalog/               Products, variants, images, categories, CSV import and export
+    src/catalog/               Products, variants, images, categories, inventory, CSV import and export
     src/content/               Pages, banners, blog posts and the media library
     src/customers/             Customers, addresses, tags, notes, GDPR export and delete
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
@@ -405,6 +420,15 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:orders
 ```
 
+### Running the end-to-end inventory test
+
+Like the catalog test, against a **throwaway** stack with no orders or products:
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:inventory
+```
+
 ### Running the end-to-end emails test
 
 Against a **throwaway** database with no orders. The test plays the part of Resend on port 4599, so the API has to run outside Docker,
@@ -469,7 +493,7 @@ Campaigns should go out from their own subdomain, so spam complaints about them 
 3. Discount codes, basic sales reports.
 4. More content: navigation menus, scheduled publishing for pages and banners.
 
-The other planned screens in [the menu](#the-menu) (such as Inventory, Leads and Sales pipeline) have no place in this order yet.
+The other planned screens in [the menu](#the-menu) (such as Payments and Shipping) have no place in this order yet.
 
 Add each module as a NestJS controller with `@RequirePermission("<module>", "view" | "edit")`,
 a Prisma migration (`npx prisma migrate dev --name <change>`), and a page under
