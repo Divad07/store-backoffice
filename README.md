@@ -154,6 +154,17 @@ export, under *Catalog*. Catalog *view* can look and export; *edit* can change t
   (`PRICE_CHANGED`); so are products created, changed, deleted and imported.
 - **Images** are JPG, PNG or WebP up to 5 MB, kept in the `media-data` volume (`MEDIA_DIR`). No S3
   provider is connected yet; add one in [media.ts](apps/api/src/catalog/media.ts).
+- **Write with AI** suggests a description, SEO title and SEO description from the title and a few facts, in
+  English. Staff tick what to use and still save the product themselves. Only the title, facts and tone are sent
+  to Google Gemini (`gemini-3.5-flash-lite`, change it with `AI_MODEL`). Set `GEMINI_API_KEY` in `.env` to connect it; without a key
+  the button shows a marked example. **On Google's free tier, Google may use the texts to improve its products and people may
+  read them**, so keep confidential products out of it, or use a paid account.
+  `AI_DAILY_LIMIT` (100) caps requests for the whole store in 24 hours, counted in the audit log (`PRODUCT_TEXT_REQUESTED`).
+  The *Search engines* panel has the same button for just the SEO texts; it starts from the description in the form.
+- **Describe images** suggests a description for every image without one, in one AI request that counts towards the
+  same limit. Staff can change the texts before saving them. Small copies of the images and the product title are sent to
+  Google under the same terms, so don't use it for photos that show customers or anything confidential.
+  The prompts and model call for both are in [product-text.ts](apps/api/src/catalog/product-text.ts).
 - **CSV.** One row per variant; products match by `slug`, variants by `sku`. The screen shows what
   will change first, and a file with any error imports nothing. Nothing is ever deleted by an
   import. Images aren't part of the CSV. Up to 10,000 rows per file. The rules are at the top of

@@ -8,6 +8,7 @@ import { Alert, Input } from "@/components/ui/form";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { catalogError, imageUrl, type ProductImage } from "@/lib/catalog";
+import { DescribeImages } from "./describe-images";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -16,6 +17,8 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The description boxes keep their own text, so they are made again after the AI's texts are saved.
+  const [filled, setFilled] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
 
   async function run(action: () => Promise<ProductImage[]>) {
@@ -49,8 +52,14 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
     setBusy(false);
   }
 
-  const arrange = (next: ProductImage[]) =>
-    run(() => api(`/catalog/products/${productId}/images`, { method: "PUT", json: { images: next.map(({ id, alt }) => ({ id, alt })) } }));
+  const put = (next: ProductImage[]) =>
+    api<ProductImage[]>(`/catalog/products/${productId}/images`, { method: "PUT", json: { images: next.map(({ id, alt }) => ({ id, alt })) } });
+  const arrange = (next: ProductImage[]) => run(() => put(next));
+
+  async function describe(texts: Record<string, string>) {
+    onChange(await put(images.map((image) => ({ ...image, alt: texts[image.id] ?? image.alt }))));
+    setFilled((n) => n + 1);
+  }
 
   function move(from: number, to: number) {
     const next = [...images];
@@ -65,13 +74,17 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
   return (
     <Panel>
       <PanelHeader
+        className="max-sm:flex-col"
         title="Images"
         description={productId ? "JPG, PNG or WebP, up to 5 MB each. Image changes save straight away." : undefined}
         action={
           canEdit && productId && (
-            <Button type="button" variant="secondary" size="sm" loading={busy} onClick={() => picker.current?.click()}>
-              {!busy && <Upload aria-hidden />}Upload
-            </Button>
+            <div className="flex shrink-0 flex-wrap justify-end gap-2">
+              {images.length > 0 && <DescribeImages productId={productId} images={images} disabled={busy} onSave={describe} />}
+              <Button type="button" variant="secondary" size="sm" loading={busy} onClick={() => picker.current?.click()}>
+                {!busy && <Upload aria-hidden />}Upload
+              </Button>
+            </div>
           )
         }
       />
@@ -100,6 +113,7 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
                   {i === 0 && <Badge className="absolute left-2 top-2">Main</Badge>}
                 </div>
                 <Input
+                  key={filled}
                   aria-label={`Description of image ${i + 1}`}
                   placeholder="Describe the image"
                   title="Read out to people who can't see the image, and used by Google"

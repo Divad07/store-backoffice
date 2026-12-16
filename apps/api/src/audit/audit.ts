@@ -31,6 +31,8 @@ export type AuditAction =
   | "PRODUCT_CREATED"
   | "PRODUCT_UPDATED"
   | "PRODUCT_DELETED"
+  // Also counts towards AI_DAILY_LIMIT.
+  | "PRODUCT_TEXT_REQUESTED"
   | "PRICE_CHANGED"
   | "CATALOG_IMPORTED"
   | "CATALOG_GROUP_CREATED"

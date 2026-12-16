@@ -157,12 +157,30 @@ ok(r.json?.applied && r.json.created === 2000, `2,000 products with 6,000 varian
 started = Date.now();
 ok((await total("q=bulk-1999-l")) === 1, `Searching that catalog works (${Date.now() - started} ms)`);
 
+// --- Write with AI (run without GEMINI_API_KEY, so nothing is sent) ---
+const ask = { title: "Classic tee", facts: "100% cotton", tone: "friendly" };
+r = await owner("POST", "/catalog/product-text", ask);
+ok(r.status === 200 && r.json.sample === true && r.json.description.startsWith("[Example text]") && r.json.seoTitle && r.json.seoDescription, "Without an AI key the button gets a marked example", r.json);
+for (const patch of [{ title: " " }, { tone: "angry" }, { facts: "x".repeat(2001) }, { price: "1" }]) {
+  r = await owner("POST", "/catalog/product-text", { ...ask, ...patch });
+  ok(r.status === 400, `An AI request with ${Object.keys(patch)[0]} ${JSON.stringify(Object.values(patch)[0]).slice(0, 12)} is refused`, r.json);
+}
+
+r = await owner("POST", `/catalog/products/${product.id}/image-text`);
+ok(r.status === 400 && r.json?.code === "NOTHING_TO_DESCRIBE", "Images that already have a description are left alone", r.json);
+const blank = (await owner("POST", `/catalog/products/${product.id}/images`, png, "image/png")).json?.at(-1);
+r = await owner("POST", `/catalog/products/${product.id}/image-text`);
+ok(r.status === 200 && r.json.sample === true && r.json.images.length === 1 && r.json.images[0].id === blank?.id && r.json.images[0].alt.startsWith("[Example]"), "Only images without a description get a suggestion", r.json);
+r = await owner("GET", `/catalog/products/${product.id}`);
+ok(r.json?.images.find((i) => i.id === blank?.id)?.alt === "", "A suggestion is not saved by itself", r.json?.images);
+ok((await owner("POST", "/catalog/products/nope/image-text")).status === 404, "A product that doesn't exist has no images to describe");
+
 // --- Permissions ---
 ok((await support("GET", "/catalog/products")).status === 200 && (await support("GET", "/catalog/export")).status === 200, "View access can list and export");
 const refused = await Promise.all([
   support("POST", "/catalog/products", cap), support("PUT", `/catalog/products/${product.id}`, product), support("DELETE", `/catalog/products/${product.id}`),
   support("POST", `/catalog/products/${product.id}/images`, png, "image/png"), support("DELETE", `/catalog/images/${b.id}`),
-  support("POST", "/catalog/groups", { kind: "category", name: "No" }), support("DELETE", `/catalog/groups/${summer}`), support("POST", "/catalog/import?apply=true", good, "text/csv"),
+  support("POST", "/catalog/groups", { kind: "category", name: "No" }), support("DELETE", `/catalog/groups/${summer}`), support("POST", "/catalog/import?apply=true", good, "text/csv"), support("POST", "/catalog/product-text", ask), support("POST", `/catalog/products/${product.id}/image-text`),
 ]);
 ok(refused.every((x) => x.status === 403), "View access can't change anything", refused.map((x) => x.status));
 ok((await fetch(`${API}/api/catalog/products`)).status === 401, "Signed-out visitors see nothing");

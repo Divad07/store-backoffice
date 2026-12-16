@@ -19,6 +19,7 @@ import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { formatDateTime } from "@/lib/utils";
 import { ProductImages } from "./product-images";
 import { VariantsEditor } from "./variants-editor";
+import { WriteWithAi } from "./write-with-ai";
 
 interface Form extends OptionsDraft {
   title: string;
@@ -207,7 +208,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div className="min-w-0 space-y-6">
               <Panel>
-                <PanelHeader title="Details" />
+                <PanelHeader title="Details" action={canEdit && <WriteWithAi title={form.title} current={form} onUse={change} />} />
                 <fieldset disabled={!canEdit} className="space-y-4 p-5 pt-3">
                   <Field label="Title" htmlFor="title" required>
                     <Input {...text("title")} maxLength={200} placeholder="Classic tee" autoFocus={!productId} />
@@ -223,7 +224,12 @@ export function ProductEditor({ productId }: { productId: string | null }) {
               <VariantsEditor value={form} onChange={change} canEdit={canEdit} currency={me.currency} />
 
               <Panel>
-                <PanelHeader title="Search engines" description="How the product looks in Google. Empty fields use the title and description." />
+                <PanelHeader
+                  className="max-sm:flex-col"
+                  title="Search engines"
+                  description="How the product looks in Google. Empty fields use the title and description."
+                  action={canEdit && <WriteWithAi seoOnly title={form.title} current={form} onUse={change} />}
+                />
                 <fieldset disabled={!canEdit} className="space-y-4 p-5 pt-3">
                   <Field label="SEO title" htmlFor="seoTitle" hint={`${form.seoTitle.length} characters. Google shows about 60.`}>
                     <Input {...text("seoTitle")} maxLength={200} placeholder={form.title} />

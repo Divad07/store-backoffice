@@ -21,6 +21,7 @@
     "test:e2e:emails": "node scripts/e2e-emails.mjs"
   },
   "dependencies": {
+    "@google/genai": "^3.10.0",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-express": "^11.2.12",

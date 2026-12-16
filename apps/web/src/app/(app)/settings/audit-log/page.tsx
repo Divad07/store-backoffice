@@ -53,6 +53,7 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   PRODUCT_CREATED: { label: "Product created", tone: "neutral" },
   PRODUCT_UPDATED: { label: "Product changed", tone: "neutral" },
   PRODUCT_DELETED: { label: "Product deleted", tone: "warn" },
+  PRODUCT_TEXT_REQUESTED: { label: "AI product text requested", tone: "neutral" },
   PRICE_CHANGED: { label: "Price changed", tone: "warn" },
   CATALOG_IMPORTED: { label: "Products imported", tone: "neutral" },
   CATALOG_GROUP_CREATED: { label: "Category or collection created", tone: "neutral" },
@@ -223,13 +224,14 @@ function RecordDetail({ entry }: { entry: Entry }) {
     );
   }
   if (!/^(PRODUCT_|PRICE_|CATALOG_|PAGE_|BANNER_|BLOG_POST_|MEDIA_)/.test(entry.action) || !entry.metadata) return null;
-  const m = entry.metadata as { name?: string; status?: string; image?: string; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
+  const m = entry.metadata as { name?: string; status?: string; image?: string; images?: number; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
   const prices = m.prices ?? [];
   return (
     <div className="mt-1 max-w-[320px] text-note text-muted">
       {m.name && <p className="break-words">{m.name}</p>}
       {m.status && <p>Saved as {m.status}</p>}
       {m.image && <p>Image {m.image}</p>}
+      {m.images && <p>Descriptions for {m.images === 1 ? "1 image" : `${m.images} images`}</p>}
       {entry.action === "CATALOG_IMPORTED" && <p>{m.created} created, {m.updated} updated</p>}
       {prices.slice(0, 5).map((p) => <p key={p.sku} className="break-words">{p.sku}: {p.from} → {p.to}</p>)}
       {prices.length > 5 && <p>and {prices.length - 5} more</p>}
