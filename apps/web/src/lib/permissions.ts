@@ -68,15 +68,13 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "CRM",
     items: [
-      { key: "customers", label: "Customers", href: "/customers", icon: Users, summary: "Customer profiles with order history, lifetime value, addresses, tags, internal notes, and GDPR export and delete.", phase: "MVP", children: [
-        { label: "All customers", href: "/customers" },
-        { label: "Leads", href: "/customers/leads", planned: "People who may become customers, with their status, source, assigned staff member and follow-up date." },
-        { label: "Contacts", href: "/customers/contacts", planned: "People you deal with who aren't customers themselves, such as a buyer at a company." },
-        { label: "Companies", href: "/customers/companies", planned: "Businesses, with the contacts and customers that belong to them." },
-        { label: "Sales pipeline", href: "/customers/pipeline", planned: "Deals by stage, with their value, assigned staff member and expected closing date." },
-        { label: "Activities", href: "/customers/activities", planned: "Calls, meetings and follow-ups with customers and leads, in one timeline." },
-      ] },
+      { key: "customers", label: "Customers", href: "/customers", icon: Users, summary: "Customer profiles with order history, lifetime value, addresses, tags, internal notes, and GDPR export and delete.", phase: "MVP" },
       { key: "support", label: "Support", href: "/support", icon: LifeBuoy, summary: "Notes on customers and orders first; a ticket inbox with canned replies and returns (RMA) follows.", phase: "MVP: notes, inbox in phase 2" },
+    ],
+  },
+  {
+    label: "Marketing",
+    items: [
       { key: "marketing", label: "Marketing", href: "/marketing", icon: Megaphone, summary: "Emails to customers about their orders; affiliates, campaigns and discount codes follow.", phase: "MVP", children: [
         { label: "Overview", href: "/marketing" },
         { label: "Email templates", href: "/marketing/templates" },

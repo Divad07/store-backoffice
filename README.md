@@ -129,9 +129,9 @@ yet**: they open a page that says what they will do, and have no API or data. Su
 | E-commerce | Orders | Orders | |
 | E-commerce | Catalog | Products, Categories | Inventory |
 | E-commerce | Own menu items | | Discounts (needs Marketing access), Payments and Shipping (need Orders access) |
-| CRM | Customers | All customers | Leads, Contacts, Companies, Sales pipeline, Activities |
+| CRM | Customers | Customers | |
 | CRM | Support | | Support (whole module) |
-| CRM | Marketing | Overview, Email templates, Email log | Campaigns, Promotions |
+| Marketing | Marketing | Overview, Email templates, Email log | Campaigns, Promotions |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings |
 | System | Reports | | Sales reports, Business analytics (whole module) |
 | System | Settings | Store details, Staff, Roles and permissions, Audit log | |
