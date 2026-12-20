@@ -15,7 +15,7 @@ import { api } from "@/lib/api";
 import { contentError, mediaThumbUrl, type MediaPage } from "@/lib/content";
 import { canView } from "@/lib/permissions";
 import { cn, formatDateTime } from "@/lib/utils";
-import { ContentHeading } from "./content-heading";
+import { ContentHeading, ContentTabs } from "./content-heading";
 import { FilterChips, PageCheckbox } from "./list-tools";
 import { formatBytes, MediaDetails } from "./media-details";
 import { IMAGE_TYPES, useMediaUpload } from "./use-media-upload";
@@ -160,7 +160,6 @@ export function MediaLibrary() {
   return (
     <div className="flex flex-col gap-4">
       <ContentHeading
-        current="/content/media"
         actions={canEdit && (
           <Button type="button" loading={Boolean(progress)} onClick={() => files.current?.click()}>
             {!progress && <Upload aria-hidden />}Upload images
@@ -202,7 +201,8 @@ export function MediaLibrary() {
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
           onDrop={(e) => { if (!canEdit) return; e.preventDefault(); setDragging(false); void upload([...e.dataTransfer.files]); }}
         >
-          <div className="sticky top-14 z-20 rounded-t-panel border-b border-line bg-surface px-4 py-1.5">
+          <ContentTabs current="/content/media" />
+          <div className="sticky top-14 z-20 border-b border-line bg-surface px-4 py-1.5">
             {selected.size > 0 ? (
               <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 <PageCheckbox checked={allOnPage} onChange={(on) => select(pageIds, on)} />

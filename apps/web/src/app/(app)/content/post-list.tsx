@@ -1,6 +1,6 @@
 "use client";
 
-import { FileDown, ImageIcon, Plus, Search, Send, Trash2 } from "lucide-react";
+import { FileDown, ImageIcon, Search, Send, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,7 +15,7 @@ import { api } from "@/lib/api";
 import { contentError, isScheduled, mediaThumbUrl, type PostPage, type PostSummary } from "@/lib/content";
 import { canView } from "@/lib/permissions";
 import { cn, formatDateTime, timeAgo } from "@/lib/utils";
-import { ContentHeading, StatusBadge } from "./content-heading";
+import { ContentHeading, ContentTabs, StatusBadge } from "./content-heading";
 import { FilterChips, PageCheckbox } from "./list-tools";
 
 const FILTERS = ["q", "status", "category", "sort", "page"] as const;
@@ -132,11 +132,12 @@ export function PostList() {
 
   return (
     <div className="flex flex-col gap-4">
-      <ContentHeading current="/content/posts" actions={canEdit && <Button asChild><Link href="/content/posts/new"><Plus aria-hidden />New post</Link></Button>} />
+      <ContentHeading actions={canEdit && <Button asChild><Link href="/content/posts/new">Add blog post</Link></Button>} />
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
       <section className="list-card">
+        <ContentTabs current="/content/posts" />
         <div className="page-x sticky top-14 z-20 border-b border-line bg-surface py-1.5 text-sm">
           {selected.size > 0 ? (
             <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">

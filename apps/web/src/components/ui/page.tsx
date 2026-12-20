@@ -121,12 +121,17 @@ export function Segmented<T extends string | number>({ label, options, value, on
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
+/** An empty list. `illustration` replaces the small mark with a sketch of what will appear here. */
+export function EmptyState({ title, children, action, illustration }: { title: string; children?: React.ReactNode; action?: React.ReactNode; illustration?: React.ReactNode }) {
   return (
-    <div className="px-4 py-14 text-center text-sm">
-      <span className="mx-auto mb-3 block size-10 rounded-panel bg-brand/8 shadow-[inset_0_0_0_1px_rgb(15_93_94/0.15)]" aria-hidden>
-        <span className="relative left-[26px] top-[6px] block size-2 rounded-[2px] bg-brand-gold" />
-      </span>
+    <div className={cn("px-4 text-center text-sm", illustration ? "py-12" : "py-14")}>
+      {illustration ? (
+        <div className="mx-auto mb-5 flex justify-center" aria-hidden>{illustration}</div>
+      ) : (
+        <span className="mx-auto mb-3 block size-10 rounded-panel bg-brand/8 shadow-[inset_0_0_0_1px_rgb(15_93_94/0.15)]" aria-hidden>
+          <span className="relative left-[26px] top-[6px] block size-2 rounded-[2px] bg-brand-gold" />
+        </span>
+      )}
       <p className="text-section">{title}</p>
       {children && <div className="mx-auto mt-1 max-w-[48ch] text-muted">{children}</div>}
       {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}

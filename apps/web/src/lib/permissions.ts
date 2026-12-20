@@ -88,12 +88,10 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "CMS",
     items: [
-      { key: "content", label: "Content", href: "/content", icon: FileText, summary: "Pages, homepage banners, blog posts and a media library; menus follow.", phase: "MVP", children: [
+      { key: "content", label: "Content", href: "/content", icon: FileText, summary: "Pages, homepage banners, blog posts and files.", phase: "MVP", children: [
         { label: "Pages and banners", href: "/content" },
         { label: "Blog posts", href: "/content/posts" },
-        { label: "Media library", href: "/content/media" },
-        { label: "Navigation menus", href: "/content/menus", planned: "The links in the header and footer of the store's website, and their order." },
-        { label: "Website settings", href: "/content/website", planned: "The website's logo, default SEO texts, social links and Google Analytics. The store's name and contact details are in Settings." },
+        { label: "Files", href: "/content/media" },
       ] },
     ],
   },
