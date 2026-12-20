@@ -67,15 +67,15 @@ export function NewCustomer() {
   }
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader title="New customer" />
       <div ref={messages} className="empty:hidden">{error && <Alert tone="error">{error}</Alert>}</div>
       <form onSubmit={save} noValidate>
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0 space-y-6">
+        <div className="record-grid">
+          <div className="flex min-w-0 flex-col gap-4">
             <Panel>
               <PanelHeader title="Contact details" description="An email address, a phone number, or both." />
-              <div className="p-5 pt-3"><ContactFields form={form} onChange={change} /></div>
+              <div className="p-4 pt-3"><ContactFields form={form} onChange={change} /></div>
             </Panel>
             <Panel><AddressesEditor addresses={form.addresses} onChange={(addresses) => change({ addresses })} /></Panel>
           </div>

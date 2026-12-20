@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useConfirm } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
 import { Alert, Textarea } from "@/components/ui/form";
-import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { customerError, type Note } from "@/lib/customers";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
@@ -57,12 +56,12 @@ export function Activity({ path, initial, events, canEdit, placeholder, more }: 
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   return (
-    <Panel>
-      <PanelHeader title="Activity" />
-      <div className="space-y-4 p-5 pt-3">
+    <section aria-labelledby="timeline" className="flex flex-col gap-2">
+      <h2 id="timeline" className="mt-1 text-section">Timeline</h2>
+      <div className="space-y-3">
         {error && <Alert tone="error">{error}</Alert>}
         {canEdit && (
-          <div className="rounded-control border border-line-strong bg-surface shadow-control focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/20">
+          <div className="card overflow-hidden focus-within:shadow-focus">
             <Textarea
               aria-label="New note"
               rows={2}
@@ -71,21 +70,21 @@ export function Activity({ path, initial, events, canEdit, placeholder, more }: 
               value={text}
               disabled={busy === "add"}
               onChange={(e) => setText(e.target.value)}
-              className="resize-y border-0 shadow-none focus-visible:ring-0"
+              className="resize-y rounded-none bg-surface shadow-none focus-visible:shadow-none"
             />
-            <div className="flex items-center justify-between gap-3 px-3 pb-2">
+            <div className="flex items-center justify-between gap-3 border-t border-line-soft bg-sunken px-3 py-2">
               <p className="text-xs text-muted">Only staff see notes. They are part of the customer&apos;s data export.</p>
-              <Button type="button" variant="secondary" size="sm" loading={busy === "add"} disabled={!unsaved || busy !== null} onClick={add}>Add note</Button>
+              <Button type="button" size="sm" loading={busy === "add"} disabled={!unsaved || busy !== null} onClick={add}>Post</Button>
             </div>
           </div>
         )}
-        <ol className="relative">
+        <ol className="relative pl-1">
           {feed.map(({ at, note, event }, i) => (
             <li key={note?.id ?? `event-${at}-${i}`} className="relative flex gap-3 pb-4 last:pb-0">
-              {i < feed.length - 1 && <span className="absolute bottom-0 left-[5px] top-4 w-px bg-line" aria-hidden />}
-              <span className={cn("mt-1.5 size-[11px] shrink-0 rounded-full border-2 bg-surface", note ? "border-primary" : "border-line-strong")} aria-hidden />
+              {i < feed.length - 1 && <span className="absolute bottom-0 left-[4.5px] top-4 w-px bg-line" aria-hidden />}
+              <span className={cn("mt-1.5 size-2.5 shrink-0 rounded-full shadow-[0_0_0_3px_var(--bg)]", note ? "bg-ink" : "bg-[#b5b5b5]")} aria-hidden />
               {note ? (
-                <div className="group min-w-0 flex-1 rounded-control bg-sunken px-3 py-2">
+                <div className="card group min-w-0 flex-1 px-3 py-2">
                   <div className="flex items-start gap-2">
                     <p className="min-w-0 flex-1 text-xs text-muted"><span className="font-medium text-ink">{note.author ?? "Former staff"}</span> added a note, {formatDateTime(at)}</p>
                     {canEdit && (
@@ -107,6 +106,6 @@ export function Activity({ path, initial, events, canEdit, placeholder, more }: 
         </ol>
         {more && <p className="text-note text-muted">{more}</p>}
       </div>
-    </Panel>
+    </section>
   );
 }

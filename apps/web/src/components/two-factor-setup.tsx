@@ -191,11 +191,11 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
   // On the account page it sits inside a panel that has a title; on first sign-in it is the page.
   const inPanel = onCancel !== undefined;
   const Heading = inPanel ? "h3" : "h1";
-  const frame = inPanel ? "" : "rounded-panel border border-line bg-surface p-5 sm:p-6";
+  const frame = inPanel ? "" : "card p-4 sm:p-6";
   const box = cn("space-y-5", frame);
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <div>
         <Heading className={inPanel ? "text-sm font-semibold" : "text-title"}>{heading[step]}</Heading>
         <p className="mt-1 max-w-[64ch] text-sm text-muted">{intro[step]}</p>
@@ -206,7 +206,7 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
 
       {step === "choose" && (
         <div className="space-y-3">
-          <div className="divide-y divide-line-soft overflow-hidden rounded-panel border border-line bg-surface">
+          <div className="divide-y divide-line-soft overflow-hidden card">
             <MethodRow
               icon={<Mail aria-hidden />}
               title="Email"
@@ -288,7 +288,7 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: (method: TwoFacto
       )}
 
       {step === "totp-scan" && (
-        <form onSubmit={verifyTotp} className={cn("grid gap-6 sm:grid-cols-[200px_minmax(0,1fr)]", frame)} noValidate>
+        <form onSubmit={verifyTotp} className={cn("grid gap-4 sm:grid-cols-[200px_minmax(0,1fr)]", frame)} noValidate>
           <div>
             {qr ? <img src={qr} alt="QR code for your authenticator app" width={200} height={200} className="rounded-control border border-line" /> : <div className="size-[200px] animate-pulse rounded bg-line-soft" />}
           </div>
@@ -351,7 +351,7 @@ function MethodRow({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex w-full items-center gap-4 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 disabled:hover:bg-surface [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:text-muted"
+      className="flex w-full items-center gap-4 px-4 py-3.5 text-left hover:bg-sunken focus-visible:-outline-offset-2 disabled:hover:bg-surface [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:text-muted"
     >
       {icon}
       <span className="min-w-0 flex-1">

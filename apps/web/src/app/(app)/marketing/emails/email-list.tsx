@@ -56,7 +56,7 @@ export function EmailList() {
   if (!allowed) return <ModulePlaceholder moduleKey="marketing" />;
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <MarketingHeading current="/marketing/emails" />
       {!seesOrders && <Alert>Your role can&apos;t see orders, so the addresses and contents of emails about orders are hidden.</Alert>}
       {value("campaign") && <Alert>Only the emails of one campaign. <Link href={`/marketing/campaigns/${value("campaign")}`} className="font-medium underline">Back to the campaign</Link></Alert>}

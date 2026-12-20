@@ -70,7 +70,7 @@ export function MediaDetails({ id, canEdit, onClose, onChanged, onDeleted }: { i
   return (
     <Panel className="max-h-[calc(100vh-96px)] overflow-y-auto max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[85vh] max-lg:rounded-b-none max-lg:shadow-overlay lg:sticky lg:top-20">
       <PanelHeader title="Image details" className="sticky top-0 z-10 items-center border-b border-line-soft bg-surface py-2.5" action={<Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close details"><X /></Button>} />
-      <form onSubmit={save} noValidate className="space-y-4 p-5">
+      <form onSubmit={save} noValidate className="space-y-4 p-4">
         {error && <Alert tone="error">{error}</Alert>}
         {!media && !error && <div role="status" aria-label="Loading image" className="space-y-3"><Skeleton className="h-48" /><Skeleton className="h-9" /></div>}
         {media && (

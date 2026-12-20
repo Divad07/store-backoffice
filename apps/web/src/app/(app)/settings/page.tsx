@@ -25,13 +25,13 @@ export default function SettingsPage() {
   if (me.permissions.settings === "none") return <ModulePlaceholder moduleKey="settings" />;
 
   return (
-    <div className="mx-auto max-w-[880px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Settings" description="How the store is set up, and who can work in the back office." />
       <Panel>
         <ul className="divide-y divide-line-soft">
           {READY.map(({ href, title, text, icon: Icon }) => (
             <li key={href}>
-              <Link href={href} className="flex items-center gap-4 px-5 py-3.5 hover:bg-canvas">
+              <Link href={href} className="flex items-center gap-4 px-4 py-3.5 hover:bg-sunken">
                 <Icon className="size-[18px] shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium">{title}</span>
@@ -48,7 +48,7 @@ export default function SettingsPage() {
         <Panel>
           <ul className="divide-y divide-line-soft">
             {LATER.map(({ title, text, icon: Icon }) => (
-              <li key={title} className="flex items-center gap-4 px-5 py-3.5">
+              <li key={title} className="flex items-center gap-4 px-4 py-3.5">
                 <Icon className="size-[18px] shrink-0 text-faint" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-ink-soft">{title}</span>

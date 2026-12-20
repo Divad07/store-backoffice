@@ -16,7 +16,7 @@ const growing = "resize-none [field-sizing:content]";
 /** The sheet a page or post is written on. `summary` is only there for posts. */
 export function ArticleEditor({ form, onChange, canEdit, isNew, placeholder }: { form: Article; onChange: (patch: { title?: string; summary?: string; body?: string }) => void; canEdit: boolean; isNew: boolean; placeholder: string }) {
   return (
-    <Panel className="p-5">
+    <Panel className="p-4">
       <Textarea
         id="title"
         aria-label="Title"
@@ -56,7 +56,7 @@ export function ArticleEditor({ form, onChange, canEdit, isNew, placeholder }: {
 /** What has been written so far, without the fields. The store's own design decides the fonts and colours. */
 export function ArticlePreview({ form, coverId, meta }: { form: Article; coverId?: string | null; meta?: string }) {
   return (
-    <Panel className="p-5">
+    <Panel className="p-4">
       <article aria-label="Preview" className="break-words">
         {meta && <p className="mb-1 text-note text-muted">{meta}</p>}
         <h2 className="text-[28px] font-semibold leading-9 tracking-[-0.02em]">{form.title.trim() || "Untitled"}</h2>

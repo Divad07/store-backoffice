@@ -102,7 +102,7 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
       aria-label="Search the back office"
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="mx-auto mb-auto mt-[12vh] w-[min(600px,calc(100vw-24px))] overflow-hidden rounded-panel border border-line bg-surface p-0 text-ink shadow-overlay backdrop:bg-ink/35"
+      className="mx-auto mb-auto mt-[12vh] w-[min(600px,calc(100vw-24px))] overflow-hidden rounded-panel border-0 bg-surface p-0 text-ink shadow-overlay backdrop:bg-black/40"
     >
       <div className="flex items-center gap-2.5 border-b border-line px-4">
         <Search className="size-4 shrink-0 text-faint" aria-hidden />

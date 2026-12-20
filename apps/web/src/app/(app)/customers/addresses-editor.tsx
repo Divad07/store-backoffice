@@ -65,9 +65,9 @@ export function AddressesEditor({ addresses, onChange }: { addresses: AddressDra
         title="Addresses"
         action={addresses.length < MAX_ADDRESSES && <Button type="button" variant="secondary" size="sm" onClick={add}><Plus aria-hidden />Add address</Button>}
       />
-      {addresses.length === 0 && <p className="px-5 pb-5 pt-1 text-sm text-muted">No addresses yet.</p>}
+      {addresses.length === 0 && <p className="px-4 pb-5 pt-1 text-sm text-muted">No addresses yet.</p>}
       {addresses.map((a, i) => (
-        <fieldset key={a.key} className="border-t border-line-soft p-5 pt-3 first-of-type:mt-3">
+        <fieldset key={a.key} className="border-t border-line-soft p-4 pt-3 first-of-type:mt-3">
           <legend className="sr-only">Address {i + 1}</legend>
           <div className="mb-2 flex min-h-8 flex-wrap items-center gap-2">
             <h3 className="text-sm font-medium">Address {i + 1}</h3>

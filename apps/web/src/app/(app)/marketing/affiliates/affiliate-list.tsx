@@ -65,11 +65,11 @@ export function AffiliateList() {
   const money = (v: string) => formatPrice(v, me.currency);
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <MarketingHeading current="/marketing/affiliates" actions={canEdit && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New affiliate</Button>} />
       {error != null && <Alert tone="error">{affiliateError(error, "The affiliates couldn't load. Try again.")}</Alert>}
       {stats && (
-        <dl className="grid grid-cols-2 rounded-panel border border-line bg-surface lg:grid-cols-4 lg:divide-x lg:divide-line">
+        <dl className="grid grid-cols-2 card lg:grid-cols-4 lg:divide-x lg:divide-line">
           <Figure label="Revenue through affiliates" value={money(stats.revenue)} note={`${stats.orders.toLocaleString("en")} ${stats.orders === 1 ? "order" : "orders"}. Paid, after refunds`} />
           <Figure label="Commission to pay" value={money(stats.due)} note="Approved and not paid yet" />
           <Figure label="Commission pending" value={money(stats.pending)} note={`Until paid and ${stats.returnDays} days after delivery`} />

@@ -42,9 +42,9 @@ interface Props<T extends { id: string }> {
 }
 
 /** The link in a row's main cell. It covers the whole row. */
-export const rowLink = "block truncate font-medium after:absolute after:inset-0";
+export const rowLink = "block truncate font-semibold text-ink after:absolute after:inset-0";
 
-/** The back office's standard list, from edge to edge of the page: views, search and filters, sortable columns, pages. The server does the work, see useList. */
+/** The back office's standard list, in a card: views, search and filters, sortable columns, pages. The server does the work, see useList. */
 export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, filters, views, empty }: Props<T>) {
   const { data, loading, error, query, setQuery, value, go, filtered, clear } = list;
   const sorts = columns.flatMap((c) => (c.sort ? [{ label: c.label, ...c.sort }] : []));
@@ -61,11 +61,11 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
   const link = "font-medium text-primary hover:underline";
 
   return (
-    <section className="page-bleed border-y border-line bg-surface">
+    <section className="list-card">
       {views && <Views views={views} value={value} onPick={go} />}
-      <div className="page-x flex flex-wrap items-center gap-2 border-b border-line py-2.5">
+      <div className="page-x flex flex-wrap items-center gap-2 border-b border-line-soft py-2">
         <form className="relative min-w-0 flex-1 basis-full lg:max-w-sm lg:basis-64" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+          <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted" aria-hidden />
           <Input type="search" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
           <button type="submit" className="sr-only">Search</button>
         </form>
@@ -79,17 +79,17 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
 
       {error != null && !data ? (
         // The page's own message says what went wrong.
-        <p className="px-5 py-14 text-center text-sm text-muted">Nothing to show.</p>
+        <p className="px-4 py-14 text-center text-sm text-muted">Nothing to show.</p>
       ) : data?.items.length === 0 ? (
         data.total > 0 ? (
-          <p className="px-5 py-14 text-center text-sm text-muted">There is nothing on this page. <button type="button" className={link} onClick={() => go({ page: "" })}>Go to the first page</button></p>
+          <p className="px-4 py-14 text-center text-sm text-muted">There is nothing on this page. <button type="button" className={link} onClick={() => go({ page: "" })}>Go to the first page</button></p>
         ) : filtered ? (
-          <p className="px-5 py-14 text-center text-sm text-muted">No {noun}s match. <button type="button" className={link} onClick={clear}>Clear filters</button></p>
+          <p className="px-4 py-14 text-center text-sm text-muted">No {noun}s match. <button type="button" className={link} onClick={clear}>Clear filters</button></p>
         ) : empty
       ) : (
         <table className="w-full text-sm" aria-busy={loading}>
           {/* Stays in view under the top bar. The line is a shadow because borders don't move with it. */}
-          <thead className="sticky top-14 z-10 bg-canvas shadow-[inset_0_-1px_0_var(--color-line)]">
+          <thead className="sticky top-14 z-10 bg-sunken shadow-[inset_0_-1px_0_var(--color-line-soft)]">
             <tr>
               {columns.map((c) => {
                 const active = c.sort?.by === by;
@@ -122,9 +122,9 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
               <tr key={i}><td colSpan={columns.length} className="page-x py-4"><Skeleton className="h-4" /></td></tr>
             ))}
             {data?.items.map((row) => (
-              <tr key={row.id} className="relative hover:bg-canvas">
+              <tr key={row.id} className="relative hover:bg-sunken">
                 {columns.map((c) => (
-                  <td key={c.label} className={cn("h-13 px-3 py-2 first:pl-[var(--page-x)] last:pr-[var(--page-x)]", c.main ? "w-full max-w-0" : "whitespace-nowrap", c.align === "right" && "text-right", c.className)}>{c.cell(row)}</td>
+                  <td key={c.label} className={cn("h-10 px-3 py-2 first:pl-[var(--page-x)] last:pr-[var(--page-x)]", c.main ? "w-full max-w-0" : "whitespace-nowrap", c.align === "right" && "text-right", c.className)}>{c.cell(row)}</td>
                 ))}
               </tr>
             ))}
@@ -133,7 +133,7 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
       )}
 
       {data && data.items.length > 0 && (
-        <div className="page-x flex flex-wrap items-center justify-between gap-3 border-t border-line py-2.5 text-note">
+        <div className="page-x flex flex-wrap items-center justify-between gap-3 border-t border-line-soft py-2 text-note">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-muted">
             <span role="status">{from.toLocaleString("en")}–{(from + data.items.length - 1).toLocaleString("en")} of {data.total.toLocaleString("en")} {data.total === 1 ? noun : `${noun}s`}</span>
             <label className="flex items-center gap-2">
@@ -154,7 +154,7 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
 function Views({ views, value, onPick }: { views: View[]; value: (name: string) => string; onPick: (filters: Record<string, string>) => void }) {
   const names = [...new Set(views.flatMap((v) => Object.keys(v.filters)))];
   return (
-    <div role="group" aria-label="Views" className="page-x flex gap-1 overflow-x-auto border-b border-line py-1.5">
+    <div role="group" aria-label="Views" className="flex gap-1 overflow-x-auto border-b border-line-soft px-2 py-1.5">
       {views.map((v) => {
         const all = Object.fromEntries(names.map((n) => [n, v.filters[n] ?? ""]));
         const active = names.every((n) => value(n) === all[n]);
@@ -164,7 +164,7 @@ function Views({ views, value, onPick }: { views: View[]; value: (name: string) 
             type="button"
             aria-pressed={active}
             onClick={() => onPick(all)}
-            className={cn("h-7 shrink-0 whitespace-nowrap rounded px-2.5 text-note font-medium first:-ml-2.5", active ? "bg-sunken text-ink" : "text-muted hover:bg-canvas hover:text-ink")}
+            className={cn("h-7 shrink-0 whitespace-nowrap rounded-control px-2.5 text-sm", active ? "bg-line font-semibold text-ink" : "font-medium text-muted hover:bg-sunken hover:text-ink")}
           >
             {v.label}
           </button>

@@ -69,11 +69,11 @@ export function StockDrawer({ start, canEdit, seesOrders, onClose, onChanged }: 
         {error && <Alert tone="error">{error}</Alert>}
 
         <div>
-          <dl className="grid grid-cols-3 divide-x divide-line rounded-panel border border-line">
+          <dl className="grid grid-cols-3 divide-x divide-line rounded-panel shadow-card">
             {([["On shelf", item.onShelf], ["To ship", item.toShip], ["Available", item.available]] as const).map(([label, n]) => (
               <div key={label} className="px-4 py-3">
                 <dt className="text-note text-muted">{label}</dt>
-                <dd className={cn("text-title tabular-nums", label === "Available" && item.low && (n === 0 ? "text-danger" : "text-warning"))}>{n.toLocaleString("en")}</dd>
+                <dd className={cn("text-metric tabular-nums", label === "Available" && item.low && (n === 0 ? "text-danger" : "text-warning"))}>{n.toLocaleString("en")}</dd>
               </div>
             ))}
           </dl>

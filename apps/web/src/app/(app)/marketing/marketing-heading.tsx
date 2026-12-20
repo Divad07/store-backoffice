@@ -27,9 +27,9 @@ export function MarketingHeading({ current, actions }: { current: (typeof TABS)[
 /** One number with its name and a short explanation. Goes in a <dl>. */
 export function Figure({ label, value, note }: { label: string; value: string; note: string }) {
   return (
-    <div className="px-5 py-4">
+    <div className="px-4 py-4">
       <dt className="text-note text-muted">{label}</dt>
-      <dd className="mt-0.5 text-title">{value}</dd>
+      <dd className="mt-0.5 text-metric">{value}</dd>
       <dd className="mt-0.5 text-note text-muted">{note}</dd>
     </div>
   );

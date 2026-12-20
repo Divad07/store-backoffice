@@ -33,7 +33,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     toast: (text: string, tone: Toast["tone"] = "success") => {
       const id = ++nextId.current;
       setToasts((list) => [...list.slice(-2), { id, tone, text }]);
-      window.setTimeout(() => dismiss(id), 6000);
+      window.setTimeout(() => dismiss(id), 5000);
     },
   }), [dismiss]);
 
@@ -51,12 +51,12 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
             </>
           }
         >
-          {question.text && <div className="text-sm text-ink-soft">{question.text}</div>}
+          {question.text && <div className="text-sm">{question.text}</div>}
         </Dialog>
       )}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-center gap-2">
         {toasts.map((t) => (
-          <div key={t.id} className="pointer-events-auto flex max-w-sm items-start gap-2.5 rounded-panel bg-ink py-2.5 pl-3.5 pr-2 text-sm text-white shadow-overlay">
+          <div key={t.id} className="pointer-events-auto flex max-w-sm items-start gap-2.5 rounded-[10px] bg-topbar py-2.5 pl-3.5 pr-2 text-sm font-medium text-white shadow-overlay">
             {t.tone === "success" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#6fd3a8]" aria-hidden /> : <AlertCircle className="mt-0.5 size-4 shrink-0 text-[#ff9d9d]" aria-hidden />}
             <p className="min-w-0 flex-1 break-words">{t.text}</p>
             <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="rounded p-0.5 text-white/70 hover:text-white"><X className="size-4" aria-hidden /></button>

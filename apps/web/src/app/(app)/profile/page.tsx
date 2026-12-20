@@ -58,7 +58,7 @@ export default function ProfilePage() {
   const others = sessions?.filter((s) => s.id !== me.session.id).length ?? 0;
 
   return (
-    <div className="mx-auto max-w-[880px] space-y-6">
+    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4">
       <PageHeader title="Your account" description={`${me.user.name}, ${me.user.email}`} badges={<Badge>{me.user.roleLabel}</Badge>} />
 
       {problem && <Alert tone="error">{problem}</Alert>}
@@ -71,11 +71,11 @@ export default function ProfilePage() {
           action={others > 0 ? <Button variant="secondary" size="sm" onClick={endOthers}>Sign out other devices</Button> : undefined}
         />
         <ul className="mt-3 divide-y divide-line-soft border-t border-line-soft">
-          {sessions === null && <li role="status" aria-label="Loading sessions" className="px-5 py-4"><Skeleton className="h-9" /></li>}
+          {sessions === null && <li role="status" aria-label="Loading sessions" className="px-4 py-4"><Skeleton className="h-9" /></li>}
           {sessions?.map((s) => {
             const current = s.id === me.session.id;
             return (
-              <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+              <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <Laptop className="size-[18px] text-faint" aria-hidden />
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="flex flex-wrap items-center gap-2 font-medium">
@@ -95,7 +95,7 @@ export default function ProfilePage() {
             );
           })}
         </ul>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-panel border-t border-line-soft bg-canvas px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-panel border-t border-line-soft bg-canvas px-4 py-3">
           <p className="text-note text-ink-soft">Lost a device, or think someone else knows your password?</p>
           <Button variant="danger" size="sm" onClick={logoutEverywhere}>Log out everywhere</Button>
         </div>
@@ -133,7 +133,7 @@ function SignInMethod() {
         action={!changing && method ? <Button variant="secondary" size="sm" onClick={() => { setDone(null); setChanging(true); }}>Change method</Button> : undefined}
       />
       {changing ? (
-        <div className="p-5">
+        <div className="p-4">
           <TwoFactorSetup
             onCancel={() => setChanging(false)}
             onDone={(m) => {
@@ -144,7 +144,7 @@ function SignInMethod() {
           />
         </div>
       ) : (
-        <div className="space-y-3 p-5 pt-3 text-sm">
+        <div className="space-y-3 p-4 pt-3 text-sm">
           {done && <Alert tone="success">{done}</Alert>}
           <div className="flex items-start gap-3">
             <ShieldCheck className={`mt-px size-[18px] shrink-0 ${method ? "text-success" : "text-warning"}`} aria-hidden />
@@ -184,7 +184,7 @@ function ChangePassword() {
   return (
     <Panel>
       <PanelHeader title="Change password" description="Changing it signs you out on your other devices." />
-      <form onSubmit={submit} className="grid gap-4 p-5 pt-3 sm:grid-cols-2" noValidate>
+      <form onSubmit={submit} className="grid gap-4 p-4 pt-3 sm:grid-cols-2" noValidate>
         {result && <Alert tone={result.tone} className="sm:col-span-2">{result.text}</Alert>}
         <Field label="Current password" htmlFor="current-password">
           <Input id="current-password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />

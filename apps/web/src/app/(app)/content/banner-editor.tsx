@@ -47,7 +47,7 @@ export function BannerEditor({ id }: { id: string | null }) {
         <>
           <Panel>
             <PanelHeader title="Details" />
-            <fieldset disabled={!canEdit} className="space-y-4 p-5 pt-3">
+            <fieldset disabled={!canEdit} className="space-y-4 p-4 pt-3">
               <Field label="Title" htmlFor="title" required>
                 <Input id="title" value={form.title} onChange={(e) => change({ title: e.target.value })} maxLength={120} placeholder="Summer sale" autoFocus={!id} />
               </Field>
@@ -137,7 +137,7 @@ function BannerImage({ bannerId, initial, alt, onAlt, canEdit }: { bannerId: str
           if (file) upload(file);
         }}
       />
-      <div className="space-y-4 p-5 pt-3">
+      <div className="space-y-4 p-4 pt-3">
         {error && <Alert tone="error">{error}</Alert>}
         {!bannerId && <p className="text-sm text-muted">Create the banner first, then add its image here.</p>}
         {bannerId && !imageId && <p className="text-sm text-muted">No image yet.</p>}

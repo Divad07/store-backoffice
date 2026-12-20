@@ -158,7 +158,7 @@ export function MediaLibrary() {
   });
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <ContentHeading
         current="/content/media"
         actions={canEdit && (
@@ -182,7 +182,7 @@ export function MediaLibrary() {
       />
 
       {progress && (
-        <Panel className="space-y-2 px-5 py-3 text-sm">
+        <Panel className="space-y-2 px-4 py-3 text-sm">
           <p role="status"><strong className="font-medium">Uploading images:</strong> {progress.done.toLocaleString("en")} of {progress.total.toLocaleString("en")}. Keep this page open.</p>
           <div className="h-1.5 overflow-hidden rounded-full bg-line-soft"><div className="h-full bg-primary transition-[width]" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
         </Panel>
@@ -196,13 +196,13 @@ export function MediaLibrary() {
         </Alert>
       )}
 
-      <div className={cn("grid grid-cols-1 items-start gap-6", openId && "lg:grid-cols-[minmax(0,1fr)_320px]")}>
+      <div className={cn("grid grid-cols-1 items-start gap-4", openId && "lg:grid-cols-[minmax(0,1fr)_320px]")}>
         <Panel
           onDragOver={(e) => { if (canEdit && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
           onDrop={(e) => { if (!canEdit) return; e.preventDefault(); setDragging(false); void upload([...e.dataTransfer.files]); }}
         >
-          <div className="sticky top-14 z-20 rounded-t-panel border-b border-line bg-surface px-5 py-1.5">
+          <div className="sticky top-14 z-20 rounded-t-panel border-b border-line bg-surface px-4 py-1.5">
             {selected.size > 0 ? (
               <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 <PageCheckbox checked={allOnPage} onChange={(on) => select(pageIds, on)} />
@@ -219,9 +219,9 @@ export function MediaLibrary() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
             <form className="relative min-w-0 flex-1 basis-full sm:max-w-sm sm:basis-56" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+              <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-faint" aria-hidden />
               <Input type="search" enterKeyHint="search" aria-label="Search images" placeholder="Search by name or description" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
               <button type="submit" className="sr-only">Search</button>
             </form>
@@ -234,7 +234,7 @@ export function MediaLibrary() {
             <div className="sm:ml-auto"><Segmented label="View" options={VIEWS} value={view} onChange={changeView} /></div>
           </div>
 
-          <div className={cn("p-5 transition-opacity", loading && data && "opacity-50")} aria-busy={loading}>
+          <div className={cn("p-4 transition-opacity", loading && data && "opacity-50")} aria-busy={loading}>
             {!data && loading && (
               <div role="status" aria-label="Loading images" className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-4">
                 {Array.from({ length: 18 }, (_, i) => <Skeleton key={i} className="aspect-square" />)}
@@ -250,15 +250,15 @@ export function MediaLibrary() {
                 {data.items.map((m) => <Tile key={m.id} {...itemProps(m)} />)}
               </ul>
             ) : (
-              <div className="-mx-5 -my-5 overflow-x-auto">
+              <div className="-mx-4 -my-5 overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="border-b border-line-soft bg-canvas">
+                  <thead className="border-b border-line-soft bg-sunken">
                     <tr className="text-left text-xs text-muted">
-                      {canEdit && <th className="w-10 h-8 pl-5"><span className="sr-only">Select</span></th>}
+                      {canEdit && <th className="w-10 h-8 pl-4"><span className="sr-only">Select</span></th>}
                       <th className="h-8 px-3 font-medium">Image</th>
                       <th className="h-8 px-3 font-medium max-md:hidden">Used</th>
                       <th className="h-8 px-3 text-right font-medium">Size</th>
-                      <th className={cn("px-5 text-right font-medium max-md:hidden", openId && "lg:hidden")}>Uploaded</th>
+                      <th className={cn("px-4 text-right font-medium max-md:hidden", openId && "lg:hidden")}>Uploaded</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line-soft">{data.items.map((m) => <Row key={m.id} {...itemProps(m)} narrow={Boolean(openId)} />)}</tbody>
@@ -267,7 +267,7 @@ export function MediaLibrary() {
             ))}
           </div>
 
-          {data && data.total > 0 && <div className="border-t border-line px-5 py-2.5"><Pager data={data} noun="image" onPage={(page) => go({ page: String(page) })} /></div>}
+          {data && data.total > 0 && <div className="border-t border-line px-4 py-2.5"><Pager data={data} noun="image" onPage={(page) => go({ page: String(page) })} /></div>}
 
           {dragging && (
             <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-panel border-2 border-dashed border-primary bg-primary-tint/90">
@@ -320,8 +320,8 @@ function Tile({ media, canEdit, open, checked, onOpen, onCheck }: ItemProps) {
 
 function Row({ media, canEdit, open, checked, onOpen, onCheck, narrow }: ItemProps & { narrow: boolean }) {
   return (
-    <tr className={open || checked ? "bg-primary-tint/60" : "hover:bg-canvas"}>
-      {canEdit && <td className="py-2 pl-5"><input type="checkbox" className="block" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} /></td>}
+    <tr className={open || checked ? "bg-primary-tint/60" : "hover:bg-sunken"}>
+      {canEdit && <td className="py-2 pl-4"><input type="checkbox" className="block" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Select ${media.name}`} /></td>}
       <td className="w-full max-w-0 px-3 py-2">
         <button type="button" aria-pressed={open} onClick={onOpen} className="flex w-full items-center gap-3 text-left">
           <img src={mediaThumbUrl(media.id)} alt="" loading="lazy" decoding="async" className="size-10 shrink-0 rounded-control border border-line-soft bg-canvas object-cover" />
@@ -333,7 +333,7 @@ function Row({ media, canEdit, open, checked, onOpen, onCheck, narrow }: ItemPro
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-ink-soft max-md:hidden">{media.used ? "In use" : "Not used"}</td>
       <td className="whitespace-nowrap px-3 py-2 text-right text-ink-soft">{formatBytes(media.size)}</td>
-      <td className={cn("whitespace-nowrap px-5 py-2 text-right text-ink-soft max-md:hidden", narrow && "lg:hidden")}>{formatDateTime(media.createdAt)}</td>
+      <td className={cn("whitespace-nowrap px-4 py-2 text-right text-ink-soft max-md:hidden", narrow && "lg:hidden")}>{formatDateTime(media.createdAt)}</td>
     </tr>
   );
 }

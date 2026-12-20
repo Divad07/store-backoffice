@@ -65,7 +65,7 @@ export default function CategoriesPage() {
           description={description}
           action={canEdit && <Button size="sm" variant="secondary" onClick={() => setEditing({ kind, group: null })}><Plus aria-hidden />New {kind}</Button>}
         />
-        {groups === null && <div className="space-y-3 p-5" role="status" aria-label="Loading">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-6" />)}</div>}
+        {groups === null && <div className="space-y-3 p-4" role="status" aria-label="Loading">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-6" />)}</div>}
         {groups !== null && rows.length === 0 && <EmptyState title={`No ${title.toLowerCase()} yet`} />}
         <ul className={rows.length ? "mt-3 divide-y divide-line-soft border-t border-line" : undefined}>
           {rows.map(({ group: g, depth }) => {
@@ -77,7 +77,7 @@ export default function CategoriesPage() {
               void act(() => api("/catalog/groups/order", { method: "PUT", json: { ids } }));
             };
             return (
-              <li key={g.id} className="flex items-center gap-3 px-5 py-2 text-sm hover:bg-canvas">
+              <li key={g.id} className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-sunken">
                 <span className="min-w-0 flex-1" style={{ paddingLeft: depth * 24 }}>
                   <span className="block truncate font-medium">{g.name}</span>
                   <span className="block truncate text-note text-muted">/{g.slug}</span>
@@ -100,7 +100,7 @@ export default function CategoriesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[880px] space-y-6">
+    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4">
       <PageHeader title="Categories and collections" description="How products are grouped in the store." />
       {error && <Alert tone="error">{error}</Alert>}
       {section("category", "Categories", "What a product is, like Clothing or Tees. Categories can sit inside each other.")}

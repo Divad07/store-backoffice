@@ -147,7 +147,7 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
   const publishable = Boolean(form && saved && !(saved.published && same(form, saved.published)));
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-6">
+    <div className="page-wide flex flex-col gap-4">
       <PageHeader
         title={saved?.name ?? "Email template"}
         badges={
@@ -161,7 +161,7 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
         actions={saved && canEdit && !isLayout && name === null && (
           <>
             {(saved.published || saved.enabled) && <Button type="button" variant="secondary" loading={busy === "switch"} disabled={busy !== null} onClick={toggle}>{saved.enabled ? "Switch off" : "Switch on"}</Button>}
-            <Menu trigger={<Button type="button" variant="secondary" size="icon" className="size-9" disabled={busy !== null} aria-label="More actions"><MoreHorizontal aria-hidden /></Button>}>
+            <Menu trigger={<Button type="button" variant="secondary" size="icon" disabled={busy !== null} aria-label="More actions"><MoreHorizontal aria-hidden /></Button>}>
               <MenuItem onSelect={() => setName(saved.name)}><Pencil aria-hidden />Rename</MenuItem>
               {!saved.original && <MenuItem danger onSelect={remove}><Trash2 aria-hidden />Delete template</MenuItem>}
             </Menu>
@@ -188,12 +188,12 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
 
       {!saved || !form ? !error && <RecordSkeleton label="Loading email" /> : (
         <>
-          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-            <div ref={editor} className="min-w-0 scroll-mt-20 space-y-6">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+            <div ref={editor} className="min-w-0 scroll-mt-20 space-y-4">
               <EmailTextFields text={form} fields={saved.fields} canEdit={canEdit} isLayout={isLayout} onChange={change} />
             </div>
 
-            <div className="min-w-0 space-y-6 xl:sticky xl:top-20">
+            <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-20">
               <PreviewPanel before="publishing" sample={toAffiliate(saved.trigger) ? "affiliate" : "order"} preview={preview} error={previewError} problems={problems} />
             </div>
           </div>
@@ -234,7 +234,7 @@ function History({ template, canEdit, onLoad }: { template: Template; canEdit: b
       <PanelHeader title="History" description="Go back to an earlier version by opening it and publishing it again." />
       <ul className="mt-3 divide-y divide-line-soft border-t border-line">
         {rows.map((r, i) => (
-          <li key={r.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2.5 text-sm">
+          <li key={r.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-sm">
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 font-medium">{r.name}{i === 0 && <Badge tone="info">In use</Badge>}</p>
               <p className="text-note text-muted">{r.detail}</p>

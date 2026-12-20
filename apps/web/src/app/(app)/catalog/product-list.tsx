@@ -36,7 +36,7 @@ const FILTERS = ["q", "status", "stock", "group"] as const;
 
 const VIEWS: View[] = [
   { label: "All", filters: {} },
-  { label: "Live", filters: { status: "live" } },
+  { label: "Active", filters: { status: "live" } },
   { label: "Draft", filters: { status: "draft" } },
   { label: "Low or out of stock", filters: { stock: "low" } },
 ];
@@ -48,13 +48,14 @@ const columns = (currency: string): Column<Item>[] => [
     sort: { by: "title", first: "asc", asc: "A to Z", desc: "Z to A" },
     cell: (p) => (
       <div className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-canvas">
+        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-control bg-canvas shadow-[inset_0_0_0_1px_rgb(0_0_0/0.06)]">
           {p.image ? <img src={imageUrl(p.image.id)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
         </span>
         <span className="min-w-0 flex-1">
           <Link href={`/catalog/${p.id}`} className={rowLink}>{p.title}</Link>
           <span className="block truncate text-note text-muted">{p.sku ?? `${p.variantCount} variants`}</span>
-          <span className="block truncate text-note text-ink-soft sm:hidden"><PriceRange item={p} currency={currency} /></span>
+          <span className="block truncate text-note sm:hidden"><PriceRange item={p} currency={currency} /></span>
+          <span className="block truncate text-note lg:hidden"><Inventory item={p} /></span>
           <span className="mt-1 block md:hidden"><ProductStatus value={p.status} /></span>
         </span>
       </div>
@@ -63,32 +64,26 @@ const columns = (currency: string): Column<Item>[] => [
   {
     label: "Status",
     className: "max-md:hidden",
-    sort: { by: "status", first: "asc", asc: "drafts first", desc: "live first" },
+    sort: { by: "status", first: "asc", asc: "drafts first", desc: "active first" },
     cell: (p) => <ProductStatus value={p.status} />,
+  },
+  {
+    label: "Inventory",
+    className: "max-lg:hidden",
+    sort: { by: "stock", first: "asc", asc: "low to high", desc: "high to low" },
+    cell: (p) => <Inventory item={p} />,
   },
   {
     label: "Category",
     className: "max-xl:hidden",
-    cell: (p) => <span className="block max-w-[180px] truncate text-ink-soft">{p.categories.join(", ") || "—"}</span>,
+    cell: (p) => <span className="block max-w-[180px] truncate">{p.categories.join(", ") || "—"}</span>,
   },
   {
     label: "Price",
     align: "right",
-    className: "max-sm:hidden",
+    className: "max-sm:hidden max-xl:pr-[var(--page-x)]",
     sort: { by: "price", first: "asc", asc: "low to high", desc: "high to low" },
     cell: (p) => <PriceRange item={p} currency={currency} />,
-  },
-  {
-    label: "Stock",
-    className: "max-xl:pr-[var(--page-x)]",
-    align: "right",
-    sort: { by: "stock", first: "asc", asc: "low to high", desc: "high to low" },
-    cell: (p) => (
-      <>
-        <span className={cn("font-medium", (p.outOfStock > 0 || p.lowStock > 0) && "text-warning")}>{p.stock.toLocaleString("en")}</span>
-        <StockNote item={p} />
-      </>
-    ),
   },
   {
     label: "Changed",
@@ -118,7 +113,7 @@ export function ProductList() {
   const select = "w-auto min-w-[130px] max-sm:flex-1 sm:max-w-[170px]";
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Products"
         description={!canEdit && "You can look at products but not change them."}
@@ -126,7 +121,7 @@ export function ProductList() {
           <>
             <Button variant="secondary" asChild><a href="/api/catalog/export" download><Download aria-hidden />Export</a></Button>
             {canEdit && <Button variant="secondary" asChild><Link href="/catalog/import"><Upload aria-hidden />Import</Link></Button>}
-            {canEdit && <Button asChild><Link href="/catalog/new"><Plus aria-hidden />New product</Link></Button>}
+            {canEdit && <Button asChild><Link href="/catalog/new"><Plus aria-hidden />Add product</Link></Button>}
           </>
         }
       />
@@ -144,7 +139,7 @@ export function ProductList() {
           <>
             <Select aria-label="Status" value={value("status")} onChange={(e) => go({ status: e.target.value })} className={select}>
               <option value="">Any status</option>
-              <option value="live">Live</option>
+              <option value="live">Active</option>
               <option value="draft">Draft</option>
             </Select>
             <Select aria-label="Stock" value={value("stock")} onChange={(e) => go({ stock: e.target.value })} className={select}>
@@ -179,17 +174,19 @@ export function ProductList() {
   );
 }
 
-const ProductStatus = ({ value }: { value: Item["status"] }) => <Badge dot tone={value === "live" ? "good" : "neutral"}>{value === "live" ? "Live" : "Draft"}</Badge>;
+const ProductStatus = ({ value }: { value: Item["status"] }) => <Badge dot tone={value === "live" ? "good" : "neutral"}>{value === "live" ? "Active" : "Draft"}</Badge>;
 
 const PriceRange = ({ item, currency }: { item: Item; currency: string }) => (
   <>{formatPrice(item.priceFrom, currency)}{item.priceTo !== item.priceFrom && <> – {formatPrice(item.priceTo, currency)}</>}</>
 );
 
-function StockNote({ item }: { item: Item }) {
-  const note =
-    item.stock === 0 ? "Out of stock"
-    : item.outOfStock ? `${item.outOfStock} of ${item.variantCount} out`
-    : item.lowStock ? (item.variantCount === 1 ? "Running low" : `${item.lowStock} of ${item.variantCount} low`)
-    : null;
-  return note && <span className="block text-xs text-warning">{note}</span>;
+/** "148 in stock for 4 variants". Anything low or sold out reads in red. */
+function Inventory({ item }: { item: Item }) {
+  const low = item.stock === 0 || item.outOfStock > 0 || item.lowStock > 0;
+  const note = item.stock > 0 && item.outOfStock ? `, ${item.outOfStock} sold out` : "";
+  return (
+    <span className={cn(low ? "text-danger" : "text-muted")}>
+      {item.stock.toLocaleString("en")} in stock{item.variantCount > 1 && ` for ${item.variantCount} variants`}{note}
+    </span>
+  );
 }

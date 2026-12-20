@@ -49,7 +49,7 @@ export function TemplateList() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-4">
       <MarketingHeading current="/marketing/templates" actions={canEdit && <Button asChild><Link href="/marketing/templates/new"><Plus aria-hidden />New template</Link></Button>} />
       {error && <Alert tone="error">{error}</Alert>}
       {!items ? !error && <div role="status" aria-label="Loading emails" className="space-y-3">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div> : (
@@ -59,7 +59,7 @@ export function TemplateList() {
               <PanelHeader title={g.title} description={g.description} />
               <ul className="mt-3 divide-y divide-line-soft border-t border-line">
                 {g.emails.map((t) => (
-                  <li key={t.key} className="flex items-center gap-4 px-5 py-2.5">
+                  <li key={t.key} className="flex items-center gap-4 px-4 py-2.5">
                     <div className="grid min-w-0 flex-1 gap-x-6 text-sm lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:items-center">
                       <div className="min-w-0">
                         <p className="flex flex-wrap items-center gap-2">
@@ -81,7 +81,7 @@ export function TemplateList() {
           {layout && (
             <Panel>
               <PanelHeader title="Around every email" description="The logo, colours, header and footer. Change it once and all emails follow." />
-              <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3 text-sm">
+              <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-4 py-3 text-sm">
                 <Link href="/marketing/templates/layout" className="font-medium hover:underline">{layout.name}</Link>
                 {layout.hasDraft && <Badge tone="warn">Unpublished draft</Badge>}
                 <span className="text-note text-muted">{inUse(layout)}</span>

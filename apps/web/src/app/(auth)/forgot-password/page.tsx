@@ -24,7 +24,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-title">Reset your password</h1>
         <p className="mt-1 text-sm text-muted">We&apos;ll email a link to choose a new one. The link works for 30 minutes.</p>

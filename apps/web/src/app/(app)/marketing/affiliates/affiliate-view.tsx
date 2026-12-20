@@ -62,7 +62,7 @@ export function AffiliateView({ id }: { id: string }) {
   const payable = affiliate?.balances.filter((b) => Number(b.due) > 0) ?? [];
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={affiliate?.name ?? "Affiliate"}
         badges={affiliate && <><Badge dot tone={affiliate.active ? "good" : "neutral"}>{affiliate.active ? "Active" : "Paused"}</Badge>{!canEdit && <Badge>View only</Badge>}</>}
@@ -71,7 +71,7 @@ export function AffiliateView({ id }: { id: string }) {
           <>
             <Button type="button" variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
             {payable.map((b) => <Button key={b.currency} type="button" onClick={() => setPaying(b)}>Pay {formatPrice(b.due, b.currency)}</Button>)}
-            <Menu trigger={<Button type="button" variant="secondary" size="icon" className="size-9" aria-label="More actions"><MoreHorizontal aria-hidden /></Button>}>
+            <Menu trigger={<Button type="button" variant="secondary" size="icon" aria-label="More actions"><MoreHorizontal aria-hidden /></Button>}>
               <MenuItem danger onSelect={remove}><Trash2 aria-hidden />Delete affiliate</MenuItem>
             </Menu>
           </>
@@ -80,8 +80,8 @@ export function AffiliateView({ id }: { id: string }) {
       {error && <Alert tone="error">{error}</Alert>}
 
       {!affiliate ? !error && <RecordSkeleton label="Loading affiliate" /> : (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0 space-y-6">
+        <div className="record-grid">
+          <div className="flex min-w-0 flex-col gap-4">
             {affiliate.balances.map((b) => (
               <Panel key={b.currency}>
                 {affiliate.balances.length > 1 && <PanelHeader title={`In ${b.currency}`} />}
@@ -96,25 +96,25 @@ export function AffiliateView({ id }: { id: string }) {
 
             <Panel className="overflow-x-auto">
               <PanelHeader title="Orders with their code" description={affiliate.sales.length === 50 ? "The latest 50." : undefined} />
-              {!affiliate.sales.length ? <p className="p-5 pt-2 text-sm text-muted">None yet. Staff enter the code {affiliate.code} when they take an order.</p> : (
+              {!affiliate.sales.length ? <p className="p-4 pt-2 text-sm text-muted">None yet. Staff enter the code {affiliate.code} when they take an order.</p> : (
                 <table className="mt-2 w-full min-w-[520px] text-sm">
-                  <thead className="border-y border-line-soft bg-canvas text-xs text-muted">
+                  <thead className="border-y border-line-soft bg-sunken text-xs text-muted">
                     <tr>
-                      <th scope="col" className="h-8 px-5 text-left font-medium">Order</th>
+                      <th scope="col" className="h-8 px-4 text-left font-medium">Order</th>
                       <th scope="col" className="px-3 text-left font-medium">Date</th>
                       <th scope="col" className="px-3 text-right font-medium">Products</th>
                       <th scope="col" className="px-3 text-right font-medium">Commission</th>
-                      <th scope="col" className="px-5 text-left font-medium">Status</th>
+                      <th scope="col" className="px-4 text-left font-medium">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line-soft">
                     {affiliate.sales.map((s) => (
                       <tr key={s.orderId}>
-                        <td className="px-5 py-2.5 font-medium">{seesOrders ? <Link href={`/orders/${s.orderId}`} className="text-primary hover:underline">#{s.number}</Link> : `#${s.number}`}</td>
+                        <td className="px-4 py-2.5 font-medium">{seesOrders ? <Link href={`/orders/${s.orderId}`} className="text-primary hover:underline">#{s.number}</Link> : `#${s.number}`}</td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-ink-soft">{formatDate(s.createdAt)}</td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{formatPrice(s.base, s.currency)}</td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums"><span className="font-medium">{formatPrice(s.commission, s.currency)}</span> <span className="text-note text-muted">({s.rate}%)</span></td>
-                        <td className="px-5 py-2.5"><Badge dot tone={SALE_STATUSES[s.status].tone}>{SALE_STATUSES[s.status].label}</Badge></td>
+                        <td className="px-4 py-2.5"><Badge dot tone={SALE_STATUSES[s.status].tone}>{SALE_STATUSES[s.status].label}</Badge></td>
                       </tr>
                     ))}
                   </tbody>
@@ -124,10 +124,10 @@ export function AffiliateView({ id }: { id: string }) {
 
             <Panel>
               <PanelHeader title="Payouts" description={affiliate.payouts.length === 50 ? "The latest 50." : undefined} />
-              {!affiliate.payouts.length ? <p className="p-5 pt-2 text-sm text-muted">Nothing paid yet.</p> : (
+              {!affiliate.payouts.length ? <p className="p-4 pt-2 text-sm text-muted">Nothing paid yet.</p> : (
                 <ul className="mt-3 divide-y divide-line-soft border-t border-line">
                   {affiliate.payouts.map((p) => (
-                    <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-4 px-5 py-2.5 text-sm">
+                    <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2.5 text-sm">
                       <span className="min-w-0 break-words">
                         {p.method ?? "Paid"}
                         <span className="block text-note text-muted">{[formatDate(p.createdAt), p.by && `by ${p.by}`, p.note].filter(Boolean).join(", ")}</span>

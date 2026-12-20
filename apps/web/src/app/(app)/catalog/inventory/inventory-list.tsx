@@ -88,7 +88,7 @@ export function InventoryList() {
   const select = "w-auto min-w-[130px] max-sm:flex-1 sm:max-w-[170px]";
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Inventory"
         description={canEdit ? "Choose a product to change its stock or see its history." : "You can look at the stock but not change it."}
@@ -107,7 +107,7 @@ export function InventoryList() {
           <>
             <Select aria-label="Status" value={value("status")} onChange={(e) => go({ status: e.target.value })} className={select}>
               <option value="">Any status</option>
-              <option value="live">Live</option>
+              <option value="live">Active</option>
               <option value="draft">Draft</option>
             </Select>
             <Select aria-label="Category or collection" value={value("group")} onChange={(e) => go({ group: e.target.value })} className={select}>

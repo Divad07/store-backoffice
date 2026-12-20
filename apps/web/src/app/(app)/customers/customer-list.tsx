@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { DataTable, rowLink, type Column } from "@/components/ui/data-table";
 import { Alert, Select } from "@/components/ui/form";
 import { EmptyState, PageHeader } from "@/components/ui/page";
-import { Badge } from "@/components/ui/panel";
+import { Badge, SummaryStrip } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { countryName } from "@/lib/countries";
-import { customerError, type CustomerSummary, type Tag } from "@/lib/customers";
+import { customerError, type CustomerPage, type CustomerSummary, type Tag } from "@/lib/customers";
 import { canView } from "@/lib/permissions";
 import { useList } from "@/lib/use-list";
 import { formatDate, formatDateTime } from "@/lib/utils";
@@ -33,7 +33,7 @@ const COLUMNS: Column<CustomerSummary>[] = [
       </>
     ),
   },
-  { label: "Phone", className: "max-sm:hidden", cell: (c) => <span className="text-ink-soft">{c.phone ?? "—"}</span> },
+  { label: "Phone", className: "max-sm:hidden", cell: (c) => <span className="text-muted">{c.phone ?? "—"}</span> },
   {
     label: "Location",
     className: "max-xl:hidden",
@@ -54,14 +54,14 @@ const COLUMNS: Column<CustomerSummary>[] = [
     label: "Changed",
     className: "max-xl:hidden",
     sort: { by: "updated", first: "desc", asc: "oldest first", desc: "newest first" },
-    cell: (c) => <time dateTime={c.updatedAt} className="text-ink-soft">{formatDate(c.updatedAt)}</time>,
+    cell: (c) => <time dateTime={c.updatedAt} className="text-muted">{formatDate(c.updatedAt)}</time>,
   },
   {
     label: "Added",
     className: "max-sm:hidden",
     align: "right",
     sort: { by: "newest", first: "desc", asc: "oldest first", desc: "newest first" },
-    cell: (c) => <time dateTime={c.createdAt} className="text-ink-soft">{formatDate(c.createdAt)}</time>,
+    cell: (c) => <time dateTime={c.createdAt} className="text-muted">{formatDate(c.createdAt)}</time>,
   },
 ];
 
@@ -72,9 +72,14 @@ export function CustomerList() {
   const list = useList<CustomerSummary>({ path: "/customers", endpoint: "/customers", filters: FILTERS, enabled: allowed });
   const { value, go, error } = list;
   const [tags, setTags] = useState<Tag[]>([]);
+  const [counts, setCounts] = useState<{ all: number; subscribed: number } | null>(null);
 
   useEffect(() => {
-    if (allowed) api<Tag[]>("/customers/tags").then(setTags).catch(() => undefined);
+    if (!allowed) return;
+    api<Tag[]>("/customers/tags").then(setTags).catch(() => undefined);
+    // The list's own totals, so each number is what the list shows after clicking it.
+    const total = (filters: string) => api<CustomerPage>(`/customers?pageSize=1${filters}`).then((p) => p.total);
+    Promise.all([total(""), total("&subscribed=yes")]).then(([all, subscribed]) => setCounts({ all: all!, subscribed: subscribed! })).catch(() => undefined);
   }, [allowed]);
 
   if (!allowed) return <ModulePlaceholder moduleKey="customers" />;
@@ -83,11 +88,20 @@ export function CustomerList() {
   const tagOptions = value("tag") && !tags.some((t) => t.tag === value("tag")) ? [...tags, { tag: value("tag"), count: 0 }] : tags;
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Customers"
         description={!canEdit && "You can look at customers but not change them."}
-        actions={canEdit && <Button asChild><Link href="/customers/new"><Plus aria-hidden />New customer</Link></Button>}
+        actions={canEdit && <Button asChild><Link href="/customers/new"><Plus aria-hidden />Add customer</Link></Button>}
+      />
+
+      <SummaryStrip
+        label="Customers at a glance"
+        items={[
+          { label: "Customers", value: counts ? counts.all.toLocaleString("en") : "—", current: !value("subscribed"), onClick: () => go({ subscribed: "" }) },
+          { label: "Email subscribers", value: counts ? (counts.all ? `${Math.round((counts.subscribed / counts.all) * 100)}%` : "0%") : "—", current: value("subscribed") === "yes", onClick: () => go({ subscribed: "yes" }) },
+          { label: "Not subscribed", value: counts ? (counts.all - counts.subscribed).toLocaleString("en") : "—", current: value("subscribed") === "no", onClick: () => go({ subscribed: "no" }) },
+        ]}
       />
 
       {error != null && <Alert tone="error">{customerError(error, "The customers couldn't load. Try again.")}</Alert>}

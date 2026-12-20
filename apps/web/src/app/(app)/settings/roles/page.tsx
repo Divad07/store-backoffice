@@ -108,7 +108,7 @@ export default function RolesPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Roles and permissions"
         description={<>Choose what each role can do in every module. Everyone with that role gets the change straight away. To change one person&apos;s role, use <Link href="/settings/staff" className="font-medium text-primary hover:underline">Staff</Link>.</>}
@@ -135,12 +135,12 @@ export default function RolesPage() {
 
       <Panel className="overflow-x-auto">
         {!data ? (
-          !error && <div role="status" aria-label="Loading roles" className="space-y-3 p-5">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-8" />)}</div>
+          !error && <div role="status" aria-label="Loading roles" className="space-y-3 p-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-8" />)}</div>
         ) : (
           <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: 150 + data.roles.length * 150 }}>
             <thead>
               <tr className="text-left align-top">
-                <th scope="col" className="sticky left-0 z-10 w-[130px] rounded-tl-panel border-b border-line bg-canvas px-5 py-2.5 text-xs font-medium leading-5 text-muted">Module</th>
+                <th scope="col" className="sticky left-0 z-10 w-[130px] rounded-tl-panel border-b border-line bg-canvas px-4 py-2.5 text-xs font-medium leading-5 text-muted">Module</th>
                 {data.roles.map((r) => (
                   <th key={r.role} scope="col" className="border-b border-line bg-canvas px-3 py-2.5 last:rounded-tr-panel">
                     <div className="flex items-start gap-1">
@@ -168,7 +168,7 @@ export default function RolesPage() {
             <tbody>
               {data.modules.map((m) => (
                 <tr key={m} className="[&:first-child>*]:border-t-0">
-                  <th scope="row" className="sticky left-0 z-10 border-t border-line-soft bg-surface rounded-bl-panel px-5 py-2 text-left font-medium">{label(m)}</th>
+                  <th scope="row" className="sticky left-0 z-10 border-t border-line-soft bg-surface rounded-bl-panel px-4 py-2 text-left font-medium">{label(m)}</th>
                   {data.roles.map((r) => {
                     const value = draft[r.role]?.[m] ?? r.permissions[m];
                     const options = r.allowed[m];

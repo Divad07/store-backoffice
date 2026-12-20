@@ -2,69 +2,135 @@
 @import "@fontsource-variable/inter";
 
 /*
- * Back office design tokens. Screens use these names, never raw colours.
+ * AST admin design tokens ("AST admin redesign", components and specs board).
+ * The spec's own names are the CSS variables in :root below; the Tailwind names in @theme
+ * point at them, so screens write `bg-canvas` or `text-muted` and never a hex value.
  *
- * Neutral surfaces, one blue for actions and links, and three status colours that are
- * never used for decoration. Every text colour has at least 4.5:1 contrast on canvas,
- * surface and sunken.
+ * Grey surfaces, charcoal for text and the primary button, one blue for links and focus,
+ * and status colours that are never used for decoration. The brand teal and gold belong
+ * to the logo only.
  */
+:root {
+  --bg: #f1f1f1;
+  --surface: #ffffff;
+  --surface-subdued: #f7f7f7;
+  --surface-input: #fdfdfd;
+  --nav-bg: #ebebeb;
+  --topbar-bg: #1a1a1a;
+  --text: #303030;
+  /* 6.0:1 on white. */
+  --text-secondary: #616161;
+  --border: #e3e3e3;
+  --divider: #ebebeb;
+  /* Field outlines, 3.4:1 against white (non-text). */
+  --input-border: #8a8a8a;
+  --button-border: #d4d4d4;
+  --link: #005bd3;
+  --link-hover: #004299;
+  --critical: #c70a24;
+  --critical-strong: #8e0b21;
+  --text-critical: #8e1f0b;
+  --brand: #0f5d5e;
+  --brand-gold: #f2b84b;
+}
+
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
-  /* Surfaces: the page, what sits on it, and wells, table heads and hover states. */
-  --color-canvas: #f7f8fa;
-  --color-surface: #ffffff;
-  --color-sunken: #f1f3f5;
+  /* Surfaces: the page, cards, and table heads, hover rows and wells. */
+  --color-canvas: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--surface-subdued);
+  --color-field: var(--surface-input);
+  --color-nav: var(--nav-bg);
+  --color-topbar: var(--topbar-bg);
 
-  --color-ink: #171a21;
-  --color-ink-soft: #3d4452;
-  --color-muted: #596273;
+  --color-ink: var(--text);
+  --color-ink-soft: var(--text);
+  --color-muted: var(--text-secondary);
   /* Icons, empty values and chart axes. */
-  --color-faint: #667084;
+  --color-faint: var(--input-border);
 
-  --color-line: #e2e5ea;
-  --color-line-soft: #eceef1;
-  /* Edges of fields and buttons, which need to stand out from dividers. */
-  --color-line-strong: #cdd2da;
+  --color-line: var(--border);
+  --color-line-soft: var(--divider);
+  /* Edges of fields, which need to stand out from dividers. Buttons use --button-border. */
+  --color-line-strong: var(--input-border);
+  --color-button-line: var(--button-border);
 
-  --color-primary: #315fe8;
-  --color-primary-strong: #234bc4;
-  --color-primary-tint: #edf2fe;
+  /* Links, focus, selection and the one data colour in charts. Buttons are charcoal. */
+  --color-primary: var(--link);
+  --color-primary-strong: var(--link-hover);
+  --color-primary-tint: #eaf4ff;
 
-  --color-success: #11714c;
-  --color-success-tint: #e8f5ef;
-  --color-warning: #8a5a0b;
-  --color-warning-tint: #fdf4e1;
-  --color-danger: #b93232;
-  --color-danger-tint: #fcefef;
+  --color-success: #29845a;
+  --color-success-ink: #0c5132;
+  --color-success-tint: #cdfee1;
+  --color-warning: #8a6116;
+  --color-warning-ink: #5e4200;
+  --color-warning-tint: #fff8db;
+  --color-danger: var(--text-critical);
+  --color-danger-solid: var(--critical);
+  --color-danger-tint: #fee9e8;
 
-  /* Page title 24, section title 16, body and tables 14, secondary 13, labels 12. */
-  --text-title: 1.5rem;
-  --text-title--line-height: 2rem;
-  --text-title--letter-spacing: -0.018em;
-  --text-title--font-weight: 600;
-  --text-section: 1rem;
-  --text-section--line-height: 1.5rem;
-  --text-section--letter-spacing: -0.008em;
-  --text-section--font-weight: 600;
+  --color-brand: var(--brand);
+  --color-brand-gold: var(--brand-gold);
+
+  /* Inter: page title 20/28, metric 16/24, card title 14/20, body 13/20, caption 12/16. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 700;
+  --text-metric: 1rem;
+  --text-metric--line-height: 1.5rem;
+  --text-metric--font-weight: 700;
+  --text-section: 0.875rem;
+  --text-section--line-height: 1.25rem;
+  --text-section--font-weight: 650;
   --text-note: 0.8125rem;
   --text-note--line-height: 1.25rem;
 
-  --radius-control: 6px;
-  --radius-panel: 8px;
+  /* The spec's weights: 450 body, 550 labels, 600 buttons, 650 titles, 700 page titles. */
+  --font-weight-normal: 450;
+  --font-weight-medium: 550;
+  --font-weight-semibold: 650;
+  --font-weight-bold: 700;
 
-  --shadow-control: 0 1px 1px rgb(23 26 33 / 0.04);
-  --shadow-overlay: 0 0 0 1px rgb(23 26 33 / 0.04), 0 10px 28px -8px rgb(23 26 33 / 0.2);
+  /* Controls, badges and nav items 8; cards, menus and the save bar 12. */
+  --radius-control: 8px;
+  --radius-panel: 12px;
+
+  --shadow-card: 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 2px rgb(0 0 0 / 0.07);
+  --shadow-control: 0 0 0 1px var(--button-border), inset 0 -1px 0 var(--button-border);
+  --shadow-primary: inset 0 -1px 0 #000, inset 0 1px 0 rgb(255 255 255 / 0.18);
+  --shadow-pressed: inset 0 2px 1px #000;
+  --shadow-focus: 0 0 0 1px var(--link), 0 0 0 3px rgb(0 91 211 / 0.25);
+  --shadow-nav-active: 0 1px 1px rgb(0 0 0 / 0.06);
+  --shadow-overlay: 0 0 0 1px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.18);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    font-size: 16px;
     color: var(--color-ink);
     background: var(--color-canvas);
     -webkit-font-smoothing: antialiased;
     /* An l that can be told apart from 1 in SKUs. */
     font-feature-settings: "cv05" 1;
+  }
+  body {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    font-weight: var(--font-weight-normal);
+  }
+  a:where(:not([class])) {
+    color: var(--link);
+  }
+  a:where(:not([class])):hover {
+    color: var(--link-hover);
   }
   /* Digits line up in number columns only: equal widths also stretch the hyphens in names. */
   td.text-right,
@@ -72,15 +138,15 @@
     font-variant-numeric: tabular-nums;
   }
   ::selection {
-    background: #d5e0fc;
+    background: #cce4ff;
   }
   :focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--link);
     outline-offset: 2px;
   }
   input[type="checkbox"],
   input[type="radio"] {
-    accent-color: var(--color-primary);
+    accent-color: var(--text);
     width: 1rem;
     height: 1rem;
     flex-shrink: 0;
@@ -108,14 +174,14 @@
     overflow-wrap: anywhere;
     outline: none;
     > * + * { margin-top: 1rem; }
-    h2 { font-size: 1.25rem; font-weight: 600; padding-top: 0.5rem; }
-    h3 { font-size: 1rem; font-weight: 600; }
+    h2 { font-size: 1.25rem; font-weight: 700; padding-top: 0.5rem; }
+    h3 { font-size: 1rem; font-weight: 650; }
     ul { list-style: disc; padding-left: 1.5rem; }
     ol { list-style: decimal; padding-left: 1.5rem; }
     blockquote { border-left: 3px solid var(--color-line-strong); padding-left: 1rem; color: var(--color-ink-soft); }
     hr { border-color: var(--color-line-strong); margin-block: 1.5rem; }
     a:not(.button) { color: var(--color-primary); text-decoration: underline; }
-    a.button { display: block; width: fit-content; min-width: 3rem; padding: 0.375rem 1rem; border-radius: var(--radius-control); background: var(--color-ink); color: white; font-size: 0.875rem; font-weight: 500; }
+    a.button { display: block; width: fit-content; min-width: 3rem; padding: 0.375rem 0.75rem; border-radius: var(--radius-control); background: var(--color-ink); color: white; font-size: 0.8125rem; font-weight: 600; box-shadow: var(--shadow-primary); }
     img { max-width: 100%; max-height: 480px; border-radius: var(--radius-control); }
     figcaption { margin-top: 0.5rem; font-size: 0.8125rem; line-height: 1.25rem; color: var(--color-muted); }
     .ProseMirror-selectednode { outline: 2px solid var(--color-primary); outline-offset: 4px; }
@@ -127,15 +193,41 @@
 /* Dropdowns draw their own arrow: the browser's sits too close to the border and can't be moved. */
 @utility select-arrow {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596273' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23616161' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
   background-size: 14px;
 }
 
-/* Lists run from edge to edge of the page. Matches the padding of <main> in the app shell. */
-@utility page-bleed {
-  margin-inline: calc(var(--page-x) * -1);
+/* A card: white, 12 px corners, a hairline ring instead of a border. */
+@utility card {
+  background: var(--color-surface);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+}
+
+/*
+ * A list in a card. Rows run from edge to edge of the card, and --page-x becomes the card's
+ * own inset so the first and last cells line up with its toolbar. `clip` keeps the corners
+ * without making a scroll container, so sticky table heads still stick.
+ */
+@utility list-card {
+  --page-x: 0.75rem;
+  background: var(--color-surface);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+  overflow: clip;
+}
+
+/* Status and detail pages: a main column and a side column of cards, 2 : 1. */
+@utility record-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  @media (width >= 1000px) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
 }
 @utility page-x {
   padding-inline: var(--page-x);

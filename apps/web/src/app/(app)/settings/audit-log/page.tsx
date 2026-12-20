@@ -144,15 +144,15 @@ export default function AuditLogPage() {
   const clear = () => { setPage(1); setAction(""); setQ(""); setQuery(""); };
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Audit log" description="Sign-ins, staff changes and changes to the store, newest first." />
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      <section className="page-bleed border-y border-line bg-surface">
+      <section className="list-card">
         <div className="page-x flex flex-wrap items-center gap-2 border-b border-line py-2.5">
           <form role="search" className="relative min-w-0 flex-1 basis-full sm:max-w-sm sm:basis-64" onSubmit={(e) => { e.preventDefault(); setPage(1); setQ(query.trim()); }}>
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+            <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-faint" aria-hidden />
             <Input type="search" enterKeyHint="search" aria-label="Search by name, email or IP" placeholder="Search by name, email or IP" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
             <button type="submit" className="sr-only">Search</button>
           </form>
@@ -167,7 +167,7 @@ export default function AuditLogPage() {
           <EmptyState title="No events match" action={<Button variant="secondary" onClick={clear}>Clear filters</Button>} />
         ) : (
           <table className="w-full text-sm" aria-busy={loading}>
-            <thead className="sticky top-14 z-10 bg-canvas text-left text-xs text-muted shadow-[inset_0_-1px_0_var(--color-line)]">
+            <thead className="sticky top-14 z-10 bg-sunken text-left text-xs text-muted shadow-[inset_0_-1px_0_var(--color-line)]">
               <tr>
                 <th scope="col" className="h-9 pl-[var(--page-x)] pr-3 font-medium max-md:hidden">When</th>
                 <th scope="col" className="h-9 px-3 font-medium max-md:pl-[var(--page-x)]">Event</th>
@@ -183,7 +183,7 @@ export default function AuditLogPage() {
                 const device = e.userAgent ? describeDevice(e.userAgent) : "—";
                 const when = formatDateTime(e.createdAt);
                 return (
-                  <tr key={e.id} className="align-top hover:bg-canvas">
+                  <tr key={e.id} className="align-top hover:bg-sunken">
                     <td className="whitespace-nowrap py-2.5 pl-[var(--page-x)] pr-3 leading-[22px] text-ink-soft max-md:hidden">{when}</td>
                     <td className="px-3 py-2.5 max-md:pl-[var(--page-x)]">
                       <Badge dot tone={a.tone}>{a.label}</Badge>

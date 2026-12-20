@@ -59,7 +59,7 @@ export function CampaignReport({ campaign, options, onChange }: { campaign: Camp
   const problems = counts.bounced + counts.failed + counts.complained;
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={campaign.name}
         badges={<><Badge dot tone={CAMPAIGN_STATUSES[status].tone}>{CAMPAIGN_STATUSES[status].label}</Badge>{!canEdit && <Badge>View only</Badge>}</>}
@@ -94,10 +94,10 @@ export function CampaignReport({ campaign, options, onChange }: { campaign: Camp
         </Panel>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="record-grid">
         <Panel>
           <PanelHeader title="Content" description="With a made-up customer" />
-          <div className="space-y-3 p-5 pt-3">
+          <div className="space-y-3 p-4 pt-3">
             {!preview ? !error && <p className="text-sm text-muted">Loading preview…</p> : (
               <>
                 <p className="break-words text-sm"><span className="text-muted">Subject: </span><span className="font-medium">{preview.subject}</span></p>

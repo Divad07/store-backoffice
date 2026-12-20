@@ -12,7 +12,7 @@ import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert } from "@/components/ui/form";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { PageHeader, PageMessage, RecordSkeleton } from "@/components/ui/page";
-import { Badge, Rail, RailSection } from "@/components/ui/panel";
+import { Badge, Rail, RailSection, SummaryStrip } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { formatPrice } from "@/lib/catalog";
 import { countryName } from "@/lib/countries";
@@ -87,7 +87,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
   ] : [];
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={customer?.name ?? "Customer"}
         badges={!canEdit && <Badge>View only</Badge>}
@@ -95,7 +95,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
         actions={customer && (
           <>
             {canEdit && (
-              <Menu trigger={<Button type="button" variant="secondary" size="icon" className="size-9" disabled={busy} aria-label="More actions"><MoreHorizontal aria-hidden /></Button>}>
+              <Menu trigger={<Button type="button" variant="secondary" disabled={busy}>More actions<MoreHorizontal aria-hidden /></Button>}>
                 <MenuItem asChild><a href={`/api/customers/${customer.id}/export`} download><Download aria-hidden />Export their data</a></MenuItem>
                 <MenuSeparator />
                 <MenuItem danger onSelect={remove}><Trash2 aria-hidden />Delete customer</MenuItem>
@@ -112,8 +112,19 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
       {!customer ? (
         !error && <RecordSkeleton label="Loading customer" />
       ) : (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0 space-y-6">
+        <>
+        {seesOrders && (
+          <SummaryStrip
+            label="Customer at a glance"
+            items={[
+              { label: "Amount spent", value: orders ? formatPrice(orders.lifetimeValue, orders.currency) : "—" },
+              { label: "Orders", value: orders ? orders.count.toLocaleString("en") : "—" },
+              { label: "Customer since", value: new Date(customer.createdAt).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) },
+            ]}
+          />
+        )}
+        <div className="record-grid">
+          <div className="flex min-w-0 flex-col gap-4">
             {seesOrders && <CustomerOrdersPanel data={orders} error={ordersError} search={customer.email ?? customer.phone ?? customer.name} />}
             <Activity
               path={`/customers/${customer.id}/notes`}
@@ -160,6 +171,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
             </RailSection>
           </Rail>
         </div>
+        </>
       )}
 
       {editing && customer && <EditCustomer customer={customer} onClose={() => setEditing(false)} onSaved={(c) => { setCustomer(c); setEditing(false); toast("Customer saved."); }} />}

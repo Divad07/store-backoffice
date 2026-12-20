@@ -60,7 +60,7 @@ export function EmailView({ id }: { id: string }) {
     : [];
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={email ? email.subject || email.name : "Email"}
         badges={email && <EmailBadge value={email.status} />}
@@ -70,10 +70,10 @@ export function EmailView({ id }: { id: string }) {
       {email?.lastError && <Alert tone="warning">{email.status === "queued" ? "It will be tried again. " : ""}{email.lastError}</Alert>}
 
       {!email ? !error && <RecordSkeleton label="Loading email" /> : (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="record-grid">
           <Panel>
             <PanelHeader title="Content" />
-            <div className="p-5 pt-3">
+            <div className="p-4 pt-3">
               {email.html ? <EmailFrame html={email.html} title="The email as it was sent" /> : (
                 <p className="text-sm text-muted">{email.contentHidden ? `Your role can't see ${email.campaignId ? "customers" : "orders"}, so the content is hidden.` : `The ${email.affiliateId ? "affiliate" : "customer"} was deleted, and the content of their emails with them.`}</p>
               )}

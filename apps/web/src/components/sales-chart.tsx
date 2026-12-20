@@ -59,12 +59,6 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
 
   return (
     <div>
-      {compared && (
-        <ul className="mb-2 flex gap-5 text-note text-muted">
-          <li className="flex items-center gap-2"><span className="h-0.5 w-4 rounded bg-primary" aria-hidden />Last 7 days</li>
-          <li className="flex items-center gap-2"><span className="w-4 border-t-2 border-dashed border-faint" aria-hidden />7 days before</li>
-        </ul>
-      )}
       <div ref={wrap} className="relative">
         <svg
           viewBox={`0 0 ${W} ${H}`}
@@ -86,7 +80,7 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
         >
           {ticks.map((t) => (
             <g key={t.value}>
-              <line x1={PAD.left} x2={W - PAD.right} y1={t.y} y2={t.y} stroke={t.value ? "var(--color-line-soft)" : "var(--color-line-strong)"} />
+              <line x1={PAD.left} x2={W - PAD.right} y1={t.y} y2={t.y} stroke={t.value ? "var(--color-line-soft)" : "var(--color-line)"} />
               <text x={PAD.left - 10} y={t.y + 4} textAnchor="end" className="fill-muted text-xs">{compact(t.value)}</text>
             </g>
           ))}
@@ -96,7 +90,7 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
             ) : null,
           )}
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--color-line-strong)" />}
-          {compared && <path d={line((d) => d.before ?? 0)} fill="none" stroke="var(--color-faint)" strokeWidth="2" strokeDasharray="4 4" strokeLinejoin="round" />}
+          {compared && <path d={line((d) => d.before ?? 0)} fill="none" stroke="#a8c7ef" strokeWidth="2" strokeDasharray="4 4" strokeLinejoin="round" />}
           <path d={line((d) => d.value)} fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           <circle cx={x(hover ?? last)} cy={y(data[hover ?? last]!.value)} r="4.5" fill="var(--color-primary)" stroke="var(--color-surface)" strokeWidth="2" />
         </svg>
@@ -111,6 +105,12 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
           </div>
         )}
       </div>
+      {compared && (
+        <ul className="mt-2 flex gap-4 text-xs text-muted">
+          <li className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-primary" aria-hidden />Last 7 days</li>
+          <li className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-dashed border-[#a8c7ef]" aria-hidden />7 days before</li>
+        </ul>
+      )}
       <details className="mt-1 text-note">
         <summary className="inline-block rounded text-muted hover:text-ink">Show as a table</summary>
         <div className="mt-2 max-h-64 overflow-y-auto border-t border-line-soft">

@@ -3,20 +3,21 @@ import type { Address, Note } from "./customers";
 
 export type Payment = "pending" | "paid" | "partially_refunded" | "refunded";
 export type Fulfilment = "unfulfilled" | "shipped" | "delivered" | "returned" | "cancelled";
-type Tone = "info" | "good" | "warn" | "bad" | "neutral";
+type Tone = "info" | "good" | "warn" | "attention" | "bad" | "neutral" | "subdued";
 
+/** Payment and fulfilment always show as two separate badges. Settled states are grey. */
 export const PAYMENTS: Record<Payment, { label: string; tone: Tone }> = {
-  pending: { label: "Not paid", tone: "warn" },
-  paid: { label: "Paid", tone: "good" },
-  partially_refunded: { label: "Partly refunded", tone: "neutral" },
-  refunded: { label: "Refunded", tone: "neutral" },
+  pending: { label: "Payment pending", tone: "warn" },
+  paid: { label: "Paid", tone: "neutral" },
+  partially_refunded: { label: "Partly refunded", tone: "subdued" },
+  refunded: { label: "Refunded", tone: "subdued" },
 };
 export const FULFILMENTS: Record<Fulfilment, { label: string; tone: Tone }> = {
-  unfulfilled: { label: "To fulfil", tone: "warn" },
-  shipped: { label: "Shipped", tone: "info" },
-  delivered: { label: "Delivered", tone: "good" },
-  returned: { label: "Returned", tone: "bad" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
+  unfulfilled: { label: "Unfulfilled", tone: "attention" },
+  shipped: { label: "In transit", tone: "info" },
+  delivered: { label: "Delivered", tone: "neutral" },
+  returned: { label: "Returned", tone: "subdued" },
+  cancelled: { label: "Cancelled", tone: "subdued" },
 };
 
 export interface OrderSummary {

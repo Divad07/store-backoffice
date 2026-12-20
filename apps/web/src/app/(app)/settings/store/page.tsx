@@ -91,7 +91,7 @@ export default function StoreDetailsPage() {
   const currencyChanged = saved && form && saved.currency !== form.currency;
 
   return (
-    <div className="mx-auto max-w-[760px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Store details"
         description="How your store appears in the back office and in emails to staff, and the currency and time zone it works in."
@@ -101,16 +101,16 @@ export default function StoreDetailsPage() {
 
       {!form ? (
         !error && (
-          <div role="status" aria-label="Loading store details" className="space-y-3 rounded-panel border border-line bg-surface p-5">
+          <div role="status" aria-label="Loading store details" className="space-y-3 card p-4">
             <Skeleton className="h-4 w-32" />
             {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-9" />)}
           </div>
         )
       ) : (
-        <form onSubmit={save} className="space-y-6" noValidate>
+        <form onSubmit={save} className="space-y-4" noValidate>
           <Panel>
             <PanelHeader title="Store" description="The name shows in the sidebar, on the sign-in page and in staff emails." />
-            <div className="grid gap-4 p-5 pt-3 sm:grid-cols-2">
+            <div className="grid gap-4 p-4 pt-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <Field label="Store name" htmlFor="name" required>
                   <Input id="name" maxLength={80} value={form.name} onChange={set("name")} required />
@@ -127,7 +127,7 @@ export default function StoreDetailsPage() {
 
           <Panel>
             <PanelHeader title="Address" description="Your business address, for invoices and shipping labels later." />
-            <div className="grid gap-4 p-5 pt-3 sm:grid-cols-2">
+            <div className="grid gap-4 p-4 pt-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <Field label="Street address" htmlFor="addressLine1">
                   <Input id="addressLine1" maxLength={120} value={form.addressLine1} onChange={set("addressLine1")} autoComplete="address-line1" />
@@ -158,7 +158,7 @@ export default function StoreDetailsPage() {
 
           <Panel>
             <PanelHeader title="Currency and time zone" description="The store works in one currency. The time zone decides when “today” starts on the dashboard and in reports." />
-            <div className="grid gap-4 p-5 pt-3 sm:grid-cols-2">
+            <div className="grid gap-4 p-4 pt-3 sm:grid-cols-2">
               <Field label="Currency" htmlFor="currency" hint={<>Prices will show like <strong className="font-semibold text-ink-soft">{safeMoney(1234.5, form.currency)}</strong></>}>
                 <Select id="currency" value={form.currency} onChange={set("currency")}>
                   {options.currencies.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}

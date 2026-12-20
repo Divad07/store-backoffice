@@ -131,12 +131,12 @@ export function PostList() {
   const categoryOptions = [...new Set([...categories, ...(value("category") ? [value("category")] : [])])];
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <ContentHeading current="/content/posts" actions={canEdit && <Button asChild><Link href="/content/posts/new"><Plus aria-hidden />New post</Link></Button>} />
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
-      <section className="page-bleed border-y border-line bg-surface">
+      <section className="list-card">
         <div className="page-x sticky top-14 z-20 border-b border-line bg-surface py-1.5 text-sm">
           {selected.size > 0 ? (
             <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
@@ -158,7 +158,7 @@ export function PostList() {
         </div>
         <div className="page-x flex flex-wrap items-center gap-2 border-b border-line py-2.5">
           <form className="relative min-w-0 flex-1 basis-full lg:max-w-sm lg:basis-64" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+            <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-faint" aria-hidden />
             <Input type="search" enterKeyHint="search" aria-label="Search posts" placeholder="Search by title or author" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
             <button type="submit" className="sr-only">Search</button>
           </form>
@@ -176,11 +176,11 @@ export function PostList() {
 
         {data?.total === 0 ? (
           filtered
-            ? <p className="px-5 py-14 text-center text-sm text-muted">No posts match. <Link href="/content/posts" className="font-medium text-primary hover:underline">Clear filters</Link></p>
+            ? <p className="px-4 py-14 text-center text-sm text-muted">No posts match. <Link href="/content/posts" className="font-medium text-primary hover:underline">Clear filters</Link></p>
             : <EmptyState title="No blog posts yet" action={canEdit && <Button asChild variant="secondary"><Link href="/content/posts/new">Write the first post</Link></Button>}>Share news, guides and articles with your customers.</EmptyState>
         ) : (
           <table className={cn("w-full text-sm transition-opacity", loading && data && "opacity-50")} aria-busy={loading}>
-            <thead className="border-b border-line bg-canvas">
+            <thead className="border-b border-line bg-sunken">
               <tr className="text-left text-xs text-muted">
                 {canEdit && <th className="w-10 pl-[var(--page-x)]"><span className="sr-only">Select</span></th>}
                 <th className="h-9 px-3 font-medium first:pl-[var(--page-x)]">Post</th>
@@ -212,7 +212,7 @@ function Row({ post, canEdit, checked, onCheck }: { post: PostSummary; canEdit: 
     post.status === "draft" ? ["Changed", timeAgo(post.updatedAt)]
     : [isScheduled(post) ? "Goes live" : "Published", formatDateTime(post.publishedAt)];
   return (
-    <tr className={cn("relative", checked ? "bg-primary-tint/60" : "hover:bg-canvas")}>
+    <tr className={cn("relative", checked ? "bg-primary-tint/60" : "hover:bg-sunken")}>
       {canEdit && (
         <td className="pl-[var(--page-x)]">
           {/* Above the link that covers the row, and bigger than the box so it is easy to hit. */}

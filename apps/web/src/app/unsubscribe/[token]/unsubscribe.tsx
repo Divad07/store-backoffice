@@ -42,7 +42,7 @@ export function Unsubscribe({ token }: { token: string }) {
     );
   }
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       {error && <Alert tone="error">That didn&apos;t work. Reload the page and try again.</Alert>}
       {!answer ? !error && <p role="status" className="text-sm text-muted">Loading…</p> : answer.subscribed ? (
         <>

@@ -171,19 +171,19 @@ export function OrderForm() {
   });
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader title="New order" description="For an order taken by phone, message or in person." />
 
       <div ref={messages} className="empty:hidden">{error && <Alert tone="error">{error}</Alert>}</div>
 
-      <form onSubmit={save} noValidate className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-6">
+      <form onSubmit={save} noValidate className="record-grid">
+        <div className="flex min-w-0 flex-col gap-4">
           <Panel>
             <PanelHeader title="Products" description="Only live products can be ordered. Their stock goes down when you place the order." />
             {lines.length > 0 && (
               <ul className="mt-3 divide-y divide-line-soft border-y border-line-soft">
                 {lines.map((l) => (
-                  <li key={l.variantId} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
+                  <li key={l.variantId} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
                     <span className="min-w-0 flex-1 basis-40">
                       <span className="block break-words font-medium">{nameOf(l)}</span>
                       <span className="block text-note text-muted">{l.sku}, {formatPrice(l.price, me.currency)} each</span>
@@ -203,7 +203,7 @@ export function OrderForm() {
                 ))}
               </ul>
             )}
-            <div className="space-y-3 p-5 pt-3">
+            <div className="space-y-3 p-4 pt-3">
               <Input
                 type="search"
                 aria-label="Find a product"
@@ -234,7 +234,7 @@ export function OrderForm() {
 
           <Panel>
             <PanelHeader title="Customer" description={seesCustomers ? "Find someone you know, or type the details of a new buyer." : undefined} />
-            <div className="space-y-4 p-5 pt-3">
+            <div className="space-y-4 p-4 pt-3">
               {seesCustomers && (
                 <div className="space-y-2">
                   <Input
@@ -251,7 +251,7 @@ export function OrderForm() {
                     <ul className="divide-y divide-line-soft rounded-control border border-line">
                       {customers.results.items.map((c: CustomerSummary) => (
                         <li key={c.id}>
-                          <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-canvas" onClick={() => choose(c.id)}>
+                          <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-sunken" onClick={() => choose(c.id)}>
                             <span className="block truncate font-medium">{c.name}</span>
                             <span className="block truncate text-note text-muted">{[c.email, c.phone].filter(Boolean).join(", ")}</span>
                           </button>
@@ -277,7 +277,7 @@ export function OrderForm() {
 
           <Panel>
             <PanelHeader title="Delivery" />
-            <div className="space-y-4 p-5 pt-3">
+            <div className="space-y-4 p-4 pt-3">
               <fieldset className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                 <legend className="sr-only">How the customer gets the order</legend>
                 <label className="flex items-center gap-2"><input type="radio" name="delivery" checked={deliver} onChange={() => setDeliver(true)} />Send to an address</label>
@@ -290,7 +290,7 @@ export function OrderForm() {
 
         <Panel className="lg:sticky lg:top-20">
           <PanelHeader title="Summary" />
-          <div className="space-y-4 p-5 pt-3">
+          <div className="space-y-4 p-4 pt-3">
             <Field label="Shipping cost" htmlFor="shippingCost"><Input id="shippingCost" inputMode="decimal" placeholder="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></Field>
             <Field label="Discount" htmlFor="discount" hint="An amount to take off, not a percentage."><Input id="discount" inputMode="decimal" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
             <AffiliateField value={affiliate} onChange={(a) => { setAffiliate(a); setError(null); }} code={affiliateText} onCode={setAffiliateText} />

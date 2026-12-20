@@ -10,7 +10,7 @@ export function FilterChips({ options, value, onChange }: { options: { value: st
           type="button"
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn("h-7 shrink-0 whitespace-nowrap rounded px-2.5 text-note font-medium", value === o.value ? "bg-sunken text-ink" : "text-muted hover:bg-canvas hover:text-ink")}
+          className={cn("h-7 shrink-0 whitespace-nowrap rounded px-2.5 text-note font-medium", value === o.value ? "bg-sunken text-ink" : "text-muted hover:bg-sunken hover:text-ink")}
         >
           {o.label}{o.count !== undefined && <span className="ml-1.5 font-normal text-muted">{o.count.toLocaleString("en")}</span>}
         </button>

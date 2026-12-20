@@ -100,7 +100,7 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
           if (files.length) void upload(files);
         }}
       />
-      <div className="space-y-4 p-5 pt-3">
+      <div className="space-y-4 p-4 pt-3">
         {error && <Alert tone="error">{error}</Alert>}
         {!productId && <p className="text-sm text-muted">Create the product first, then add its images here.</p>}
         {productId && images.length === 0 && <p className="text-sm text-muted">No images yet.</p>}

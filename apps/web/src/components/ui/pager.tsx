@@ -10,7 +10,7 @@ function pageNumbers(page: number, pages: number): (number | null)[] {
 
 export function PageButtons({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) {
   if (pages <= 1) return null;
-  const button = "h-8 rounded-control border border-transparent px-2.5 text-note font-medium text-ink-soft hover:bg-sunken disabled:pointer-events-none disabled:opacity-45";
+  const button = "h-7 min-w-7 rounded-control px-2 text-sm font-medium text-ink hover:bg-line-soft disabled:pointer-events-none disabled:text-faint";
   return (
     <nav aria-label="Pages of the list" className="flex items-center gap-0.5">
       <button type="button" className={button} disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
@@ -18,7 +18,7 @@ export function PageButtons({ page, pages, onPage }: { page: number; pages: numb
         n === null ? (
           <span key={`gap-${i}`} className="text-muted max-sm:hidden">…</span>
         ) : (
-          <button key={n} type="button" aria-label={`Page ${n}`} aria-current={n === page ? "page" : undefined} className={cn(button, "max-sm:hidden", n === page && "border-line-strong bg-surface text-ink shadow-control")} onClick={() => onPage(n)}>{n}</button>
+          <button key={n} type="button" aria-label={`Page ${n}`} aria-current={n === page ? "page" : undefined} className={cn(button, "max-sm:hidden", n === page && "bg-line font-semibold")} onClick={() => onPage(n)}>{n}</button>
         ),
       )}
       <button type="button" className={button} disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>

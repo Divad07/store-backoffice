@@ -46,7 +46,7 @@ export function MarketingOverview() {
   const problems = all.bounced + all.failed + all.complained;
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-4">
       <MarketingHeading current="/marketing" actions={<Segmented label="Period" options={PERIODS} value={days} onChange={setDays} />} />
       {error && <Alert tone="error">{error}</Alert>}
       {stats?.mail.driver === "console" && (
@@ -56,7 +56,7 @@ export function MarketingOverview() {
         <Alert>Deliveries, opens and clicks aren&apos;t tracked yet. Add the Resend webhook to see them, as described in the README.</Alert>
       )}
 
-      {!stats ? !error && <div role="status" aria-label="Loading numbers" className="space-y-6"><Skeleton className="h-24" /><Skeleton className="h-64" /></div> : (
+      {!stats ? !error && <div role="status" aria-label="Loading numbers" className="space-y-4"><Skeleton className="h-24" /><Skeleton className="h-64" /></div> : (
         <>
           <Panel>
             <dl className="grid grid-cols-2 border-b border-line lg:grid-cols-4 lg:divide-x lg:divide-line">
@@ -66,7 +66,7 @@ export function MarketingOverview() {
               <Figure label="Problems" value={problems.toLocaleString("en")} note="Bounced, failed or marked as spam" />
             </dl>
             <PanelHeader title="Emails sent per day" description="To customers about their orders, to affiliates, and campaigns." />
-            <div className="px-5 pb-4 pt-3">
+            <div className="px-4 pb-4 pt-3">
               {all.sent ? <EmailChart data={stats.byDay} tracking={tracking} /> : (
                 <p className="py-12 text-center text-sm text-muted">
                   No emails sent in this period. <Link href="/marketing/templates" className="font-medium text-primary hover:underline">See which ones are switched on</Link>
@@ -78,16 +78,16 @@ export function MarketingOverview() {
           <Panel className="overflow-x-auto">
             <PanelHeader title="By email" />
             <table className="mt-2 w-full min-w-[640px] text-sm">
-              <thead className="border-y border-line-soft bg-canvas">
+              <thead className="border-y border-line-soft bg-sunken">
                 <tr className="text-left text-xs text-muted">
-                  <th scope="col" className="h-8 px-5 font-medium">Email</th>
-                  {["Sent", "Delivered", "Opened", "Clicked", "Bounced", "Spam", "Failed"].map((h) => <th key={h} scope="col" className="px-3 text-right font-medium last:pr-5">{h}</th>)}
+                  <th scope="col" className="h-8 px-4 font-medium">Email</th>
+                  {["Sent", "Delivered", "Opened", "Clicked", "Bounced", "Spam", "Failed"].map((h) => <th key={h} scope="col" className="px-3 text-right font-medium last:pr-4">{h}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-soft">
                 {stats.byKind.map((k) => (
                   <tr key={k.kind}>
-                    <th scope="row" className="px-5 py-2.5 text-left font-medium"><Link href={`/marketing/emails?kind=${k.kind}`} className="hover:underline">{k.name}</Link>{k.deleted && <span className="font-normal text-muted"> (deleted)</span>}</th>
+                    <th scope="row" className="px-4 py-2.5 text-left font-medium"><Link href={`/marketing/emails?kind=${k.kind}`} className="hover:underline">{k.name}</Link>{k.deleted && <span className="font-normal text-muted"> (deleted)</span>}</th>
                     <Cell value={k.sent} />
                     {(["delivered", "opened", "clicked", "bounced", "complained"] as const).map((name) => <Cell key={name} value={tracking ? k[name] : null} />)}
                     <Cell value={k.failed} />
@@ -102,4 +102,4 @@ export function MarketingOverview() {
   );
 }
 
-const Cell = ({ value }: { value: number | null }) => <td className={cn("px-3 py-2.5 text-right last:pr-5", !value && "text-faint")}>{value === null ? "–" : value.toLocaleString("en")}</td>;
+const Cell = ({ value }: { value: number | null }) => <td className={cn("px-3 py-2.5 text-right last:pr-4", !value && "text-faint")}>{value === null ? "–" : value.toLocaleString("en")}</td>;

@@ -51,7 +51,7 @@ export function EmailTextFields({ text, fields, canEdit, isLayout = false, onCha
     <>
       <Panel>
         <PanelHeader title="Content" />
-        <div className="space-y-4 p-5 pt-3">
+        <div className="space-y-4 p-4 pt-3">
           {!isLayout && (
             <Field label="Subject" htmlFor="subject" required>
               <Input id="subject" value={text.subject} maxLength={200} disabled={!canEdit} onChange={(e) => onChange({ subject: e.target.value })} />
@@ -86,7 +86,7 @@ export function EmailTextFields({ text, fields, canEdit, isLayout = false, onCha
       {canEdit && (
         <Panel>
           <PanelHeader title="Fields" description="Click one to add it where the cursor is. The real value takes its place in each email." />
-          <div className="space-y-4 p-5 pt-3">
+          <div className="space-y-4 p-4 pt-3">
             <ul className="flex flex-wrap gap-1.5">
               {fields.map((f) => (
                 <li key={f.key}>
@@ -126,7 +126,7 @@ export function PreviewPanel({ sample, before, preview, error, problems }: { sam
         description={`With a made-up ${sample}`}
         action={<Segmented label="Preview as" options={VIEWS} value={view} onChange={setView} />}
       />
-      <div className="space-y-3 p-5 pt-3">
+      <div className="space-y-3 p-4 pt-3">
         {error && <Alert tone="error">{error}</Alert>}
         {problems.length > 0 && (
           <Alert tone="warning">

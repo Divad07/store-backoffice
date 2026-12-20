@@ -117,17 +117,27 @@ Roles without access to Orders or Reports don't see sales. The API's
 support tickets are sample data, so the dashboard leaves them out until Support exists. Each unbuilt module has a page saying what it will do and
 which phase it belongs to.
 
+### Look and feel
+
+The screens follow the *AST admin redesign* (brand board plus components and specs): a dark 56 px top bar,
+a light grey 240 px sidebar, and content up to 1000 px wide in white cards on a light grey page. The spec's colour,
+type, radius and shadow values are CSS variables at the top of [globals.css](apps/web/src/app/globals.css), and the Tailwind
+names the screens use (`bg-canvas`, `text-muted`, `card`, `list-card`, `record-grid`…) point at them; components never use raw hex values.
+Order badges follow the spec: payment and fulfilment are separate badges, and settled states (Paid, Delivered, Refunded) are grey.
+The logo is [store-mark.tsx](apps/web/src/components/store-mark.tsx) and [favicon.svg](apps/web/public/favicon.svg).
+
 ### The menu
 
-The sidebar is one list, `NAV_GROUPS` in [permissions.ts](apps/web/src/lib/permissions.ts); the breadcrumbs and the search use it too.
+The sidebar is one list, `NAV_GROUPS` in [permissions.ts](apps/web/src/lib/permissions.ts); the page headers (back arrow and module icon) and the search use it too.
+The groups below only order the list: the sidebar shows no group headings, and Settings sits at its foot.
 Screens listed under a module need the same access as that module. Screens marked *planned* are in the menu but **not built
 yet**: they open a page that says what they will do, and have no API or data. Support is one too, without the label.
 
 | Group | Module | Working screens | Planned screens |
 |---|---|---|---|
-| Overview | Dashboard | Dashboard | |
+| Overview | Home | Home | |
 | E-commerce | Orders | Orders | |
-| E-commerce | Catalog | Products, Categories, Inventory | |
+| E-commerce | Products | All products, Categories, Inventory | |
 | E-commerce | Own menu items | | Discounts (needs Marketing access), Payments and Shipping (need Orders access) |
 | CRM | Customers | Customers | |
 | CRM | Support | | Support (whole module) |

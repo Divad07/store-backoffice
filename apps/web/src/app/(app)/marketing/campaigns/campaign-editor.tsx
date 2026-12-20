@@ -119,12 +119,12 @@ export function CampaignEditor({ campaign, options, onChange }: { campaign: Camp
   const problems = preview?.problems ?? [];
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-6">
+    <div className="page-wide flex flex-col gap-4">
       <PageHeader
         title={campaign.name}
         badges={<><Badge dot>Draft</Badge>{!canEdit && <Badge>View only</Badge>}</>}
         actions={canEdit && (
-          <Menu trigger={<Button type="button" variant="secondary" size="icon" className="size-9" disabled={busy !== null} aria-label="More actions"><MoreHorizontal aria-hidden /></Button>}>
+          <Menu trigger={<Button type="button" variant="secondary" size="icon" disabled={busy !== null} aria-label="More actions"><MoreHorizontal aria-hidden /></Button>}>
             <MenuItem danger onSelect={remove}><Trash2 aria-hidden />Delete campaign</MenuItem>
           </Menu>
         )}
@@ -145,11 +145,11 @@ export function CampaignEditor({ campaign, options, onChange }: { campaign: Camp
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <div className="min-w-0 space-y-6">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
           <Panel>
             <PanelHeader title="Audience" description="Only customers who agreed to receive campaigns." />
-            <fieldset disabled={!canEdit} className="space-y-4 p-5 pt-3">
+            <fieldset disabled={!canEdit} className="space-y-4 p-4 pt-3">
               <AudienceFields audience={audience} tags={options.tags} onChange={(next) => change({ audience: next })} />
               <p aria-live="polite" className="text-sm">
                 {count === null ? <span className="text-muted">{needsDays(audience.orders) && !audience.days ? "Enter the number of days." : "Counting customers…"}</span> : <><span className="font-medium">{count.toLocaleString("en")} {count === 1 ? "customer" : "customers"}</span> <span className="text-muted">of the {options.subscribed.toLocaleString("en")} who agreed</span></>}
@@ -159,7 +159,7 @@ export function CampaignEditor({ campaign, options, onChange }: { campaign: Camp
           </Panel>
           <EmailTextFields text={form} fields={campaign.fields} canEdit={canEdit} onChange={change} />
         </div>
-        <div className="min-w-0 space-y-6 xl:sticky xl:top-20">
+        <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-20">
           <PreviewPanel sample="customer" before="sending" preview={preview} error={previewError} problems={problems} />
         </div>
       </div>

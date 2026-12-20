@@ -10,10 +10,10 @@ export default function SetupTwoFactorPage() {
   return (
     <SessionProvider requireTwoFactorDone={false}>
       <div className="min-h-screen bg-canvas">
-        <header className="flex h-14 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6">
+        <header className="flex h-14 items-center gap-3 bg-topbar px-4 text-white sm:px-6">
           <StoreMark />
           <span className="text-sm font-semibold">Set up two-step sign-in</span>
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => void signOutAndLeave()}>Log out</Button>
+          <Button variant="inverse" size="sm" className="ml-auto" onClick={() => void signOutAndLeave()}>Log out</Button>
         </header>
         <main className="mx-auto max-w-[560px] px-4 py-10">
           <Setup />

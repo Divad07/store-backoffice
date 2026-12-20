@@ -76,7 +76,7 @@ export default function StaffPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Staff"
         description="Who can sign in, and what their role lets them do."
@@ -97,9 +97,9 @@ export default function StaffPage() {
         />
       )}
 
-      <section className="page-bleed border-y border-line bg-surface">
+      <section className="list-card">
         <table className="w-full text-sm">
-          <thead className="border-b border-line-soft bg-canvas text-left text-xs text-muted">
+          <thead className="border-b border-line-soft bg-sunken text-left text-xs text-muted">
             <tr>
               <th scope="col" className="h-9 pl-[var(--page-x)] pr-3 font-medium">Name</th>
               <th scope="col" className="px-3 font-medium">Role</th>
@@ -115,7 +115,7 @@ export default function StaffPage() {
             {staff?.map((s) => {
               const isMe = s.id === me.user.id;
               return (
-                <tr key={s.id} className="hover:bg-canvas">
+                <tr key={s.id} className="hover:bg-sunken">
                   <td className="w-full max-w-0 py-2.5 pl-[var(--page-x)] pr-3">
                     <span className="block truncate"><span className="font-medium">{s.name}</span>{isMe && <span className="text-muted"> (you)</span>}</span>
                     <span className="block truncate text-note text-muted">{s.email}</span>

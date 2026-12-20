@@ -60,10 +60,10 @@ export function ContentOverview() {
   // The API sends every page at once, so finding one happens here.
   const wanted = find.trim().toLowerCase();
   const shown = pages?.filter((p) => !wanted || p.title.toLowerCase().includes(wanted) || p.slug.includes(wanted));
-  const loading = !error && <div role="status" aria-label="Loading" className="space-y-3 p-5">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-8" />)}</div>;
+  const loading = !error && <div role="status" aria-label="Loading" className="space-y-3 p-4">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-8" />)}</div>;
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-4">
       <ContentHeading current="/content" />
 
       {error && <Alert tone="error">{error}</Alert>}
@@ -78,28 +78,28 @@ export function ContentOverview() {
         {pages?.length === 0 && <EmptyState title="No pages yet" />}
         {pages && pages.length > 0 && (
           <>
-            <div className="relative mx-5 mt-3 max-w-xs">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
+            <div className="relative mx-4 mt-3 max-w-xs">
+              <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-faint" aria-hidden />
               <Input type="search" aria-label="Find a page" placeholder="Find a page" value={find} onChange={(e) => setFind(e.target.value)} className="pl-8" />
             </div>
-            {shown?.length === 0 ? <p className="px-5 py-10 text-center text-sm text-muted">No pages match.</p> : (
+            {shown?.length === 0 ? <p className="px-4 py-10 text-center text-sm text-muted">No pages match.</p> : (
               <table className="mt-3 w-full text-sm">
-                <thead className="border-y border-line-soft bg-canvas text-left text-xs text-muted">
+                <thead className="border-y border-line-soft bg-sunken text-left text-xs text-muted">
                   <tr>
-                    <th scope="col" className="h-8 pl-5 pr-3 font-medium">Title</th>
+                    <th scope="col" className="h-8 pl-4 pr-3 font-medium">Title</th>
                     <th scope="col" className="px-3 font-medium max-md:hidden">Web address</th>
-                    <th scope="col" className="px-3 font-medium max-sm:pr-5">Status</th>
-                    <th scope="col" className="pl-3 pr-5 text-right font-medium max-sm:hidden">Changed</th>
+                    <th scope="col" className="px-3 font-medium max-sm:pr-4">Status</th>
+                    <th scope="col" className="pl-3 pr-4 text-right font-medium max-sm:hidden">Changed</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line-soft">
                   {shown?.map((p) => (
-                    <tr key={p.id} className="relative h-11 hover:bg-canvas">
+                    <tr key={p.id} className="relative h-11 hover:bg-sunken">
                       {/* The link covers the whole row. */}
-                      <td className="w-full max-w-0 pl-5 pr-3"><Link href={`/content/pages/${p.id}`} className="block truncate font-medium after:absolute after:inset-0">{p.title}</Link></td>
+                      <td className="w-full max-w-0 pl-4 pr-3"><Link href={`/content/pages/${p.id}`} className="block truncate font-medium after:absolute after:inset-0">{p.title}</Link></td>
                       <td className="px-3 text-ink-soft max-md:hidden"><span className="block max-w-[280px] truncate">/pages/{p.slug}</span></td>
-                      <td className="px-3 max-sm:pr-5"><StatusBadge status={p.status} /></td>
-                      <td className="whitespace-nowrap pl-3 pr-5 text-right text-ink-soft max-sm:hidden">{timeAgo(p.updatedAt)}</td>
+                      <td className="px-3 max-sm:pr-4"><StatusBadge status={p.status} /></td>
+                      <td className="whitespace-nowrap pl-3 pr-4 text-right text-ink-soft max-sm:hidden">{timeAgo(p.updatedAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -120,7 +120,7 @@ export function ContentOverview() {
         {banners && banners.length > 0 && (
           <ol className="mt-3 divide-y divide-line-soft border-t border-line">
             {banners.map((b, i) => (
-              <li key={b.id} className="relative flex items-center gap-4 px-5 py-3 text-sm hover:bg-canvas">
+              <li key={b.id} className="relative flex items-center gap-4 px-4 py-3 text-sm hover:bg-sunken">
                 <span className="grid aspect-[5/2] w-40 shrink-0 place-items-center overflow-hidden rounded-control border border-line bg-canvas max-sm:hidden">
                   {b.imageId ? <img src={bannerImageUrl(b.imageId)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
                 </span>

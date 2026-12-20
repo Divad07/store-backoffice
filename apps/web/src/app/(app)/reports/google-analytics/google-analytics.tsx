@@ -31,7 +31,7 @@ export function GoogleAnalytics() {
   const purchases = sum("purchases");
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Google Analytics"
         badges={<Badge tone="warn">Sample data</Badge>}
@@ -50,7 +50,7 @@ export function GoogleAnalytics() {
           <Figure label="Pages per visit" value={(views / visits).toFixed(1)} note="On average" />
           <Figure label="Visits with a purchase" value={`${((purchases / visits) * 100).toFixed(1)}%`} note={`${number(purchases)} purchases`} />
         </dl>
-        <div className="px-5 pb-4 pt-4">
+        <div className="px-4 pb-4 pt-4">
           <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
             <h2 className="text-section">{measure === "visits" ? "Visits per day" : "Page views per day"}</h2>
             <Segmented label="Show" options={MEASURES} value={measure} onChange={setMeasure} />
@@ -64,7 +64,7 @@ export function GoogleAnalytics() {
         </div>
       </Panel>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <Shares title="Where visits come from" unit="visits" items={SOURCES} total={visits} />
         <Shares title="Most viewed" unit="page views" items={PAGES} total={views} />
         <Shares title="Devices" unit="visits" items={DEVICES} total={visits} />
@@ -75,9 +75,9 @@ export function GoogleAnalytics() {
 
 function Figure({ label, value, note }: { label: string; value: string; note: string }) {
   return (
-    <div className="px-5 py-4">
+    <div className="px-4 py-4">
       <dt className="text-note text-muted">{label}</dt>
-      <dd className="mt-0.5 text-title">{value}</dd>
+      <dd className="mt-0.5 text-metric">{value}</dd>
       <dd className="mt-0.5 text-note text-muted">{note}</dd>
     </div>
   );
@@ -89,7 +89,7 @@ function Shares({ title, unit, items, total }: { title: string; unit: string; it
   return (
     <Panel>
       <PanelHeader title={title} description={`Share of ${unit}`} />
-      <ul className="space-y-3 p-5 pt-3 text-note">
+      <ul className="space-y-3 p-4 pt-3 text-note">
         {items.map((i) => (
           <li key={i.label}>
             <div className="flex items-baseline justify-between gap-3">

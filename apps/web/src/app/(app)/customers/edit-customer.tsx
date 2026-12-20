@@ -71,7 +71,7 @@ export function EditCustomer({ customer, onSaved, onClose }: { customer: Custome
         </>
       }
     >
-      <form id="customer-form" onSubmit={save} noValidate className="space-y-6">
+      <form id="customer-form" onSubmit={save} noValidate className="space-y-4">
         <div ref={messages} className="empty:hidden">
           {error && (
             <Alert tone="error">
@@ -85,7 +85,7 @@ export function EditCustomer({ customer, onSaved, onClose }: { customer: Custome
           <h3 className="mb-2 text-sm font-semibold">Tags</h3>
           <TagsField tags={form.tags} used={tags} onChange={(next) => change({ tags: next })} />
         </section>
-        <section className="-mx-5 -mb-5 border-t border-line"><AddressesEditor addresses={form.addresses} onChange={(addresses) => change({ addresses })} /></section>
+        <section className="-mx-4 -mb-5 border-t border-line"><AddressesEditor addresses={form.addresses} onChange={(addresses) => change({ addresses })} /></section>
       </form>
     </Dialog>
   );

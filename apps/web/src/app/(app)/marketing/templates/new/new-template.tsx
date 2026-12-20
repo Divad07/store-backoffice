@@ -45,11 +45,11 @@ export function NewTemplate() {
   const others = templates.filter((t) => t.trigger === trigger && t.trigger !== "manual" && t.enabled);
 
   return (
-    <div className="mx-auto max-w-xl space-y-6">
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       <PageHeader title="New email template" description="You write the text in the next step. Nothing is sent until you publish it and switch it on." />
       {error && <Alert tone="error">{error}</Alert>}
       <Panel>
-        <form onSubmit={create} className="space-y-4 p-5">
+        <form onSubmit={create} className="space-y-4 p-4">
           <Field label="Name" htmlFor="name" required hint="Only staff see it.">
             <Input id="name" value={name} maxLength={80} required autoFocus onChange={(e) => setName(e.target.value)} />
           </Field>

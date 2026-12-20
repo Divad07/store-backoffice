@@ -130,7 +130,7 @@ export function ContentEditor<T extends Saved, F extends FormBase>({ id, noun, e
   const editor = form && { form, saved, change, canEdit };
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={saved?.title ?? (id ? NAMES[noun] : `New ${noun}`)}
         badges={<>{saved && <StatusBadge {...saved} />}{!canEdit && <Badge>View only</Badge>}</>}
@@ -155,8 +155,8 @@ export function ContentEditor<T extends Saved, F extends FormBase>({ id, noun, e
         !error && <RecordSkeleton label={`Loading ${noun}`} />
       ) : (
         <form onSubmit={save} noValidate>
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="min-w-0 space-y-6">{preview && mode === "preview" ? preview(editor.form) : children(editor)}</div>
+          <div className="record-grid">
+            <div className="flex min-w-0 flex-col gap-4">{preview && mode === "preview" ? preview(editor.form) : children(editor)}</div>
             <Rail>
               <RailSection title="Status">
                 <Select aria-label="Status" value={editor.form.status} disabled={!canEdit} onChange={(e) => change({ status: e.target.value as ContentStatus } as Partial<F>)}>

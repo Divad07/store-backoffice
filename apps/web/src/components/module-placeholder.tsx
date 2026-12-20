@@ -17,16 +17,16 @@ export function ModulePlaceholder({ moduleKey, href }: { moduleKey: ModuleKey; h
 
   if (access === "none") {
     return (
-      <PageMessage title={`${item.label} isn't part of your role`} href={me.permissions.dashboard === "none" ? "/profile" : "/"} link={me.permissions.dashboard === "none" ? "Your account" : "Go to the dashboard"}>
+      <PageMessage title={`${item.label} isn't part of your role`} href={me.permissions.dashboard === "none" ? "/profile" : "/"} link={me.permissions.dashboard === "none" ? "Your account" : "Go to Home"}>
         Your role is {me.user.roleLabel}. Ask the store owner if you need access to {item.label.toLowerCase()}.
       </PageMessage>
     );
   }
 
   return (
-    <div className="max-w-2xl space-y-5">
+    <div className="flex flex-col gap-4">
       <PageHeader title={screen?.label ?? item.label} badges={<Badge>Not built yet</Badge>} description={screen?.planned ?? item.summary} />
-      <dl className="grid grid-cols-[auto_1fr] gap-x-8 gap-y-2 border-t border-line pt-5 text-sm">
+      <dl className="card grid grid-cols-[auto_1fr] gap-x-8 gap-y-2 p-4 text-sm">
         {!screen && (
           <>
             <dt className="text-muted">Planned for</dt>

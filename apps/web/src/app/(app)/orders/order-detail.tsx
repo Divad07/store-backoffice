@@ -16,7 +16,7 @@ import { formatPrice } from "@/lib/catalog";
 import { countryName } from "@/lib/countries";
 import { orderError, type Order } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./order-badges";
 import { OrderEmails } from "./order-emails";
 
@@ -83,9 +83,24 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   }
 
   const actions = order && canEdit ? actionsFor(order) : [];
-  // One button stands out: what usually happens next.
-  const next = actions.find((a) => a.main)?.action;
-
+  // Each step sits where it belongs: delivery steps under the products, payment under the totals,
+  // and the rest (refund, return, cancel) at the top of the page.
+  const fulfilSteps = actions.filter((a) => a.action === "shipped" || a.action === "delivered");
+  const paySteps = actions.filter((a) => a.action === "paid");
+  const otherSteps = actions.filter((a) => !fulfilSteps.includes(a) && !paySteps.includes(a));
+  const step = ({ action, label, main }: (typeof actions)[number]) => (
+    <Button
+      key={action}
+      type="button"
+      variant={main ? "primary" : action === "cancelled" ? "danger" : "secondary"}
+      disabled={busy}
+      loading={busy && !open && action === "delivered"}
+      // Delivered needs no details, so it happens straight away.
+      onClick={() => { setError(null); if (action === "delivered") void run(action); else setOpen(action); }}
+    >
+      {label}
+    </Button>
+  );
 
   // An open dialog shows the message itself: the page is behind it.
   const problem = error && (
@@ -96,24 +111,12 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   );
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6">
+    <>
       <PageHeader
-        title={order ? `Order #${order.number}` : "Order"}
+        title={order ? `#${order.number}` : "Order"}
         badges={order && <><PaymentBadge value={order.payment} /><FulfilmentBadge value={order.fulfilment} />{!canEdit && <Badge>View only</Badge>}</>}
-        description={order && `Placed ${formatDateTime(order.createdAt)}`}
-        actions={actions.length > 0 && [...actions].reverse().map(({ action, label, main }) => (
-          <Button
-            key={action}
-            type="button"
-            variant={main && action === next ? "primary" : action === "cancelled" ? "danger" : "secondary"}
-            disabled={busy}
-            loading={busy && !open && action === "delivered"}
-            // Delivered needs no details, so it happens straight away.
-            onClick={() => { setError(null); if (action === "delivered") void run(action); else setOpen(action); }}
-          >
-            {label}
-          </Button>
-        ))}
+        description={order && formatDateTime(order.createdAt)}
+        actions={otherSteps.length > 0 && otherSteps.map((a) => step({ ...a, main: false }))}
       />
 
       {!open && problem}
@@ -121,27 +124,31 @@ export function OrderDetail({ orderId }: { orderId: string }) {
       {!order ? (
         !error && <RecordSkeleton label="Loading order" />
       ) : (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0 space-y-6">
-            <Items order={order} linkProducts={canView(me.permissions, "catalog")} />
+        <div className="record-grid">
+          <div className="flex min-w-0 flex-col gap-4">
+            <Items order={order} linkProducts={canView(me.permissions, "catalog")} steps={fulfilSteps.map(step)} />
+            <Totals order={order} steps={paySteps.map(step)} />
             <Activity path={`/orders/${order.id}/notes`} initial={order.notes} events={eventsOf(order)} canEdit={canEdit} placeholder="Add a note, for example: asked for gift wrapping" />
           </div>
 
           <Rail>
             <RailSection title="Customer">
               <div className="space-y-0.5 break-words">
-                <p className="font-medium">
+                <p>
                   {order.customerId && canView(me.permissions, "customers")
                     ? <Link href={`/customers/${order.customerId}`} className="text-primary hover:underline">{order.customerName}</Link>
                     : order.customerName}
                 </p>
-                {order.email && <p><a href={`mailto:${order.email}`} className="hover:underline">{order.email}</a></p>}
+                <h3 className="pb-1 pt-3 text-sm font-semibold">Contact information</h3>
+                {order.email ? <p><a href={`mailto:${order.email}`} className="text-primary hover:underline">{order.email}</a></p> : !order.phone && <p className="text-muted">No contact details</p>}
                 {order.phone && <p><a href={`tel:${order.phone}`} className="hover:underline">{order.phone}</a></p>}
+                <h3 className="pb-1 pt-3 text-sm font-semibold">Shipping address</h3>
+                <Address order={order} />
               </div>
             </RailSection>
-            <RailSection title="Delivery">
+            <RailSection title="Shipping">
               <div className="space-y-2 break-words">
-                <Address order={order} />
+                {!order.carrier && !order.trackingNumber && <p className="text-muted">{order.shippingAddress ? "Not shipped yet." : "Picked up by the customer."}</p>}
                 {(order.carrier || order.trackingNumber) && (
                   <dl className="space-y-0.5 text-note">
                     {order.carrier && <div className="flex gap-2"><dt className="text-muted">Carrier</dt><dd className="min-w-0 break-words">{order.carrier}</dd></div>}
@@ -170,7 +177,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
       )}
 
       {order && open && <ActionDialog key={open} action={open} order={order} busy={busy} problem={problem} onRun={(body) => run(open, body)} onClose={() => { if (!busy) { setOpen(null); setError(null); } }} />}
-    </div>
+    </>
   );
 }
 
@@ -256,50 +263,59 @@ function ActionDialog({ action, order, busy, problem, onRun, onClose }: { action
   );
 }
 
-function Items({ order, linkProducts }: { order: Order; linkProducts: boolean }) {
+/** The products, under a strip that says where the order stands. Delivery steps sit at the foot. */
+function Items({ order, linkProducts, steps }: { order: Order; linkProducts: boolean; steps: React.ReactNode[] }) {
   const money = (value: string) => formatPrice(value, order.currency);
   const count = order.items.reduce((n, i) => n + i.quantity, 0);
-  const rows: [string, string][] = [
-    ["Products", money(order.subtotal)],
-    ["Shipping", money(order.shippingCost)],
-    ...(Number(order.discount) ? [["Discount", `−${money(order.discount)}`] as [string, string]] : []),
-  ];
+  const waiting = order.fulfilment === "unfulfilled";
   return (
-    <Panel>
-      <PanelHeader title="Products" action={<span className="text-note leading-6 text-muted">{count.toLocaleString("en")} {count === 1 ? "item" : "items"}</span>} />
-      <table className="mt-2 w-full text-sm">
-        <thead className="border-y border-line-soft bg-canvas text-xs text-muted">
-          <tr>
-            <th scope="col" className="h-8 pl-5 pr-3 text-left font-medium">Product</th>
-            <th scope="col" className="px-3 text-right font-medium max-sm:hidden">Price</th>
-            <th scope="col" className="px-3 text-right font-medium">Qty</th>
-            <th scope="col" className="pl-3 pr-5 text-right font-medium">Total</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line-soft align-top">
-          {order.items.map((i) => {
-            const name = [i.title, i.optionValues.join(" / ")].filter(Boolean).join(", ");
-            return (
-              <tr key={i.id}>
-                <td className="w-full py-2.5 pl-5 pr-3">
-                  {i.productId && linkProducts ? <Link href={`/catalog/${i.productId}`} className="font-medium [overflow-wrap:anywhere] hover:underline">{name}</Link> : <span className="font-medium [overflow-wrap:anywhere]">{name}</span>}
-                  <span className="block break-all text-note text-muted">{i.sku}<span className="sm:hidden">, {money(i.unitPrice)} each</span></span>
-                </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-right text-ink-soft max-sm:hidden">{money(i.unitPrice)}</td>
-                <td className="px-3 py-2.5 text-right">{i.quantity}</td>
-                <td className="whitespace-nowrap py-2.5 pl-3 pr-5 text-right font-medium">{money(i.lineTotal)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <div className="border-t border-line-soft px-5 py-4">
-        <dl className="ml-auto max-w-[280px] space-y-1.5 text-sm tabular-nums">
-          {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted">{label}</dt><dd>{value}</dd></div>)}
-          <div className="flex justify-between gap-4 border-t border-line pt-2 font-semibold"><dt>Total</dt><dd>{money(order.total)}</dd></div>
-          {order.refunds.length > 0 && <div className="flex justify-between gap-4"><dt className="text-muted">Refunded</dt><dd>−{money(order.refundedTotal)}</dd></div>}
+    <Panel className="overflow-hidden">
+      <header className={cn("flex flex-wrap items-center gap-2 border-b px-4 py-3", waiting ? "border-[#f5e6a3] bg-warning-tint" : "border-line-soft")}>
+        <FulfilmentBadge value={order.fulfilment} />
+        <h2 className="text-sm font-semibold">{count.toLocaleString("en")} {count === 1 ? "item" : "items"}</h2>
+        <span className="ml-auto text-sm text-muted">{order.shippingAddress ? "Delivery" : "Pickup"}</span>
+      </header>
+      <ul className="divide-y divide-line-soft px-4 py-1.5">
+        {order.items.map((i) => (
+          <li key={i.id} className="flex items-center gap-3 py-2.5 text-sm">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {i.productId && linkProducts ? <Link href={`/catalog/${i.productId}`} className="font-medium text-primary [overflow-wrap:anywhere] hover:underline">{i.title}</Link> : <span className="font-medium [overflow-wrap:anywhere]">{i.title}</span>}
+              <span className="break-all text-muted">{[i.optionValues.join(" / "), `SKU ${i.sku}`].filter(Boolean).join(" · ")}</span>
+            </div>
+            <span className="whitespace-nowrap text-muted tabular-nums">{money(i.unitPrice)} × {i.quantity}</span>
+            <span className="w-20 whitespace-nowrap text-right tabular-nums">{money(i.lineTotal)}</span>
+          </li>
+        ))}
+      </ul>
+      {steps.length > 0 && <footer className="flex flex-wrap justify-end gap-2 border-t border-line-soft px-4 py-3">{steps}</footer>}
+    </Panel>
+  );
+}
+
+/** What the order costs and what was paid. Marking it paid happens here. */
+function Totals({ order, steps }: { order: Order; steps: React.ReactNode[] }) {
+  const money = (value: string) => formatPrice(value, order.currency);
+  const count = order.items.reduce((n, i) => n + i.quantity, 0);
+  const row = (label: string, value: string, detail?: string | null) => (
+    <div key={label} className="flex justify-between gap-3 py-1">
+      <dt className="text-muted">{label}</dt>
+      <dd className="text-right tabular-nums">{detail && <span className="mr-3 text-muted">{detail}</span>}{value}</dd>
+    </div>
+  );
+  return (
+    <Panel className="overflow-hidden">
+      <div className="p-4">
+        <h2 className="mb-3"><PaymentBadge value={order.payment} /></h2>
+        <dl className="text-sm">
+          {row("Subtotal", money(order.subtotal), `${count.toLocaleString("en")} ${count === 1 ? "item" : "items"}`)}
+          {row("Shipping", money(order.shippingCost), order.shippingAddress ? null : "Pickup")}
+          {Number(order.discount) > 0 && row("Discount", `−${money(order.discount)}`, order.affiliate?.code)}
+          <div className="mt-1.5 flex justify-between border-t border-line-soft pb-1 pt-2 font-semibold"><dt>Total</dt><dd className="tabular-nums">{money(order.total)}</dd></div>
+          {row("Paid by customer", order.paidAt ? money(order.total) : money("0"), order.paidAt ? order.paymentMethod : null)}
+          {order.refunds.length > 0 && row("Refunded", `−${money(order.refundedTotal)}`)}
         </dl>
       </div>
+      {steps.length > 0 && <footer className="flex flex-wrap justify-end gap-2 border-t border-line-soft px-4 py-3">{steps}</footer>}
     </Panel>
   );
 }

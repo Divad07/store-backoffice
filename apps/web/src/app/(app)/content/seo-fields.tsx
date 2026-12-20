@@ -9,7 +9,7 @@ export function SeoFields({ form, onChange, canEdit, titleHelp, folder }: { form
   return (
     <Panel>
       <PanelHeader title="Search engines" description={`How it looks in Google. ${titleHelp}`} />
-      <fieldset disabled={!canEdit} className="min-w-0 space-y-4 p-5 pt-3">
+      <fieldset disabled={!canEdit} className="min-w-0 space-y-4 p-4 pt-3">
         <SearchPreview title={form.seoTitle || form.title} description={form.seoDescription} path={`${folder}${form.slug.trim() || "…"}`} />
         <Field label="SEO title" htmlFor="seoTitle" hint={`${form.seoTitle.length} characters. Google shows about 60.`}>
           <Input id="seoTitle" value={form.seoTitle} onChange={(e) => onChange({ seoTitle: e.target.value })} maxLength={200} placeholder={form.title} />

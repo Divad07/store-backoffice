@@ -2,7 +2,7 @@ import {
   BarChart3,
   CreditCard,
   FileText,
-  LayoutDashboard,
+  House,
   LifeBuoy,
   Megaphone,
   Package,
@@ -48,15 +48,15 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Overview",
     items: [
-      { key: "dashboard", label: "Dashboard", href: "/", icon: LayoutDashboard, summary: "", phase: "MVP" },
+      { key: "dashboard", label: "Home", href: "/", icon: House, summary: "", phase: "MVP" },
     ],
   },
   {
     label: "E-commerce",
     items: [
       { key: "orders", label: "Orders", href: "/orders", icon: ShoppingBag, summary: "Order list and detail, status changes, refunds, shipping labels, invoices and notes on the order.", phase: "MVP" },
-      { key: "catalog", label: "Catalog", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP", children: [
-        { label: "Products", href: "/catalog" },
+      { key: "catalog", label: "Products", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP", children: [
+        { label: "All products", href: "/catalog" },
         { label: "Categories", href: "/catalog/categories" },
         { label: "Inventory", href: "/catalog/inventory" },
       ] },

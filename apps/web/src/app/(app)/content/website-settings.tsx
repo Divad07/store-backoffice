@@ -58,7 +58,7 @@ export function WebsiteSettings() {
   }
 
   return (
-    <div className="mx-auto max-w-[760px] space-y-6">
+    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
       <PageHeader
         title="Website settings"
         badges={!canEdit && <Badge>View only</Badge>}
@@ -74,16 +74,16 @@ export function WebsiteSettings() {
 
       {!saved ? (
         !error && (
-          <div role="status" aria-label="Loading website settings" className="space-y-3 rounded-panel border border-line bg-surface p-5">
+          <div role="status" aria-label="Loading website settings" className="space-y-3 card p-4">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-9" />
           </div>
         )
       ) : (
-        <form onSubmit={save} className="space-y-6" noValidate>
+        <form onSubmit={save} className="space-y-4" noValidate>
           <Panel>
             <PanelHeader title="Google Analytics" description="Counts visits to the store's website. The back office itself is never tracked." />
-            <div className="space-y-4 p-5 pt-3">
+            <div className="space-y-4 p-4 pt-3">
               <Field label="Measurement ID" htmlFor="googleAnalyticsId" optional hint="In Google Analytics: Admin, Data streams, then your website. Leave it empty to turn Google Analytics off.">
                 <Input id="googleAnalyticsId" value={analyticsId} disabled={!canEdit} maxLength={40} onChange={(e) => setAnalyticsId(e.target.value)} placeholder="G-AB12CD34EF" autoComplete="off" autoCapitalize="characters" spellCheck={false} />
               </Field>

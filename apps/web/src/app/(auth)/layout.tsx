@@ -18,11 +18,11 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   return (
     <main className="flex min-h-screen flex-col items-center bg-canvas px-4 py-10 sm:justify-center">
       <div className="w-full max-w-[400px]">
-        <div className="mb-5 flex items-center justify-center gap-2.5">
-          <StoreMark />
-          <span className="min-w-0 truncate text-sm font-semibold">{storeName}</span>
+        <div className="mb-6 flex items-center justify-center gap-2.5">
+          <StoreMark size={36} />
+          <span className="min-w-0 truncate text-xl font-bold tracking-[0.02em]">{storeName}</span>
         </div>
-        <div className="rounded-panel border border-line bg-surface p-6 sm:p-8">{children}</div>
+        <div className="card p-6 sm:p-8">{children}</div>
         <p className="mt-5 text-center text-note text-muted">For staff only. Sign-ins are recorded.</p>
       </div>
     </main>
