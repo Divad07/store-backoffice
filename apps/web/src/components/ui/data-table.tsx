@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronsUpDown, Search } from "lucide-react";
 import * as React from "react";
 import type { List } from "@/lib/use-list";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { Input, Select } from "./form";
+import { Menu, MenuItem } from "./menu";
 import { PageButtons } from "./pager";
 import { Skeleton } from "./page";
 
@@ -39,43 +40,123 @@ interface Props<T extends { id: string }> {
   views?: View[];
   /** Shown when there is nothing at all, not even without filters. */
   empty: React.ReactNode;
+  /**
+   * Turns on a checkbox per row. With rows ticked, the table head shows how many and these
+   * actions; `done` clears the selection.
+   */
+  bulkActions?: (selected: T[], done: () => void) => React.ReactNode;
+  /** Names a row for its checkbox, e.g. "Select Linen tote bag". */
+  rowLabel?: (row: T) => string;
 }
 
 /** The link in a row's main cell. It covers the whole row. */
 export const rowLink = "block truncate font-semibold text-ink after:absolute after:inset-0";
 
-/** The back office's standard list, in a card: views, search and filters, sortable columns, pages. The server does the work, see useList. */
-export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, filters, views, empty }: Props<T>) {
+/**
+ * The back office's standard list, in a card. The top row holds the views, with "Search and filter"
+ * and "Sort" on the right; search and dropdowns open in a row under it, and stay open while they
+ * narrow the list. Sortable columns, optional row selection, pages. The server does the work, see useList.
+ */
+export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, filters, views, empty, bulkActions, rowLabel }: Props<T>) {
   const { data, loading, error, query, setQuery, value, go, filtered, clear } = list;
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set());
+
   const sorts = columns.flatMap((c) => (c.sort ? [{ label: c.label, ...c.sort }] : []));
   const by = value("sort") || defaultSort;
   const dir = (value("dir") || sorts.find((s) => s.by === by)?.first) as Direction | undefined;
+
+  // Filters that a view sets don't count: picking "Active" shouldn't open the search row.
+  const viewKeys = new Set(views?.flatMap((v) => Object.keys(v.filters)));
+  const narrowed = list.filters.some((name) => !viewKeys.has(name) && value(name));
+  const showSearch = !views || searchOpen || narrowed;
+
+  // Only rows on screen stay ticked, so an action never reaches one you can't see.
+  React.useEffect(() => {
+    setSelected((current) => {
+      if (!current.size) return current;
+      const ids = new Set(data?.items.map((r) => r.id));
+      const kept = [...current].filter((id) => ids.has(id));
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [data]);
 
   function sortBy(nextBy: string, nextDir: Direction) {
     const usual = nextBy === defaultSort && nextDir === sorts.find((s) => s.by === nextBy)?.first;
     go(usual ? { sort: "", dir: "" } : { sort: nextBy, dir: nextDir });
   }
 
+  /** Closes the search row: clears what it set, but keeps the view. */
+  function closeSearch() {
+    setQuery("");
+    go(Object.fromEntries(list.filters.filter((name) => !viewKeys.has(name)).map((name) => [name, ""])));
+    setSearchOpen(false);
+  }
+
+  const selectable = Boolean(bulkActions);
+  const rows = data?.items ?? [];
+  const allTicked = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const someTicked = !allTicked && rows.some((r) => selected.has(r.id));
+  const tick = (ids: string[], on: boolean) => setSelected((current) => {
+    const next = new Set(current);
+    for (const id of ids) if (on) next.add(id); else next.delete(id);
+    return next;
+  });
+  const span = columns.length + (selectable ? 1 : 0);
+
   const pageSize = Number(value("pageSize")) || PAGE_SIZES[0]!;
   const from = data ? (data.page - 1) * pageSize + 1 : 0;
   const link = "font-medium text-primary hover:underline";
 
+  const sortMenu = sorts.length > 0 && (
+    <Menu trigger={<Button type="button" variant="secondary" size="sm" aria-label="Sort"><ArrowUpDown aria-hidden className="sm:hidden" /><span className="max-sm:hidden">Sort</span></Button>} className="min-w-56">
+      <p className="px-2.5 pb-1 pt-1 text-xs font-medium text-muted">Sort by</p>
+      {sorts.flatMap((s) => (s.first === "asc" ? (["asc", "desc"] as const) : (["desc", "asc"] as const)).map((d) => {
+        const current = s.by === by && d === dir;
+        return (
+          <MenuItem key={`${s.by} ${d}`} onSelect={() => sortBy(s.by, d)}>
+            <Check aria-hidden className={cn(!current && "invisible")} />
+            <span className={cn(current && "font-semibold")}>{s.label}: {s[d]}</span>
+          </MenuItem>
+        );
+      }))}
+    </Menu>
+  );
+
   return (
     <section className="list-card">
-      {views && <Views views={views} value={value} onPick={go} />}
-      <div className="page-x flex flex-wrap items-center gap-2 border-b border-line-soft py-2">
-        <form className="relative min-w-0 flex-1 basis-full lg:max-w-sm lg:basis-64" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
-          <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted" aria-hidden />
-          <Input type="search" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
-          <button type="submit" className="sr-only">Search</button>
-        </form>
-        {filters}
-        {/* Smaller screens hide some columns, and their headers with them. */}
-        <Select aria-label="Sort by" value={`${by} ${dir}`} onChange={(e) => { const [b, d] = e.target.value.split(" "); sortBy(b!, d as Direction); }} className="w-auto min-w-[150px] max-sm:flex-1 xl:hidden">
-          {sorts.flatMap((s) => (s.first === "asc" ? (["asc", "desc"] as const) : (["desc", "asc"] as const)).map((d) => <option key={`${s.by} ${d}`} value={`${s.by} ${d}`}>{s.label}: {s[d]}</option>))}
-        </Select>
-        {filtered && <Button type="button" variant="ghost" onClick={clear}>Clear</Button>}
-      </div>
+      {views && (
+        <div className="flex items-center gap-2 border-b border-line-soft py-1.5 pl-2 pr-[var(--page-x)]">
+          <Views views={views} value={value} onPick={go} />
+          <div className="ml-auto flex shrink-0 gap-1.5">
+            {!showSearch && (
+              <Button type="button" variant="secondary" size="sm" aria-label="Search and filter" aria-expanded={false} onClick={() => setSearchOpen(true)}>
+                <Search aria-hidden /><span className="max-md:hidden">Search and filter</span>
+              </Button>
+            )}
+            {sortMenu}
+          </div>
+        </div>
+      )}
+      {showSearch && (
+        <div className="page-x flex flex-wrap items-center gap-2 border-b border-line-soft py-2">
+          <form className="relative min-w-0 flex-1 basis-full lg:max-w-sm lg:basis-64" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
+            <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted" aria-hidden />
+            {/* Focus moves here when the row is opened with the button. */}
+            <Input type="search" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" autoFocus={searchOpen && !narrowed} />
+            <button type="submit" className="sr-only">Search</button>
+          </form>
+          {filters}
+          {views ? (
+            <Button type="button" variant="ghost" onClick={closeSearch}>Cancel</Button>
+          ) : (
+            <>
+              {filtered && <Button type="button" variant="ghost" onClick={clear}>Clear</Button>}
+              <div className="ml-auto">{sortMenu}</div>
+            </>
+          )}
+        </div>
+      )}
 
       {error != null && !data ? (
         // The page's own message says what went wrong.
@@ -90,44 +171,74 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
         <table className="w-full text-sm" aria-busy={loading}>
           {/* Stays in view under the top bar. The line is a shadow because borders don't move with it. */}
           <thead className="sticky top-14 z-10 bg-sunken shadow-[inset_0_-1px_0_var(--color-line-soft)]">
-            <tr>
-              {columns.map((c) => {
-                const active = c.sort?.by === by;
-                const Icon = !active ? ChevronsUpDown : dir === "asc" ? ArrowUp : ArrowDown;
-                return (
-                  <th
-                    key={c.label}
-                    scope="col"
-                    aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : undefined}
-                    className={cn("h-9 whitespace-nowrap px-3 text-left text-xs font-medium text-muted first:pl-[var(--page-x)] last:pr-[var(--page-x)]", c.align === "right" && "text-right", c.className)}
-                  >
-                    {c.sort ? (
-                      <button
-                        type="button"
-                        title={active ? `Sorted: ${c.sort[dir ?? c.sort.first]}` : `Sort: ${c.sort[c.sort.first]}`}
-                        onClick={() => sortBy(c.sort!.by, active ? (dir === "asc" ? "desc" : "asc") : c.sort!.first)}
-                        className={cn("group inline-flex h-7 items-center gap-1 rounded hover:text-ink", c.align === "right" && "flex-row-reverse", active && "text-ink")}
-                      >
-                        {c.label}
-                        <Icon className={cn("size-3 shrink-0", !active && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100")} aria-hidden />
-                      </button>
-                    ) : c.label}
+            {selectable && selected.size > 0 ? (
+              <tr>
+                <th scope="col" className="w-10 pl-[var(--page-x)]">
+                  <TickBox checked={allTicked} mixed={someTicked} onChange={(on) => tick(rows.map((r) => r.id), on)} label={`Select all ${noun}s on this page`} />
+                </th>
+                <th scope="col" colSpan={columns.length} className="h-10 pr-[var(--page-x)] text-left font-medium">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1">
+                    <span className="text-sm text-ink">{selected.size.toLocaleString("en")} selected</span>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
+                    <div className="ml-auto flex flex-wrap gap-2">
+                      {bulkActions!(rows.filter((r) => selected.has(r.id)), () => setSelected(new Set()))}
+                    </div>
+                  </div>
+                </th>
+              </tr>
+            ) : (
+              <tr>
+                {selectable && (
+                  <th scope="col" className="w-10 pl-[var(--page-x)]">
+                    {data && rows.length > 0 && <TickBox checked={false} onChange={(on) => tick(rows.map((r) => r.id), on)} label={`Select all ${noun}s on this page`} />}
                   </th>
-                );
-              })}
-            </tr>
+                )}
+                {columns.map((c) => {
+                  const active = c.sort?.by === by;
+                  const Icon = !active ? ChevronsUpDown : dir === "asc" ? ArrowUp : ArrowDown;
+                  return (
+                    <th
+                      key={c.label}
+                      scope="col"
+                      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : undefined}
+                      className={cn("h-10 whitespace-nowrap px-3 text-left text-xs font-medium text-muted first:pl-[var(--page-x)] last:pr-[var(--page-x)]", c.align === "right" && "text-right", c.className)}
+                    >
+                      {c.sort ? (
+                        <button
+                          type="button"
+                          title={active ? `Sorted: ${c.sort[dir ?? c.sort.first]}` : `Sort: ${c.sort[c.sort.first]}`}
+                          onClick={() => sortBy(c.sort!.by, active ? (dir === "asc" ? "desc" : "asc") : c.sort!.first)}
+                          className={cn("group inline-flex h-7 items-center gap-1 rounded hover:text-ink", c.align === "right" && "flex-row-reverse", active && "text-ink")}
+                        >
+                          {c.label}
+                          <Icon className={cn("size-3 shrink-0", !active && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100")} aria-hidden />
+                        </button>
+                      ) : c.label}
+                    </th>
+                  );
+                })}
+              </tr>
+            )}
           </thead>
           <tbody className={cn("divide-y divide-line-soft transition-opacity", loading && data && "opacity-50")}>
             {!data && Array.from({ length: 10 }, (_, i) => (
-              <tr key={i}><td colSpan={columns.length} className="page-x py-4"><Skeleton className="h-4" /></td></tr>
+              <tr key={i}><td colSpan={span} className="page-x py-4"><Skeleton className="h-4" /></td></tr>
             ))}
-            {data?.items.map((row) => (
-              <tr key={row.id} className="relative hover:bg-sunken">
-                {columns.map((c) => (
-                  <td key={c.label} className={cn("h-10 px-3 py-2 first:pl-[var(--page-x)] last:pr-[var(--page-x)]", c.main ? "w-full max-w-0" : "whitespace-nowrap", c.align === "right" && "text-right", c.className)}>{c.cell(row)}</td>
-                ))}
-              </tr>
-            ))}
+            {rows.map((row) => {
+              const ticked = selected.has(row.id);
+              return (
+                <tr key={row.id} className={cn("relative", ticked ? "bg-primary-tint/60" : "hover:bg-sunken")}>
+                  {selectable && (
+                    <td className="w-10 pl-[var(--page-x)]">
+                      <TickBox checked={ticked} onChange={(on) => tick([row.id], on)} label={`Select ${rowLabel?.(row) ?? noun}`} />
+                    </td>
+                  )}
+                  {columns.map((c) => (
+                    <td key={c.label} className={cn("h-12 px-3 py-1.5 first:pl-[var(--page-x)] last:pr-[var(--page-x)]", c.main ? "w-full max-w-0" : "whitespace-nowrap", c.align === "right" && "text-right", c.className)}>{c.cell(row)}</td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -150,11 +261,26 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
   );
 }
 
+/** A checkbox above the link that covers its row, with a target bigger than the box. */
+function TickBox({ checked, mixed, onChange, label }: { checked: boolean; mixed?: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <label className="relative z-[1] -ml-2.5 grid size-9 cursor-pointer place-items-center">
+      <input
+        type="checkbox"
+        checked={checked}
+        ref={(el) => { if (el) el.indeterminate = Boolean(mixed); }}
+        onChange={(e) => onChange(mixed ? true : e.target.checked)}
+        aria-label={label}
+      />
+    </label>
+  );
+}
+
 /** The view is the one whose filters are all in the address, so a dropdown can also lead to it. */
 function Views({ views, value, onPick }: { views: View[]; value: (name: string) => string; onPick: (filters: Record<string, string>) => void }) {
   const names = [...new Set(views.flatMap((v) => Object.keys(v.filters)))];
   return (
-    <div role="group" aria-label="Views" className="flex gap-1 overflow-x-auto border-b border-line-soft px-2 py-1.5">
+    <div role="group" aria-label="Views" className="flex min-w-0 gap-0.5 overflow-x-auto">
       {views.map((v) => {
         const all = Object.fromEntries(names.map((n) => [n, v.filters[n] ?? ""]));
         const active = names.every((n) => value(n) === all[n]);
@@ -164,7 +290,7 @@ function Views({ views, value, onPick }: { views: View[]; value: (name: string) 
             type="button"
             aria-pressed={active}
             onClick={() => onPick(all)}
-            className={cn("h-7 shrink-0 whitespace-nowrap rounded-control px-2.5 text-sm", active ? "bg-line font-semibold text-ink" : "font-medium text-muted hover:bg-sunken hover:text-ink")}
+            className={cn("h-8 shrink-0 whitespace-nowrap rounded-control px-3 text-sm", active ? "bg-line font-semibold text-ink" : "font-medium text-muted hover:bg-sunken hover:text-ink")}
           >
             {v.label}
           </button>

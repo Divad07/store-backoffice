@@ -52,6 +52,8 @@ export function useList<T>({ path, endpoint, filters, enabled }: { path: string;
     data, loading, error, query, setQuery, value, go,
     /** Ask the server again, after something in the list was changed. */
     reload: useCallback(() => setVersion((v) => v + 1), []),
+    /** The filter names this list understands, as given. */
+    filters,
     filtered: filters.some((name) => value(name)),
     clear: () => go(Object.fromEntries(filters.map((name) => [name, ""]))),
   };

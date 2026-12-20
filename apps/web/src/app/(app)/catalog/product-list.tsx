@@ -1,11 +1,12 @@
 "use client";
 
-import { Download, ImageIcon, Plus, Upload } from "lucide-react";
+import { ImageIcon, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
+import { useConfirm, useToast } from "@/components/ui/feedback";
 import { DataTable, rowLink, type Column, type View } from "@/components/ui/data-table";
 import { Alert, Select } from "@/components/ui/form";
 import { EmptyState, PageHeader } from "@/components/ui/page";
@@ -48,7 +49,7 @@ const columns = (currency: string): Column<Item>[] => [
     sort: { by: "title", first: "asc", asc: "A to Z", desc: "Z to A" },
     cell: (p) => (
       <div className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-control bg-canvas shadow-[inset_0_0_0_1px_rgb(0_0_0/0.06)]">
+        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-control border border-line-soft bg-sunken">
           {p.image ? <img src={imageUrl(p.image.id)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
         </span>
         <span className="min-w-0 flex-1">
@@ -102,12 +103,43 @@ export function ProductList() {
   const { value, go, error } = list;
   const [groups, setGroups] = useState<Group[]>([]);
   const cols = useMemo(() => columns(me.currency), [me.currency]);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [deleting, setDeleting] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
 
   useEffect(() => {
     if (allowed) api<Group[]>("/catalog/groups").then(setGroups).catch(() => undefined);
   }, [allowed]);
 
   if (!allowed) return <ModulePlaceholder moduleKey="catalog" />;
+
+  /** There is no bulk endpoint, so each product is deleted (with its stock history and audit entry) on its own. */
+  async function removeProducts(items: Item[], done: () => void) {
+    const one = items.length === 1;
+    const ok = await confirm({
+      title: one ? `Delete ${items[0]!.title}?` : `Delete ${items.length} products?`,
+      text: "Their variants, stock and images go too. Past orders keep their lines. This can't be undone.",
+      confirm: one ? "Delete product" : `Delete ${items.length} products`,
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setBulkError(null);
+    const results = await Promise.allSettled(items.map((p) => api(`/catalog/products/${p.id}`, { method: "DELETE" })));
+    const failed = items.filter((_, i) => results[i]!.status === "rejected");
+    const deleted = items.length - failed.length;
+    const count = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "product" : "products"}`;
+    if (failed.length) {
+      const reason = (results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason;
+      setBulkError(`${deleted ? `${count(deleted)} deleted. ` : ""}Couldn't delete ${failed.map((p) => p.title).join(", ")}: ${reason instanceof Error ? reason.message : "try again."}`);
+    } else {
+      toast(`${count(deleted)} deleted.`);
+    }
+    setDeleting(false);
+    done();
+    list.reload();
+  }
 
   const collections = groups.filter((g) => g.kind === "collection");
   const select = "w-auto min-w-[130px] max-sm:flex-1 sm:max-w-[170px]";
@@ -119,14 +151,15 @@ export function ProductList() {
         description={!canEdit && "You can look at products but not change them."}
         actions={
           <>
-            <Button variant="secondary" asChild><a href="/api/catalog/export" download><Download aria-hidden />Export</a></Button>
-            {canEdit && <Button variant="secondary" asChild><Link href="/catalog/import"><Upload aria-hidden />Import</Link></Button>}
-            {canEdit && <Button asChild><Link href="/catalog/new"><Plus aria-hidden />Add product</Link></Button>}
+            <Button variant="secondary" asChild><a href="/api/catalog/export" download>Export</a></Button>
+            {canEdit && <Button variant="secondary" asChild><Link href="/catalog/import">Import</Link></Button>}
+            {canEdit && <Button asChild><Link href="/catalog/new">Add product</Link></Button>}
           </>
         }
       />
 
       {error != null && <Alert tone="error">The products couldn&apos;t load: {error instanceof Error ? error.message : "try again."}</Alert>}
+      {bulkError && <Alert tone="error">{bulkError}</Alert>}
 
       <DataTable
         list={list}
@@ -135,6 +168,12 @@ export function ProductList() {
         noun="product"
         searchLabel="Search by title or SKU"
         views={VIEWS}
+        rowLabel={(p) => p.title}
+        bulkActions={canEdit ? (items, done) => (
+          <Button type="button" variant="danger" size="sm" loading={deleting} onClick={() => removeProducts(items, done)}>
+            {!deleting && <Trash2 aria-hidden />}Delete
+          </Button>
+        ) : undefined}
         filters={
           <>
             <Select aria-label="Status" value={value("status")} onChange={(e) => go({ status: e.target.value })} className={select}>
@@ -161,7 +200,7 @@ export function ProductList() {
             title="No products yet"
             action={canEdit && (
               <>
-                <Button variant="secondary" asChild><Link href="/catalog/new">New product</Link></Button>
+                <Button variant="secondary" asChild><Link href="/catalog/new">Add product</Link></Button>
                 <Button variant="secondary" asChild><Link href="/catalog/import">Import a spreadsheet</Link></Button>
               </>
             )}
