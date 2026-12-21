@@ -250,19 +250,24 @@ enum CatalogGroupKind {
 }
 
 model Product {
-  id             String        @id @default(cuid())
+  id             String         @id @default(cuid())
   title          String
   // Address of the product page on the store: /products/<slug>
-  slug           String        @unique
-  description    String        @default("")
-  status         ProductStatus @default(DRAFT)
+  slug           String         @unique
+  description    String         @default("")
+  status         ProductStatus  @default(DRAFT)
   seoTitle       String?
   seoDescription String?
+  // Who makes or supplies it. Only staff see it, like the tags.
+  vendor         String?
+  tags           String[]       @default([])
+  // Where it is shown once it is live: ONLINE_STORE and INSTAGRAM only. Staff can still sell it anywhere.
+  channels       OrderChannel[] @default([ONLINE_STORE, INSTAGRAM])
   // Up to 3 options in display order: [{ "name": "Size", "values": ["S", "M"] }]. Empty = one variant.
-  options        Json          @default("[]")
-  createdAt      DateTime      @default(now())
+  options        Json           @default("[]")
+  createdAt      DateTime       @default(now())
   // Also used to refuse a save over someone else's newer changes.
-  updatedAt      DateTime      @updatedAt
+  updatedAt      DateTime       @updatedAt
   updatedById    String?
 
   variants ProductVariant[]
@@ -285,6 +290,8 @@ model ProductVariant {
   // In the store currency. Three decimals cover every currency (e.g. KWD).
   price          Decimal  @db.Decimal(14, 3)
   compareAtPrice Decimal? @db.Decimal(14, 3)
+  // What the store pays for one. Customers never see it.
+  costPerItem    Decimal? @db.Decimal(14, 3)
   // What can still be sold. Change it only through src/catalog/stock.ts, which keeps the history.
   stock          Int      @default(0)
   // At or below this it counts as low. Null = the usual level, LOW_STOCK.

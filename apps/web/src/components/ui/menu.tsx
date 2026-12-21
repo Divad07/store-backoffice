@@ -1,6 +1,7 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Menu({ trigger, children, className }: { trigger: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -29,6 +30,24 @@ export function MenuItem({ children, onSelect, danger, disabled, asChild }: { ch
     >
       {children}
     </DropdownMenu.Item>
+  );
+}
+
+/** One of several choices that can be on together. The menu stays open to pick more. */
+export function MenuCheck({ children, checked, onChange, depth = 0 }: { children: React.ReactNode; checked: boolean; onChange: (checked: boolean) => void; depth?: number }) {
+  return (
+    <DropdownMenu.CheckboxItem
+      checked={checked}
+      onCheckedChange={onChange}
+      onSelect={(e) => e.preventDefault()}
+      className="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2.5 py-1.5 outline-none data-[highlighted]:bg-canvas"
+      style={{ paddingLeft: 10 + depth * 18 }}
+    >
+      <span className={cn("grid size-4 shrink-0 place-items-center rounded", checked ? "bg-ink text-white" : "shadow-[inset_0_0_0_1px_var(--input-border)]")} aria-hidden>
+        {checked && <Check className="size-3" />}
+      </span>
+      <span className="min-w-0 break-words">{children}</span>
+    </DropdownMenu.CheckboxItem>
   );
 }
 

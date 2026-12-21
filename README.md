@@ -130,6 +130,7 @@ The logo is [store-mark.tsx](apps/web/src/components/store-mark.tsx) and [favico
 
 The sidebar is one list, `NAV_GROUPS` in [permissions.ts](apps/web/src/lib/permissions.ts); the page headers (back arrow and module icon) and the search use it too.
 The groups below only order the list: the sidebar shows no group headings, and Settings sits at its foot.
+The sales channels are a second list, `CHANNEL_NAV`, with a heading of their own.
 Screens listed under a module need the same access as that module. Screens marked *planned* are in the menu but **not built
 yet**: they open a page that says what they will do, and have no API or data. Support is one too, without the label.
 
@@ -139,6 +140,7 @@ yet**: they open a page that says what they will do, and have no API or data. Su
 | E-commerce | Orders | Orders | |
 | E-commerce | Products | All products, Categories, Inventory | |
 | E-commerce | Own menu items | | Discounts (needs Marketing access), Payments and Shipping (need Orders access) |
+| Sales channels | Own menu items | Online store, Instagram (need Catalog access) | |
 | CRM | Customers | Customers | |
 | CRM | Support | | Support (whole module) |
 | Marketing | Marketing | Overview, Campaigns, Affiliates, Email templates, Email log | Promotions |
@@ -157,8 +159,17 @@ Products, variants, prices, stock, categories, collections, images, SEO fields a
 export, under *Catalog*. Catalog *view* can look and export; *edit* can change things.
 
 - **Products and variants.** Up to 3 options (Size, Colour…) and 100 variants per product; each
-  variant has its own SKU (unique in the store), price, compare-at price, stock and weight. Prices
-  are exact decimals in the store currency. Products are draft or live.
+  variant has its own SKU (unique in the store), price, compare-at price, cost per item, stock and weight. Prices
+  are exact decimals in the store currency. Products are draft or live, and can have a vendor and tags, which search finds too.
+- **Pricing and shipping for all variants.** The *Pricing* and *Shipping* cards show the first variant and change every variant that has the
+  same value; variants with a value of their own keep it. Click a variant to change just that one. Weight is typed in kg and stored in
+  grams. Cost, vendor and tags are for staff only.
+- **Sales channels.** A product is listed on the Online store, Instagram, both or neither; new products start on both. Set it on the
+  product, for several at once in the product list, or with the CSV column `channels` (`online_store|instagram`). Each channel has a screen
+  under *Sales channels* in the sidebar with its products and a link to its orders. **It is only recorded here**: no website or Instagram
+  account is connected, so nothing is published. It doesn't limit orders that staff enter.
+- **Duplicate** makes a draft from the last saved version, with copies of the images, new SKUs (`-COPY`) and no stock.
+- **Preview** shows the content with unsaved changes. It isn't the online store's own design.
 - **Two people editing.** A save is refused if someone else changed the product in the meantime.
 - **Audit log.** Every price change is written with the old and new price, in the same transaction
   (`PRICE_CHANGED`); so are products created, changed, deleted and imported.
@@ -195,7 +206,7 @@ The screen and the import share one set of rules, in [products.ts](apps/api/src/
   screen shows those yet. Code that changes stock must use [stock.ts](apps/api/src/catalog/stock.ts), or the history has gaps.
 - **The product screen** sets the stock of new variants only. After that it is changed in Inventory, so there is always a reason.
 - **Low stock** is 5 or fewer (`LOW_STOCK`), or the variant's own level. The dashboard and the product list use it too.
-- One location only. Suppliers, purchase orders, cost prices and barcode scanning aren't built.
+- One location only. Suppliers, purchase orders and barcode scanning aren't built.
 
 ## What's built: content
 

@@ -1,24 +1,26 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/feedback";
-import { Alert, Input } from "@/components/ui/form";
-import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
+import { Alert, Field, Input } from "@/components/ui/form";
+import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { catalogError, imageUrl, type ProductImage } from "@/lib/catalog";
+import { cn } from "@/lib/utils";
 import { DescribeImages } from "./describe-images";
 
 const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGES = 20;
 
 /** Uploading, ordering and describing images. Every change is saved straight away. */
 export function ProductImages({ productId, images, onChange, canEdit }: { productId: string | null; images: ProductImage[]; onChange: (images: ProductImage[]) => void; canEdit: boolean }) {
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The description boxes keep their own text, so they are made again after the AI's texts are saved.
-  const [filled, setFilled] = useState(0);
+  const [openId, setOpenId] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   async function run(action: () => Promise<ProductImage[]>) {
@@ -58,35 +60,30 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
 
   async function describe(texts: Record<string, string>) {
     onChange(await put(images.map((image) => ({ ...image, alt: texts[image.id] ?? image.alt }))));
-    setFilled((n) => n + 1);
   }
 
-  function move(from: number, to: number) {
-    const next = [...images];
-    next.splice(to, 0, ...next.splice(from, 1));
+  /** Puts an image in another place, keeping the description that was just typed. */
+  function move(image: ProductImage, to: number) {
+    const next = images.filter((x) => x.id !== image.id);
+    next.splice(to, 0, image);
     void arrange(next);
   }
 
   async function remove(image: ProductImage) {
-    if (await confirm({ title: "Delete this image?", text: "This can't be undone.", confirm: "Delete image", danger: true })) void run(() => api(`/catalog/images/${image.id}`, { method: "DELETE" }));
+    if (!(await confirm({ title: "Delete this image?", text: "This can't be undone.", confirm: "Delete image", danger: true }))) return;
+    setOpenId(null);
+    void run(() => api(`/catalog/images/${image.id}`, { method: "DELETE" }));
   }
+
+  const at = images.findIndex((x) => x.id === openId);
+  const open = images[at];
 
   return (
     <Panel>
       <PanelHeader
-        className="max-sm:flex-col"
-        title="Images"
-        description={productId ? "JPG, PNG or WebP, up to 5 MB each. Image changes save straight away." : undefined}
-        action={
-          canEdit && productId && (
-            <div className="flex shrink-0 flex-wrap justify-end gap-2">
-              {images.length > 0 && <DescribeImages productId={productId} images={images} disabled={busy} onSave={describe} />}
-              <Button type="button" variant="secondary" size="sm" loading={busy} onClick={() => picker.current?.click()}>
-                {!busy && <Upload aria-hidden />}Upload
-              </Button>
-            </div>
-          )
-        }
+        className="items-center"
+        title="Media"
+        action={canEdit && productId && images.length > 0 && <DescribeImages productId={productId} images={images} disabled={busy} onSave={describe} />}
       />
       <input
         ref={picker}
@@ -100,55 +97,105 @@ export function ProductImages({ productId, images, onChange, canEdit }: { produc
           if (files.length) void upload(files);
         }}
       />
-      <div className="space-y-4 p-4 pt-3">
-        {error && <Alert tone="error">{error}</Alert>}
+      <div className="space-y-3 p-4 pt-3">
+        {error && !open && <Alert tone="error">{error}</Alert>}
         {!productId && <p className="text-sm text-muted">Create the product first, then add its images here.</p>}
-        {productId && images.length === 0 && <p className="text-sm text-muted">No images yet.</p>}
-        {images.length > 0 && (
-          <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+        {productId && !canEdit && images.length === 0 && <p className="text-sm text-muted">No images yet.</p>}
+        {productId && (canEdit || images.length > 0) && (
+          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {images.map((image, i) => (
-              <li key={image.id} className="space-y-2">
-                <div className="relative aspect-square overflow-hidden rounded-control border border-line bg-canvas">
-                  <img src={imageUrl(image.id)} alt={image.alt} className="size-full object-contain" />
-                  {i === 0 && <Badge className="absolute left-2 top-2">Main</Badge>}
-                </div>
-                <Input
-                  key={filled}
-                  aria-label={`Description of image ${i + 1}`}
-                  placeholder="Describe the image"
-                  title="Read out to people who can't see the image, and used by Google"
-                  className="h-8 px-2 text-note"
-                  maxLength={250}
-                  disabled={!canEdit}
-                  defaultValue={image.alt}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
-                  onBlur={(e) => {
-                    const alt = e.target.value.trim();
-                    if (alt !== image.alt) void arrange(images.map((x) => (x.id === image.id ? { ...x, alt } : x)));
-                  }}
-                />
-                {canEdit && (
-                  <div className="flex gap-1">
-                    <Button type="button" variant="ghost" size="icon" disabled={busy || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move image ${i + 1} earlier`}><ArrowLeft /></Button>
-                    <Button type="button" variant="ghost" size="icon" disabled={busy || i === images.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move image ${i + 1} later`}><ArrowRight /></Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="ml-auto hover:text-danger"
-                      disabled={busy}
-                      onClick={() => remove(image)}
-                      aria-label={`Delete image ${i + 1}`}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                )}
+              <li key={image.id} className={cn("aspect-square", i === 0 && "col-span-2 row-span-2")}>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={`${i === 0 ? "Main image" : `Image ${i + 1}`}${image.alt ? `: ${image.alt}` : ", no description"}`}
+                  onClick={() => setOpenId(image.id)}
+                  className="block size-full overflow-hidden rounded-control bg-canvas shadow-[0_0_0_1px_var(--color-line)] hover:opacity-90 focus-visible:shadow-focus focus-visible:outline-none"
+                >
+                  <img src={imageUrl(image.id)} alt="" className={cn("size-full", i === 0 ? "object-contain" : "object-cover")} />
+                </button>
               </li>
             ))}
+            {canEdit && images.length < MAX_IMAGES && (
+              <li className={images.length ? "aspect-square" : "col-span-full h-36"}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => picker.current?.click()}
+                  className="flex size-full flex-col items-center justify-center gap-1 rounded-control border border-dashed border-line-strong text-sm font-medium text-primary hover:bg-sunken focus-visible:shadow-focus focus-visible:outline-none"
+                >
+                  {busy ? <Loader2 className="size-4 animate-spin" aria-label="Working" /> : "Add"}
+                  {!images.length && <span className="text-note font-normal text-muted">JPG, PNG or WebP, up to 5 MB each</span>}
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </div>
+
+      {open && (
+        <ImageDialog
+          key={open.id}
+          image={open}
+          at={at}
+          count={images.length}
+          busy={busy}
+          error={error}
+          canEdit={canEdit}
+          onMove={move}
+          onRemove={remove}
+          onClose={(alt) => {
+            setOpenId(null);
+            if (canEdit && alt !== open.alt) void arrange(images.map((x) => (x.id === open.id ? { ...x, alt } : x)));
+          }}
+        />
+      )}
     </Panel>
+  );
+}
+
+/** One image, large, with its description and place. The description is saved when this closes. */
+function ImageDialog({ image, at, count, busy, error, canEdit, onMove, onRemove, onClose }: {
+  image: ProductImage;
+  at: number;
+  count: number;
+  busy: boolean;
+  error: string | null;
+  canEdit: boolean;
+  onMove: (image: ProductImage, to: number) => void;
+  onRemove: (image: ProductImage) => void;
+  onClose: (alt: string) => void;
+}) {
+  const [text, setText] = useState(image.alt);
+  const alt = text.trim();
+  const move = (to: number) => onMove({ ...image, alt }, to);
+  return (
+    <Dialog
+      size="md"
+      title={at === 0 ? "Main image" : `Image ${at + 1} of ${count}`}
+      description={canEdit ? "Image changes save straight away." : undefined}
+      onClose={() => onClose(alt)}
+      footer={
+        <>
+          {canEdit && (
+            <div className="mr-auto flex flex-wrap gap-2">
+              <Button type="button" variant="danger" disabled={busy} onClick={() => onRemove(image)}>Delete</Button>
+              <Button type="button" variant="secondary" size="icon" disabled={busy || at === 0} onClick={() => move(at - 1)} aria-label="Move earlier" title="Move earlier"><ArrowLeft /></Button>
+              <Button type="button" variant="secondary" size="icon" disabled={busy || at === count - 1} onClick={() => move(at + 1)} aria-label="Move later" title="Move later"><ArrowRight /></Button>
+              {at > 0 && <Button type="button" variant="secondary" disabled={busy} onClick={() => move(0)}>Make main</Button>}
+            </div>
+          )}
+          <Button type="button" onClick={() => onClose(alt)}>Done</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {error && <Alert tone="error">{error}</Alert>}
+        <img src={imageUrl(image.id)} alt={image.alt} className="mx-auto max-h-[45vh] rounded-control bg-canvas object-contain" />
+        <Field label="Description" htmlFor="image-alt" hint="Read out to people who can't see the image, and used by Google.">
+          <Input id="image-alt" maxLength={250} disabled={!canEdit} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onClose(alt); } }} />
+        </Field>
+      </div>
+    </Dialog>
   );
 }

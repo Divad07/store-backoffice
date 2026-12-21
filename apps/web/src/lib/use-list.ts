@@ -11,8 +11,9 @@ export interface ListPage<T> { items: T[]; total: number; page: number; pages: n
  * A list that the server searches, filters, sorts and cuts into pages, so it stays quick with thousands of rows.
  * All of that lives in the address: Back returns to the same list, and a link can open a filtered one.
  * `filters` are the names this list understands besides sorting and paging; keep the array outside the component.
+ * `always` is a filter that isn't in the address because the screen itself stands for it, like "channel=instagram".
  */
-export function useList<T>({ path, endpoint, filters, enabled }: { path: string; endpoint: string; filters: readonly string[]; enabled: boolean }) {
+export function useList<T>({ path, endpoint, filters, enabled, always = "" }: { path: string; endpoint: string; filters: readonly string[]; enabled: boolean; always?: string }) {
   const router = useRouter();
   const search = useSearchParams();
   const key = search.toString();
@@ -39,6 +40,7 @@ export function useList<T>({ path, endpoint, filters, enabled }: { path: string;
     // Every table shows the same number of rows; an old link's pageSize is ignored.
     const params = new URLSearchParams({ pageSize: String(PAGE_SIZE) });
     for (const name of [...filters, "sort", "dir", "page"]) if (from.get(name)) params.set(name, from.get(name)!);
+    for (const [name, v] of new URLSearchParams(always)) params.set(name, v);
     setQuery(from.get("q") ?? "");
     setLoading(true);
     // A slow answer to an earlier filter must not replace a newer one.
@@ -48,7 +50,7 @@ export function useList<T>({ path, endpoint, filters, enabled }: { path: string;
       .catch((e) => { if (current) setError(e); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [key, endpoint, filters, enabled, version]);
+  }, [key, endpoint, filters, enabled, always, version]);
 
   return {
     data, loading, error, query, setQuery, value, go,

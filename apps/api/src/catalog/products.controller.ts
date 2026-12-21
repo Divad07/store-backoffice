@@ -7,8 +7,8 @@ import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth
 import { parse } from "../common/zod.js";
 import { prisma } from "../prisma/prisma.js";
 import { withDescendants } from "./groups.js";
-import { deleteMedia } from "./media.js";
-import { currencyDigits, findProduct, moneyText, productSchema, rethrowUnique, saveProduct, toDetail } from "./products.js";
+import { deleteMedia, readMedia, saveMedia } from "./media.js";
+import { copyInput, currencyDigits, findProduct, moneyText, productSchema, rethrowUnique, salesChannel, saveProduct, storedChannel, toDetail, usedLabels } from "./products.js";
 import { isLow, lockProducts, lowStockWhere, recordStock } from "./stock.js";
 
 const listSchema = z.object({
@@ -18,6 +18,7 @@ const listSchema = z.object({
   status: z.enum(["draft", "live"]).optional(),
   stock: z.enum(["low", "out"]).optional(),
   group: z.string().optional(),
+  channel: salesChannel.optional(),
   sort: z.enum(["updated", "title", "newest", "status", "price", "stock"]).default("updated"),
   // Left out = the usual direction for that column.
   dir: z.enum(["asc", "desc"]).optional(),
@@ -57,9 +58,10 @@ export class ProductsController {
   @Get()
   @RequirePermission("catalog", "view")
   async list(@Query() query: unknown) {
-    const { page, pageSize, q, status, stock, group, sort, dir } = parse(listSchema, query);
+    const { page, pageSize, q, status, stock, group, channel, sort, dir } = parse(listSchema, query);
     const where: Prisma.ProductWhereInput = {
       ...(status ? { status: status === "live" ? "LIVE" : "DRAFT" } : {}),
+      ...(channel ? { channels: { has: storedChannel(channel) } } : {}),
       // Any variant counts. "Low" includes sold out, like "Running low" on the dashboard.
       ...(stock ? { variants: { some: stock === "out" ? { stock: 0 } : lowStockWhere() } } : {}),
       ...(group ? { groups: { some: { groupId: { in: await withDescendants(group) } } } } : {}),
@@ -69,6 +71,8 @@ export class ProductsController {
               { title: { contains: q, mode: "insensitive" } },
               { slug: { contains: q, mode: "insensitive" } },
               { variants: { some: { sku: { contains: q, mode: "insensitive" } } } },
+              { vendor: { contains: q, mode: "insensitive" } },
+              { tags: { has: q } },
             ],
           }
         : {}),
@@ -102,6 +106,13 @@ export class ProductsController {
     return { items, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) };
   }
 
+  /** Before ":id", which would take it for a product. */
+  @Get("labels")
+  @RequirePermission("catalog", "view")
+  labels() {
+    return usedLabels();
+  }
+
   @Get(":id")
   @RequirePermission("catalog", "view")
   async get(@Param("id") id: string) {
@@ -117,6 +128,48 @@ export class ProductsController {
     const id = await prisma.$transaction((tx) => saveProduct(tx, null, input, digits, actor)).catch(rethrowUnique);
     await audit({ action: "PRODUCT_CREATED", ...actor, targetId: id, metadata: { name: input.title } });
     return toDetail(await findProduct(prisma, id), digits);
+  }
+
+  /** Adds several products to a sales channel, or takes them out of it. */
+  @Post("channels")
+  @HttpCode(200)
+  @RequirePermission("catalog", "edit")
+  async setChannel(@Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { ids, channel, listed } = parse(z.object({ ids: z.array(z.string()).min(1, "Choose at least one product").max(100), channel: salesChannel, listed: z.boolean() }), body);
+    const value = storedChannel(channel);
+    // In one statement, so two people changing different channels at once don't undo each other.
+    // Products that are already right keep their updatedAt.
+    const updated = listed
+      ? await prisma.$executeRaw`UPDATE product SET channels = array_append(channels, ${value}::"OrderChannel"), "updatedAt" = ${new Date()}, "updatedById" = ${me.user.id} WHERE id = ANY(${ids}) AND NOT (${value}::"OrderChannel" = ANY(channels))`
+      : await prisma.$executeRaw`UPDATE product SET channels = array_remove(channels, ${value}::"OrderChannel"), "updatedAt" = ${new Date()}, "updatedById" = ${me.user.id} WHERE id = ANY(${ids}) AND ${value}::"OrderChannel" = ANY(channels)`;
+    if (updated) await audit({ action: "PRODUCTS_CHANNEL_CHANGED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { channel, listed, count: updated } });
+    return { updated };
+  }
+
+  /** A draft copy with its own SKUs, no stock, and copies of the images. */
+  @Post(":id/duplicate")
+  @RequirePermission("catalog", "edit")
+  async duplicate(@Param("id") id: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const digits = await currencyDigits();
+    const actor = { actorId: me.user.id, ...clientInfo(req.headers) };
+    const source = await findProduct(prisma, id);
+    const copyId = await prisma
+      .$transaction(async (tx) => saveProduct(tx, null, await copyInput(tx, source, digits), digits, actor))
+      .catch(rethrowUnique);
+    for (const { id: from, alt, contentType, size, sortOrder } of source.images) {
+      const data = await readMedia(from);
+      if (!data) continue; // its file is gone, so there is nothing to copy
+      const image = await prisma.productImage.create({ data: { productId: copyId, alt, contentType, size, sortOrder } });
+      try {
+        await saveMedia(image.id, data);
+      } catch (err) {
+        await prisma.productImage.delete({ where: { id: image.id } });
+        throw err;
+      }
+    }
+    const copy = await findProduct(prisma, copyId);
+    await audit({ action: "PRODUCT_CREATED", ...actor, targetId: copyId, metadata: { name: copy.title } });
+    return toDetail(copy, digits);
   }
 
   /** Save the whole product. `updatedAt` is the version the person was editing. */

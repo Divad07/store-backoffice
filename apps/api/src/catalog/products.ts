@@ -5,11 +5,18 @@
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
-import { MAX_STOCK, recordStock, type StockChange } from "./stock.js";
+import { isLow, MAX_STOCK, recordStock, type StockChange } from "./stock.js";
 
 export const MAX_OPTIONS = 3;
 export const MAX_VARIANTS = 100;
+const MAX_TAGS = 20;
+/** The channels that show products. Orders also come in by phone and in person. */
+export const SALES_CHANNELS = ["online_store", "instagram"] as const;
+export type SalesChannel = (typeof SALES_CHANNELS)[number];
+export const salesChannel = z.enum(SALES_CHANNELS, "Sales channels are online_store and instagram");
+export const storedChannel = (c: SalesChannel) => c.toUpperCase() as "ONLINE_STORE" | "INSTAGRAM";
 
 export interface ProductOption {
   name: string;
@@ -79,6 +86,7 @@ export function productSchema(digits: number) {
     optionValues: z.array(z.string().trim()),
     price: moneyField(digits, "price"),
     compareAtPrice: z.preprocess((v) => (v === "" || v === undefined ? null : v), moneyField(digits, "compare-at price").nullable()),
+    costPerItem: z.preprocess((v) => (v === "" || v === undefined ? null : v), moneyField(digits, "cost per item").nullable()),
     stock: z
       .number("Stock must be a whole number")
       .int("Stock must be a whole number")
@@ -112,6 +120,13 @@ export function productSchema(digits: number) {
       status: z.enum(["draft", "live"], "Status must be draft or live"),
       seoTitle: optionalText(200, "SEO title"),
       seoDescription: optionalText(500, "SEO description"),
+      vendor: optionalText(100, "vendor"),
+      tags: z
+        .array(z.string("Enter a tag").trim().min(1, "Enter a tag").max(40, "Use 40 characters or fewer for a tag").regex(/^[^|]*$/, "A tag can't contain |"))
+        .max(MAX_TAGS, `A product can have up to ${MAX_TAGS} tags`)
+        .default([])
+        .transform((tags) => tags.filter((t, i) => tags.findIndex((other) => other.toLowerCase() === t.toLowerCase()) === i)),
+      channels: z.array(salesChannel).default([...SALES_CHANNELS]).transform((list) => SALES_CHANNELS.filter((c) => list.includes(c))),
       options: z.array(option).max(MAX_OPTIONS, `A product can have up to ${MAX_OPTIONS} options`),
       variants: z
         .array(variant)
@@ -166,6 +181,9 @@ export function toInput(p: FullProduct, digits: number) {
     status: p.status === "LIVE" ? ("live" as const) : ("draft" as const),
     seoTitle: p.seoTitle,
     seoDescription: p.seoDescription,
+    vendor: p.vendor,
+    tags: p.tags,
+    channels: SALES_CHANNELS.filter((c) => p.channels.includes(storedChannel(c))),
     options: p.options as unknown as ProductOption[],
     variants: p.variants.map((v) => ({
       id: v.id,
@@ -173,6 +191,7 @@ export function toInput(p: FullProduct, digits: number) {
       optionValues: v.optionValues,
       price: moneyText(v.price, digits),
       compareAtPrice: v.compareAtPrice && moneyText(v.compareAtPrice, digits),
+      costPerItem: v.costPerItem && moneyText(v.costPerItem, digits),
       stock: v.stock,
       weightGrams: v.weightGrams,
     })),
@@ -181,9 +200,11 @@ export function toInput(p: FullProduct, digits: number) {
 }
 
 export function toDetail(p: FullProduct, digits: number) {
+  const input = toInput(p, digits);
   return {
     id: p.id,
-    ...toInput(p, digits),
+    ...input,
+    variants: input.variants.map((v, i) => ({ ...v, low: isLow(p.variants[i]!) })),
     images: p.images.map(({ id, alt, size }) => ({ id, alt, size })),
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
@@ -194,6 +215,16 @@ export async function findProduct(tx: Prisma.TransactionClient, id: string): Pro
   const product = await tx.product.findUnique({ where: { id }, include: productInclude });
   if (!product) throw new NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "This product doesn't exist any more." });
   return product;
+}
+
+/** Vendors and tags in use, to suggest while typing. */
+export async function usedLabels() {
+  const [vendors, tags] = await Promise.all([
+    prisma.product.findMany({ where: { vendor: { not: null } }, distinct: ["vendor"], select: { vendor: true }, orderBy: { vendor: "asc" } }),
+    prisma.$queryRaw<{ tag: string; count: number }[]>`
+      SELECT tag, COUNT(*)::int AS count FROM product, unnest(tags) AS tag GROUP BY tag ORDER BY lower(tag), tag`,
+  ]);
+  return { vendors: vendors.map((v) => v.vendor!), tags };
 }
 
 // ---------- Saving ----------
@@ -249,6 +280,9 @@ export async function saveProduct(
     status: input.status === "live" ? ("LIVE" as const) : ("DRAFT" as const),
     seoTitle: input.seoTitle,
     seoDescription: input.seoDescription,
+    vendor: input.vendor,
+    tags: input.tags,
+    channels: input.channels.map(storedChannel),
     options: input.options as unknown as Prisma.InputJsonValue,
     updatedById: actor.actorId,
   };
@@ -295,8 +329,9 @@ export async function saveProduct(
     const oldPrice = describe(moneyText(old.price, digits), old.compareAtPrice && moneyText(old.compareAtPrice, digits));
     const newPrice = describe(v.price, v.compareAtPrice);
     if (oldPrice !== newPrice) priceChanges.push({ sku: v.sku, from: oldPrice, to: newPrice });
+    const oldCost = old.costPerItem && moneyText(old.costPerItem, digits);
     const same =
-      oldPrice === newPrice && old.sku === v.sku && old.stock === v.stock && old.weightGrams === v.weightGrams &&
+      oldPrice === newPrice && oldCost === v.costPerItem && old.sku === v.sku && old.stock === v.stock && old.weightGrams === v.weightGrams &&
       old.sortOrder === sortOrder && JSON.stringify(old.optionValues) === JSON.stringify(v.optionValues);
     if (!same) await tx.productVariant.update({ where: { id: old.id }, data: { ...v, sortOrder } });
   }
@@ -314,6 +349,25 @@ export async function saveProduct(
     await tx.auditLog.create({ data: { action: "PRICE_CHANGED", ...actor, targetId: productId, metadata: { name: input.title, prices: priceChanges } } });
   }
   return productId;
+}
+
+/**
+ * What a copy of a product starts as: a draft with its own address and SKUs and no stock.
+ * Its images are copied by the caller, because they are files.
+ */
+export async function copyInput(tx: Prisma.TransactionClient, product: FullProduct, digits: number): Promise<ProductInput> {
+  const { slug: _, ...source } = toInput(product, digits);
+  const title = `Copy of ${product.title}`.slice(0, 200).trim();
+  // One ending for every variant, so the SKUs of the copy still read as a set.
+  for (let n = 1; ; n++) {
+    const ending = n === 1 ? "-COPY" : `-COPY-${n}`;
+    const skus = source.variants.map((v) => `${v.sku.slice(0, 64 - ending.length)}${ending}`);
+    if (new Set(skus).size !== skus.length) {
+      throw new BadRequestException({ code: "SKU_TOO_LONG", message: "The SKUs of this product are too long to copy. Shorten them first." });
+    }
+    if (await tx.productVariant.count({ where: { sku: { in: skus } } })) continue;
+    return { ...source, title, status: "draft", variants: source.variants.map(({ id: _id, ...v }, i) => ({ ...v, sku: skus[i]!, stock: 0 })) };
+  }
 }
 
 /** Two people saving the same new SKU or address at once: the database refuses the second. */

@@ -3,7 +3,9 @@ import {
   CustomersIcon,
   DiscountsIcon,
   HomeIcon,
+  InstagramIcon,
   MarketingIcon,
+  OnlineStoreIcon,
   OrdersIcon,
   PaymentsIcon,
   ProductsIcon,
@@ -113,7 +115,13 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-export const ALL_NAV = NAV_GROUPS.flatMap((g) => g.items);
+/** Under their own heading in the sidebar. Each opens the products that channel shows. */
+export const CHANNEL_NAV: NavItem[] = [
+  { key: "catalog", label: "Online store", href: "/channels/online-store", icon: OnlineStoreIcon },
+  { key: "catalog", label: "Instagram", href: "/channels/instagram", icon: InstagramIcon },
+];
+
+export const ALL_NAV = [...NAV_GROUPS.flatMap((g) => g.items), ...CHANNEL_NAV];
 
 /** The module itself, not a planned screen that shares its access. */
 export const moduleItem = (key: ModuleKey) => ALL_NAV.find((n) => n.key === key && !n.planned)!;

@@ -53,6 +53,7 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   STORE_SETTINGS_CHANGED: { label: "Store details changed", tone: "neutral" },
   PRODUCT_CREATED: { label: "Product created", tone: "neutral" },
   PRODUCT_UPDATED: { label: "Product changed", tone: "neutral" },
+  PRODUCTS_CHANNEL_CHANGED: { label: "Sales channel of products changed", tone: "neutral" },
   PRODUCT_DELETED: { label: "Product deleted", tone: "warn" },
   PRODUCT_TEXT_REQUESTED: { label: "AI product text requested", tone: "neutral" },
   PRICE_CHANGED: { label: "Price changed", tone: "warn" },

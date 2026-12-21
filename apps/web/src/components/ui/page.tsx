@@ -160,6 +160,16 @@ export function RecordSkeleton({ label }: { label: string }) {
   );
 }
 
+/** Unsaved edits on a long record: a dark bar above its title that stays in view while scrolling. */
+export function UnsavedBar({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="region" aria-label="Unsaved changes" className="sticky top-16 z-20 flex min-h-13 items-center gap-3 rounded-panel bg-topbar px-4 py-2.5 text-white">
+      <p className="min-w-0 truncate text-sm font-[600]">Unsaved changes</p>
+      <div className="ml-auto flex shrink-0 gap-2">{children}</div>
+    </div>
+  );
+}
+
 /**
  * Saving a form. With unsaved edits it is the dark save bar, which covers the top bar like the
  * spec asks; otherwise a quiet line under the form with what was last saved.

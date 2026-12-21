@@ -1,23 +1,27 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Boxes, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { SearchPreview } from "@/components/search-preview";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Field, Input, Select, Textarea } from "@/components/ui/form";
-import { PageHeader, PageMessage, RecordSkeleton, SaveBar } from "@/components/ui/page";
+import { Menu, MenuCheck, MenuItem, MenuSeparator } from "@/components/ui/menu";
+import { PageHeader, PageMessage, RecordSkeleton, UnsavedBar } from "@/components/ui/page";
 import { Badge, Panel, PanelHeader, Rail, RailSection } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
-import { catalogError, emptyVariant, groupTree, newKey, type Group, type OptionsDraft, type Product, type ProductImage } from "@/lib/catalog";
+import { catalogError, emptyVariant, groupTree, newKey, SALES_CHANNELS, type Group, type Labels, type OptionsDraft, type Product, type ProductImage, type SalesChannel } from "@/lib/catalog";
 import { canView } from "@/lib/permissions";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { formatDateTime } from "@/lib/utils";
+import { TagsField } from "../customers/tags-field";
 import { ProductImages } from "./product-images";
+import { ProductPreview } from "./product-preview";
+import { InventoryPanel, PricingPanel, ShippingPanel } from "./variant-panels";
 import { VariantsEditor } from "./variants-editor";
 import { WriteWithAi } from "./write-with-ai";
 
@@ -28,10 +32,13 @@ interface Form extends OptionsDraft {
   status: "draft" | "live";
   seoTitle: string;
   seoDescription: string;
+  vendor: string;
+  tags: string[];
+  channels: SalesChannel[];
   groupIds: string[];
 }
 
-const EMPTY: Omit<Form, "variants"> = { title: "", slug: "", description: "", status: "draft", seoTitle: "", seoDescription: "", groupIds: [], options: [] };
+const EMPTY: Omit<Form, "variants"> = { title: "", slug: "", description: "", status: "draft", seoTitle: "", seoDescription: "", vendor: "", tags: [], channels: SALES_CHANNELS.map((c) => c.id), groupIds: [], options: [] };
 
 function toForm(p: Product): Form {
   return {
@@ -41,6 +48,9 @@ function toForm(p: Product): Form {
     status: p.status,
     seoTitle: p.seoTitle ?? "",
     seoDescription: p.seoDescription ?? "",
+    vendor: p.vendor ?? "",
+    tags: p.tags,
+    channels: p.channels,
     groupIds: p.groupIds,
     options: p.options,
     variants: p.variants.map((v) => ({
@@ -51,8 +61,10 @@ function toForm(p: Product): Form {
       optionValues: v.optionValues,
       price: v.price,
       compareAtPrice: v.compareAtPrice ?? "",
+      costPerItem: v.costPerItem ?? "",
       stock: String(v.stock),
-      weightGrams: v.weightGrams === null ? "" : String(v.weightGrams),
+      low: v.low,
+      weightKg: v.weightGrams === null ? "" : String(v.weightGrams / 1000),
     })),
   };
 }
@@ -60,11 +72,14 @@ function toForm(p: Product): Form {
 /** A whole number, or null when the field is empty or holds something else. */
 const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : null);
 
+/** Grams from "0.4" kilograms, or null when the field is empty or holds something else. */
+const grams = (kg: string) => (/^(\d+(\.\d{0,3})?|\.\d{1,3})$/.test(kg.trim()) ? Math.round(Number(kg) * 1000) : null);
+
 function toBody(form: Form) {
   return {
     ...form,
     slug: form.slug.trim() || undefined,
-    variants: form.variants.map(({ key: _, savedSku: __, ...v }) => ({ ...v, stock: whole(v.stock), weightGrams: whole(v.weightGrams) })),
+    variants: form.variants.map(({ key: _, savedSku: __, low: ___, weightKg, ...v }) => ({ ...v, stock: whole(v.stock), weightGrams: grams(weightKg) })),
   };
 }
 
@@ -81,7 +96,7 @@ function firstProblem(form: Form): string | null {
     if (!v.price.trim()) return `Enter a price${where}.`;
     if (!v.sku.trim()) return `Enter a SKU${where}.`;
     if (whole(v.stock) === null) return `Enter the stock${where} as a whole number.`;
-    if (v.weightGrams.trim() && whole(v.weightGrams) === null) return `Enter the weight${where} as a whole number of grams.`;
+    if (v.weightKg.trim() && grams(v.weightKg) === null) return `Enter the weight${where} in kilograms, like 0.4 or 1.25.`;
   }
   return null;
 }
@@ -98,6 +113,8 @@ export function ProductEditor({ productId }: { productId: string | null }) {
   const [form, setForm] = useState<Form | null>(() => (productId ? null : { ...EMPTY, variants: [emptyVariant()] }));
   const [images, setImages] = useState<ProductImage[]>([]);
   const [groups, setGroups] = useState<Group[] | null>(null);
+  const [labels, setLabels] = useState<Labels>({ vendors: [], tags: [] });
+  const [previewing, setPreviewing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; reload?: boolean } | null>(null);
@@ -113,6 +130,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
   useEffect(() => {
     if (!allowed) return;
     api<Group[]>("/catalog/groups").then(setGroups).catch((e: Error) => setError({ text: e.message }));
+    api<Labels>("/catalog/products/labels").then(setLabels).catch(() => undefined); // only suggestions
     if (!productId) return;
     api<Product>(`/catalog/products/${productId}`)
       .then((p) => { show(p); setImages(p.images); })
@@ -158,6 +176,22 @@ export function ProductEditor({ productId }: { productId: string | null }) {
     }
   }
 
+  async function duplicate() {
+    if (!saved) return;
+    if (dirty && !(await confirm({ title: "Duplicate without your changes?", text: "The copy is made from the last saved version, and the changes you haven't saved are lost.", confirm: "Duplicate", cancel: "Keep editing" }))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const copy = await api<Product>(`/catalog/products/${saved.id}/duplicate`, { method: "POST" });
+      setDirty(false);
+      toast("Copied as a draft with new SKUs and no stock.");
+      router.push(`/catalog/${copy.id}`);
+    } catch (err) {
+      setBusy(false);
+      fail(catalogError(err, "The product couldn't be duplicated. Try again."));
+    }
+  }
+
   async function remove() {
     if (!saved) return;
     if (!(await confirm({ title: `Delete ${saved.title}?`, text: "Its variants, stock and images are deleted too. This can't be undone.", confirm: "Delete product", cancel: "Keep it", danger: true }))) return;
@@ -173,7 +207,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
     }
   }
 
-  const text = (f: "title" | "slug" | "description" | "seoTitle" | "seoDescription") => ({
+  const text = (f: "title" | "slug" | "description" | "seoTitle" | "seoDescription" | "vendor") => ({
     id: f,
     value: form?.[f] ?? "",
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => change({ [f]: e.target.value }),
@@ -181,6 +215,13 @@ export function ProductEditor({ productId }: { productId: string | null }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {canEdit && dirty && (
+        <UnsavedBar>
+          {saved && <Button type="button" variant="inverse" disabled={busy} onClick={() => { show(saved); setError(null); }}>Discard</Button>}
+          <Button type="submit" form="product" variant="inverse-primary" loading={busy}>{saved ? "Save" : "Create product"}</Button>
+        </UnsavedBar>
+      )}
+
       <PageHeader
         title={saved?.title ?? (productId ? "Product" : "New product")}
         badges={
@@ -190,6 +231,24 @@ export function ProductEditor({ productId }: { productId: string | null }) {
           </>
         }
         description={!productId && "Create it as a draft first, then add images and put it live."}
+        actions={saved && (
+          <>
+            {canEdit && <Button type="button" variant="secondary" disabled={busy} onClick={duplicate}>Duplicate</Button>}
+            <Button type="button" variant="secondary" onClick={() => setPreviewing(true)}>Preview</Button>
+            <Menu trigger={<Button type="button" variant="secondary" disabled={busy}>More actions</Button>}>
+              <MenuItem asChild>
+                {/* In a new tab, so nothing typed here is lost. */}
+                <Link href={`/catalog/inventory?q=${encodeURIComponent(saved.title)}`} target="_blank"><Boxes aria-hidden />View inventory</Link>
+              </MenuItem>
+              {canEdit && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem danger onSelect={remove}><Trash2 aria-hidden />Delete product</MenuItem>
+                </>
+              )}
+            </Menu>
+          </>
+        )}
       />
 
       <div ref={messages} className="empty:hidden">
@@ -204,24 +263,25 @@ export function ProductEditor({ productId }: { productId: string | null }) {
       {!form ? (
         !error && <RecordSkeleton label="Loading product" />
       ) : (
-        <form onSubmit={save} noValidate>
+        <form id="product" onSubmit={save} noValidate>
           <div className="record-grid">
             <div className="flex min-w-0 flex-col gap-4">
               <Panel>
-                <PanelHeader title="Details" action={canEdit && <WriteWithAi title={form.title} current={form} onUse={change} />} />
-                <fieldset disabled={!canEdit} className="space-y-4 p-4 pt-3">
-                  <Field label="Title" htmlFor="title" required>
-                    <Input {...text("title")} maxLength={200} placeholder="Classic tee" autoFocus={!productId} />
+                <fieldset disabled={!canEdit} className="space-y-3 p-4">
+                  <Field label="Title" htmlFor="title">
+                    <Input {...text("title")} required maxLength={200} placeholder="Classic tee" autoFocus={!productId} />
                   </Field>
-                  <Field label="Description" htmlFor="description" hint="Shown on the product page. Plain text; leave an empty line between paragraphs.">
-                    <Textarea {...text("description")} rows={6} maxLength={20000} />
+                  <Field label="Description" htmlFor="description" action={canEdit && <WriteWithAi title={form.title} current={form} onUse={change} />}>
+                    <Textarea {...text("description")} rows={4} maxLength={20000} />
                   </Field>
                 </fieldset>
               </Panel>
 
               <ProductImages productId={saved?.id ?? null} images={images} onChange={setImages} canEdit={canEdit} />
-
+              <PricingPanel variants={form.variants} onChange={(variants) => change({ variants })} canEdit={canEdit} currency={me.currency} />
+              {!form.options.length && <InventoryPanel variant={form.variants[0]!} onChange={(v) => change({ variants: [v] })} canEdit={canEdit} />}
               <VariantsEditor value={form} onChange={change} canEdit={canEdit} currency={me.currency} />
+              <ShippingPanel variants={form.variants} onChange={(variants) => change({ variants })} canEdit={canEdit} remind={saved !== null} />
 
               <Panel>
                 <PanelHeader
@@ -230,7 +290,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
                   description="How the product looks in Google. Empty fields use the title and description."
                   action={canEdit && <WriteWithAi seoOnly title={form.title} current={form} onUse={change} />}
                 />
-                <fieldset disabled={!canEdit} className="space-y-4 p-4 pt-3">
+                <fieldset disabled={!canEdit} className="space-y-3 p-4 pt-3">
                   <Field label="SEO title" htmlFor="seoTitle" hint={`${form.seoTitle.length} characters. Google shows about 60.`}>
                     <Input {...text("seoTitle")} maxLength={200} placeholder={form.title} />
                   </Field>
@@ -258,75 +318,119 @@ export function ProductEditor({ productId }: { productId: string | null }) {
                   <option value="draft">Draft</option>
                   <option value="live">Active</option>
                 </Select>
-                <p className="mt-2 text-note text-muted">{form.status === "live" ? "Customers can see and buy it." : "Only staff can see it."}</p>
+                <p className="mt-2 text-note text-muted">{visibility(form)}</p>
               </RailSection>
-              <GroupPicker
-                title="Categories"
-                rows={groups && groupTree(groups)}
-                selected={form.groupIds}
-                onChange={(groupIds) => change({ groupIds })}
-                canEdit={canEdit}
-              />
-              <GroupPicker
-                title="Collections"
-                rows={groups && groups.filter((g) => g.kind === "collection").map((group) => ({ group, depth: 0 }))}
-                selected={form.groupIds}
-                onChange={(groupIds) => change({ groupIds })}
-                canEdit={canEdit}
-              />
-              {saved && (
-                <RailSection title="Record">
-                  <dl className="space-y-1 text-note">
-                    <div className="flex justify-between gap-3"><dt className="text-muted">Created</dt><dd>{formatDateTime(saved.createdAt)}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-muted">Last saved</dt><dd>{formatDateTime(saved.updatedAt)}</dd></div>
-                  </dl>
-                </RailSection>
-              )}
+              <RailSection title="Sales channels">
+                <fieldset disabled={!canEdit} className="space-y-2">
+                  <legend className="sr-only">Sales channels</legend>
+                  {SALES_CHANNELS.map((c) => (
+                    <label key={c.id} className="flex cursor-pointer items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={form.channels.includes(c.id)}
+                        onChange={(e) => change({ channels: SALES_CHANNELS.map((x) => x.id).filter((id) => (id === c.id ? e.target.checked : form.channels.includes(id))) })}
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+                </fieldset>
+              </RailSection>
+              <RailSection title="Product organization">
+                <div className="space-y-3">
+                  <GroupField
+                    label="Category"
+                    none="Choose a category"
+                    rows={groups && groupTree(groups)}
+                    selected={form.groupIds}
+                    onChange={(groupIds) => change({ groupIds })}
+                    canEdit={canEdit}
+                  />
+                  <GroupField
+                    label="Collections"
+                    none="Choose collections"
+                    rows={groups && groups.filter((g) => g.kind === "collection").map((group) => ({ group, depth: 0 }))}
+                    selected={form.groupIds}
+                    onChange={(groupIds) => change({ groupIds })}
+                    canEdit={canEdit}
+                  />
+                  <Field label="Vendor" htmlFor="vendor">
+                    <Input {...text("vendor")} list="vendors" maxLength={100} disabled={!canEdit} />
+                    <datalist id="vendors">{labels.vendors.map((v) => <option key={v} value={v} />)}</datalist>
+                  </Field>
+                  <div className="space-y-1">
+                    <p className="text-note font-medium text-ink">Tags</p>
+                    <TagsField tags={form.tags} used={labels.tags} onChange={(tags) => change({ tags })} listId="product-tags" placeholder="Find or create tags" disabled={!canEdit} />
+                  </div>
+                </div>
+              </RailSection>
             </Rail>
           </div>
 
-          {canEdit && (
-            <SaveBar dirty={dirty} status={saved ? `Last saved ${formatDateTime(saved.updatedAt)}` : "Enter at least a title, price and SKU"}>
-              {dirty && saved && <Button type="button" variant="secondary" disabled={busy} onClick={() => { show(saved); setError(null); }}>Discard</Button>}
-              <Button type="submit" loading={busy} disabled={!dirty}>{saved ? "Save" : "Create product"}</Button>
-            </SaveBar>
-          )}
-          {saved && canEdit && (
-            <div className="mt-2 flex border-t border-line pt-4">
-              <Button type="button" variant="danger-solid" disabled={busy} onClick={remove}><Trash2 aria-hidden />Delete product</Button>
+          {(canEdit || saved) && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4">
+              {saved && canEdit && <Button type="button" variant="danger-solid" disabled={busy} onClick={remove}>Delete product</Button>}
+              <p className="text-note text-muted max-sm:order-first max-sm:basis-full sm:ml-auto">
+                {saved ? `Created ${formatDateTime(saved.createdAt)}. Last saved ${formatDateTime(saved.updatedAt)}.` : "Enter at least a title, price and SKU."}
+              </p>
+              {canEdit && <Button type="submit" className="max-sm:ml-auto" loading={busy} disabled={!dirty}>{saved ? "Save" : "Create product"}</Button>}
             </div>
           )}
         </form>
       )}
+
+      {previewing && form && <ProductPreview form={form} images={images} currency={me.currency} onClose={() => setPreviewing(false)} />}
     </div>
   );
 }
 
-function GroupPicker({ title, rows, selected, onChange, canEdit }: {
-  title: string;
+/** "Visible on Online Store and Instagram." */
+function visibility({ status, channels }: Pick<Form, "status" | "channels">) {
+  if (status !== "live") return "Only staff can see it.";
+  if (!channels.length) return "Not visible on any sales channel.";
+  return `Visible on ${SALES_CHANNELS.filter((c) => channels.includes(c.id)).map((c) => c.label).join(" and ")}.`;
+}
+
+/** Looks like the other dropdowns, but more than one can be chosen. */
+function GroupField({ label, none, rows, selected, onChange, canEdit }: {
+  label: string;
+  /** Shown when nothing is chosen. */
+  none: string;
   rows: { group: Group; depth: number }[] | null;
   selected: string[];
   onChange: (ids: string[]) => void;
   canEdit: boolean;
 }) {
+  const id = useId();
+  const chosen = rows?.filter(({ group }) => selected.includes(group.id)).map(({ group }) => group.name).join(", ");
   return (
-    <RailSection title={title} action={canEdit && <Link href="/catalog/categories" target="_blank" className="text-note font-medium text-primary hover:underline">Manage</Link>}>
-      <fieldset disabled={!canEdit} className="max-h-64 overflow-y-auto">
-        <legend className="sr-only">{title}</legend>
-        {rows === null && <p className="py-1 text-sm text-muted">Loading…</p>}
-        {rows?.length === 0 && <p className="py-1 text-sm text-muted">None yet.</p>}
+    <Field label={label} htmlFor={id} action={canEdit && <Link href="/catalog/categories" target="_blank" className="text-note font-medium text-primary hover:underline">Manage</Link>}>
+      <Menu
+        className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
+        trigger={
+          <button
+            id={id}
+            type="button"
+            disabled={!canEdit || !rows}
+            aria-label={`${label}: ${chosen || "none"}`}
+            className="select-arrow h-8 w-full truncate rounded-control bg-field pl-3 pr-8 text-left text-sm text-ink shadow-[0_0_0_1px_var(--input-border)] focus-visible:shadow-focus focus-visible:outline-none disabled:bg-sunken disabled:text-muted disabled:shadow-[0_0_0_1px_var(--color-line)]"
+          >
+            {chosen || <span className="text-muted">{!rows ? "Loading…" : canEdit ? none : "None"}</span>}
+          </button>
+        }
+      >
+        {rows?.length === 0 && <p className="px-2.5 py-1.5 text-muted">None yet.</p>}
         {rows?.map(({ group, depth }) => (
-          <label key={group.id} className="flex cursor-pointer items-center gap-2.5 py-1 text-sm" style={{ paddingLeft: depth * 18 }}>
-            <input
-              type="checkbox"
-              checked={selected.includes(group.id)}
-              onChange={(e) => onChange(e.target.checked ? [...selected, group.id] : selected.filter((id) => id !== group.id))}
-            />
+          <MenuCheck
+            key={group.id}
+            depth={depth}
+            checked={selected.includes(group.id)}
+            onChange={(on) => onChange(on ? [...selected, group.id] : selected.filter((x) => x !== group.id))}
+          >
             {group.name}
-          </label>
+          </MenuCheck>
         ))}
-      </fieldset>
-    </RailSection>
+      </Menu>
+    </Field>
   );
 }
 

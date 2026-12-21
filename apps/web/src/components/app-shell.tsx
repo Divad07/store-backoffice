@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { NAV_GROUPS, canView, type NavItem } from "@/lib/permissions";
+import { CHANNEL_NAV, NAV_GROUPS, canView, type NavItem } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { GlobalSearch } from "./global-search";
 import { useSession } from "./session-provider";
@@ -42,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Settings sits at the foot of the sidebar; everything else is one list, in the plan's order.
   const visible = NAV_GROUPS.flatMap((g) => g.items).filter((i) => canView(me.permissions, i.key));
   const main = visible.filter((i) => i.key !== "settings");
+  const channels = CHANNEL_NAV.filter((i) => canView(me.permissions, i.key));
   const foot = visible.filter((i) => i.key === "settings");
   const viewOnly = (item: NavItem) => me.permissions[item.key] === "view" && item.key !== "dashboard" && item.key !== "reports";
 
@@ -88,6 +89,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <ul className="space-y-0.5">
               {main.map((item) => <NavEntry key={item.href} item={item} viewOnly={viewOnly(item)} />)}
             </ul>
+            {channels.length > 0 && (
+              <>
+                <h2 id="nav-channels" className="px-2.5 pb-1.5 pt-5 text-xs font-medium text-muted">Sales channels</h2>
+                <ul className="space-y-0.5" aria-labelledby="nav-channels">
+                  {channels.map((item) => <NavEntry key={item.href} item={item} viewOnly={viewOnly(item)} />)}
+                </ul>
+              </>
+            )}
             {foot.length > 0 && (
               <ul className="mt-auto space-y-0.5 pt-4">
                 {foot.map((item) => <NavEntry key={item.href} item={item} viewOnly={viewOnly(item)} />)}

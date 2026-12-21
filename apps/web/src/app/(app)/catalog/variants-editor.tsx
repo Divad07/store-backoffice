@@ -1,153 +1,150 @@
 "use client";
 
 import { Plus, Trash2, X } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/form";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { addOption, addValue, removeOption, removeValue, type OptionsDraft, type VariantDraft } from "@/lib/catalog";
+import { addOption, addValue, formatPrice, removeOption, removeValue, type OptionsDraft, type VariantDraft } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
+import { MoneyInput, Profit, SkuAndStock, WeightInput } from "./variant-panels";
 
 const MAX_OPTIONS = 3;
 const MAX_VARIANTS = 100;
 
-type NumberField = "price" | "compareAtPrice" | "stock" | "weightGrams";
+const variantName = (v: VariantDraft) => v.optionValues.filter(Boolean).join(" / ") || "New variant";
 
-/** Options (Size, Colour), and price, stock and SKU for each combination. */
+/** Options (Size, Colour) and the variants they make. A row opens everything about that variant. */
 export function VariantsEditor({ value, onChange, canEdit, currency }: { value: OptionsDraft; onChange: (next: OptionsDraft) => void; canEdit: boolean; currency: string }) {
   const { options, variants } = value;
+  const [editing, setEditing] = useState(false);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  // An unfinished option stops the save, so it stays in sight.
+  const showOptions = canEdit && options.length > 0 && (editing || options.some((o) => !o.name.trim() || !o.values.length));
+  const open = variants.find((v) => v.key === openKey);
 
-  const setVariant = (key: string, patch: Partial<VariantDraft>) =>
-    onChange({ options, variants: variants.map((v) => (v.key === key ? { ...v, ...patch } : v)) });
-  const input = (v: VariantDraft, field: "sku" | NumberField) => ({
-    value: v[field],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setVariant(v.key, { [field]: e.target.value }),
-    ...(field === "sku" ? { maxLength: 64 } : { inputMode: field === "price" || field === "compareAtPrice" ? ("decimal" as const) : ("numeric" as const) }),
-  });
-  const copyFirst = (field: NumberField) => onChange({ options, variants: variants.map((v) => ({ ...v, [field]: variants[0]![field] })) });
+  function add() {
+    setEditing(true);
+    onChange(addOption(value));
+  }
 
-  const single = options.length === 0 ? variants[0] : undefined;
+  if (!canEdit && !options.length) return null;
 
   return (
-    <Panel>
+    <Panel className="overflow-hidden">
       <PanelHeader
-        title={single ? "Price and stock" : "Variants"}
-        description={single ? `Prices are in ${currency}.` : `${variants.length} ${variants.length === 1 ? "variant" : "variants"}. Prices are in ${currency}.`}
+        className="items-center pb-4"
+        title="Variants"
+        action={canEdit && (
+          // With options already there, it opens them: values can be added, and another option.
+          <Button type="button" variant="plain" onClick={() => (options.length ? setEditing(!showOptions) : add())} aria-expanded={showOptions}>
+            {showOptions ? "Done" : "Add options like size or color"}
+          </Button>
+        )}
       />
-      {/* min-w-0: a fieldset won't shrink below its content otherwise, and the table couldn't scroll. */}
-      <fieldset disabled={!canEdit} className="min-w-0">
-        {single && (
-          <div className="grid gap-4 p-4 pt-3 sm:grid-cols-2">
-            <Field label="Price" htmlFor="price" required><Input id="price" {...input(single, "price")} placeholder="0.00" /></Field>
-            <Field label="Compare-at price" htmlFor="compareAt" optional hint="The higher price to show crossed out."><Input id="compareAt" {...input(single, "compareAtPrice")} /></Field>
-            <Field label="SKU" htmlFor="sku" required hint="Your own code for this item. Must be unique."><Input id="sku" {...input(single, "sku")} /></Field>
-            {single.id ? (
-              <Field label="Stock" htmlFor="stock" hint={<StockLink v={single}>{canEdit ? "Change it in Inventory" : "See its history in Inventory"}</StockLink>}><Input id="stock" value={single.stock} disabled /></Field>
-            ) : (
-              <Field label="Stock" htmlFor="stock" required><Input id="stock" {...input(single, "stock")} /></Field>
-            )}
-            <Field label="Weight in grams" htmlFor="weight" optional hint="For shipping rates."><Input id="weight" {...input(single, "weightGrams")} /></Field>
-          </div>
-        )}
 
-        {(canEdit || options.length > 0) && (
-          <div className={single ? "space-y-3 border-t border-line-soft p-4" : "space-y-3 p-4 pt-3"}>
-            {options.map((option, i) => (
-              <OptionRow
-                key={i}
-                index={i}
-                name={option.name}
-                values={option.values}
-                canEdit={canEdit}
-                onRename={(name) => onChange({ options: options.map((o, n) => (n === i ? { ...o, name } : o)), variants })}
-                onAdd={(v) => {
-                  const next = addValue(value, i, v);
-                  if (next.variants.length > MAX_VARIANTS) return `That would make ${next.variants.length} variants. A product can have up to ${MAX_VARIANTS}.`;
-                  onChange(next);
-                  return null;
-                }}
-                onRemoveValue={(v) => onChange(removeValue(value, i, v))}
-                onRemove={() => onChange(removeOption(value, i))}
-              />
+      {showOptions && (
+        <div className="space-y-3 px-4 pb-4">
+          {options.map((option, i) => (
+            <OptionRow
+              key={i}
+              index={i}
+              name={option.name}
+              values={option.values}
+              canEdit={canEdit}
+              onRename={(name) => onChange({ options: options.map((o, n) => (n === i ? { ...o, name } : o)), variants })}
+              onAdd={(v) => {
+                const next = addValue(value, i, v);
+                if (next.variants.length > MAX_VARIANTS) return `That would make ${next.variants.length} variants. A product can have up to ${MAX_VARIANTS}.`;
+                onChange(next);
+                return null;
+              }}
+              onRemoveValue={(v) => onChange(removeValue(value, i, v))}
+              onRemove={() => onChange(removeOption(value, i))}
+            />
+          ))}
+          {options.length < MAX_OPTIONS && <Button type="button" variant="secondary" size="sm" onClick={add}><Plus aria-hidden />Add another option</Button>}
+        </div>
+      )}
+
+      {options.length > 0 && (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-sunken text-left text-xs text-muted">
+              <th className="px-3 py-2.5 font-medium">Variant</th>
+              <th className="px-3 py-2.5 font-medium max-sm:hidden">SKU</th>
+              <th className="px-3 py-2.5 font-medium">Price</th>
+              <th className="px-3 py-2.5 text-right font-medium">Available</th>
+            </tr>
+          </thead>
+          <tbody>
+            {variants.map((v) => (
+              // The button is there for the keyboard; its clicks reach the row.
+              <tr key={v.key} onClick={() => setOpenKey(v.key)} className="cursor-pointer border-t border-line-soft hover:bg-sunken">
+                <td className="px-3 py-2.5">
+                  <button type="button" aria-haspopup="dialog" className="text-left font-medium hover:underline">{variantName(v)}</button>
+                </td>
+                <td className="break-all px-3 py-2.5 text-muted max-sm:hidden">{v.sku || <span className="text-danger">No SKU</span>}</td>
+                <td className="px-3 py-2.5">{v.price.trim() ? (Number.isNaN(Number(v.price)) ? v.price : formatPrice(v.price, currency)) : <span className="text-danger">No price</span>}</td>
+                <td className={cn("px-3 py-2.5 text-right", v.low && "text-danger")}>{v.stock}{v.low && <span className="sr-only"> (low)</span>}</td>
+              </tr>
             ))}
-            {canEdit && options.length < MAX_OPTIONS && (
-              <Button type="button" variant="secondary" size="sm" onClick={() => onChange(addOption(value))}>
-                <Plus aria-hidden />{options.length ? "Add another option" : "Add options like size or colour"}
-              </Button>
-            )}
-          </div>
-        )}
+          </tbody>
+        </table>
+      )}
 
-        {options.length > 0 && (
-          <div className="relative overflow-x-auto border-t border-line">
-            <table className="w-full min-w-[660px] text-sm">
-              <thead>
-                <tr className="bg-canvas text-left text-xs text-muted">
-                  <th className="px-4 py-2.5 align-top font-medium">Variant</th>
-                  <th className="px-2 py-2.5 align-top font-medium">SKU</th>
-                  <ColumnHead label="Price" onCopy={canEdit && variants.length > 1 ? () => copyFirst("price") : undefined} />
-                  <ColumnHead label="Compare at" onCopy={canEdit && variants.length > 1 ? () => copyFirst("compareAtPrice") : undefined} />
-                  <ColumnHead label="Stock" />
-                  <ColumnHead label="Weight (g)" onCopy={canEdit && variants.length > 1 ? () => copyFirst("weightGrams") : undefined} />
-                  <th className="w-12 px-3 py-2.5"><span className="sr-only">Remove</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {variants.map((v) => {
-                  const name = v.optionValues.filter(Boolean).join(" / ") || "New variant";
-                  return (
-                    <tr key={v.key} className="border-t border-line-soft">
-                      <td className="px-4 py-2 font-medium">{name}</td>
-                      <td className="px-2 py-2"><Input aria-label={`SKU for ${name}`} className="min-w-[130px]" {...input(v, "sku")} /></td>
-                      <td className="px-2 py-2"><Input aria-label={`Price for ${name}`} className="w-24 text-right tabular-nums" {...input(v, "price")} /></td>
-                      <td className="px-2 py-2"><Input aria-label={`Compare-at price for ${name}`} className="w-24 text-right tabular-nums" {...input(v, "compareAtPrice")} /></td>
-                      <td className="px-2 py-2">
-                        {v.id ? (
-                          <StockLink v={v} className="block w-20 px-3 text-right tabular-nums" label={`Stock for ${name}: ${v.stock}. Open in Inventory`}>{v.stock}</StockLink>
-                        ) : (
-                          <Input aria-label={`Stock for ${name}`} className="w-20 text-right tabular-nums" {...input(v, "stock")} />
-                        )}
-                      </td>
-                      <td className="px-2 py-2"><Input aria-label={`Weight for ${name}`} className="w-20 text-right tabular-nums" {...input(v, "weightGrams")} /></td>
-                      <td className="px-3 py-2 text-right">
-                        {canEdit && (
-                          <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={variants.length === 1} onClick={() => onChange({ options, variants: variants.filter((x) => x.key !== v.key) })}>
-                            <Trash2 />
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </fieldset>
+      {open && (
+        <VariantDialog
+          v={open}
+          canEdit={canEdit}
+          currency={currency}
+          onChange={(patch) => onChange({ options, variants: variants.map((v) => (v.key === open.key ? { ...v, ...patch } : v)) })}
+          onRemove={variants.length > 1 ? () => { setOpenKey(null); onChange({ options, variants: variants.filter((v) => v.key !== open.key) }); } : undefined}
+          onClose={() => setOpenKey(null)}
+        />
+      )}
     </Panel>
   );
 }
 
-/** Stock of a saved variant is changed in Inventory, where it gets a reason. In a new tab, so nothing typed here is lost. */
-function StockLink({ v, className, label, children }: { v: VariantDraft; className?: string; label?: string; children: React.ReactNode }) {
+/** Edits go straight into the product form, and are saved with it. */
+function VariantDialog({ v, canEdit, currency, onChange, onRemove, onClose }: {
+  v: VariantDraft;
+  canEdit: boolean;
+  currency: string;
+  onChange: (patch: Partial<VariantDraft>) => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}) {
+  const input = (field: "price" | "compareAtPrice" | "costPerItem" | "weightKg") => ({
+    id: `variant-${field}`,
+    disabled: !canEdit,
+    value: v[field],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange({ [field]: e.target.value }),
+  });
   return (
-    <Link href={`/catalog/inventory?q=${encodeURIComponent(v.savedSku ?? v.sku)}`} target="_blank" aria-label={label} title={label && "Open in Inventory"} className={cn("font-medium text-primary hover:underline", className)}>
-      {children}
-    </Link>
-  );
-}
-
-function ColumnHead({ label, onCopy }: { label: string; onCopy?: () => void }) {
-  return (
-    <th className="whitespace-nowrap px-2 py-2.5 align-top font-medium">
-      {label}
-      {onCopy && (
-        <button type="button" onClick={onCopy} className="block text-xs font-medium text-primary hover:underline" aria-label={`Copy the first ${label.toLowerCase()} to every variant`} title="Copy the first row to every variant">
-          Copy down
-        </button>
-      )}
-    </th>
+    <Dialog
+      size="md"
+      title={variantName(v)}
+      description={canEdit ? "Changes are kept when you save the product." : undefined}
+      onClose={onClose}
+      footer={
+        <>
+          {canEdit && onRemove && <Button type="button" variant="danger" className="mr-auto" onClick={onRemove}>Remove variant</Button>}
+          <Button type="button" onClick={onClose}>Done</Button>
+        </>
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Price" htmlFor="variant-price"><MoneyInput currency={currency} {...input("price")} /></Field>
+        <Field label="Compare-at price" htmlFor="variant-compareAtPrice"><MoneyInput currency={currency} {...input("compareAtPrice")} /></Field>
+        <Field label="Cost per item" htmlFor="variant-costPerItem" hint="Customers won't see this"><MoneyInput currency={currency} {...input("costPerItem")} /></Field>
+        <Profit v={v} currency={currency} className="sm:pt-6" />
+        <SkuAndStock id="variant" v={v} onChange={onChange} canEdit={canEdit} />
+        <Field label="Weight" htmlFor="variant-weightKg"><WeightInput {...input("weightKg")} /></Field>
+      </div>
+    </Dialog>
   );
 }
 

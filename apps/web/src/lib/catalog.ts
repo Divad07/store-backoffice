@@ -16,9 +16,19 @@ export interface Variant {
   optionValues: string[];
   price: string;
   compareAtPrice: string | null;
+  costPerItem: string | null;
   stock: number;
+  /** At or below its low stock level. */
+  low: boolean;
   weightGrams: number | null;
 }
+export type SalesChannel = "online_store" | "instagram";
+/** The channels that show products, in menu order. The same names as an order's channel. */
+export const SALES_CHANNELS: { id: SalesChannel; label: string; href: string }[] = [
+  { id: "online_store", label: "Online Store", href: "/channels/online-store" },
+  { id: "instagram", label: "Instagram", href: "/channels/instagram" },
+];
+
 export interface Product {
   id: string;
   title: string;
@@ -27,6 +37,9 @@ export interface Product {
   status: "draft" | "live";
   seoTitle: string | null;
   seoDescription: string | null;
+  vendor: string | null;
+  tags: string[];
+  channels: SalesChannel[];
   options: ProductOption[];
   variants: Variant[];
   groupIds: string[];
@@ -35,12 +48,19 @@ export interface Product {
   updatedAt: string;
 }
 
+/** Vendors and tags in use, to suggest while typing. */
+export interface Labels { vendors: string[]; tags: { tag: string; count: number }[] }
+
 export const imageUrl = (id: string) => `/api/catalog/images/${id}`;
 
 /** A price with the currency's own number of decimals: $12.50, ¥1,200. */
 export function formatPrice(value: string | null, currency: string) {
   return value === null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(value));
 }
+
+/** The sign in front of an amount: $, £, or CHF when a currency has none. */
+export const currencySign = (currency: string) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(0).find((p) => p.type === "currency")?.value ?? currency;
 
 /** Turn the API's "variants.2.price: …" into "Variant 3: …". */
 export function catalogError(err: unknown, fallback: string): string {
@@ -71,8 +91,12 @@ export interface VariantDraft {
   optionValues: string[];
   price: string;
   compareAtPrice: string;
+  costPerItem: string;
   stock: string;
-  weightGrams: string;
+  /** Only known for saved variants. */
+  low?: boolean;
+  /** In kilograms; stored in grams. */
+  weightKg: string;
 }
 export interface OptionsDraft {
   options: ProductOption[];
@@ -82,7 +106,7 @@ export interface OptionsDraft {
 let nextKey = 0;
 export const newKey = () => `v${++nextKey}`;
 
-export const emptyVariant = (): VariantDraft => ({ key: newKey(), sku: "", optionValues: [], price: "", compareAtPrice: "", stock: "0", weightGrams: "" });
+export const emptyVariant = (): VariantDraft => ({ key: newKey(), sku: "", optionValues: [], price: "", compareAtPrice: "", costPerItem: "", stock: "0", weightKg: "" });
 
 const shortCode = (value: string) => {
   const code = value.toUpperCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -138,7 +162,7 @@ export function addValue({ options, variants }: OptionsDraft, index: number, val
   const used = new Set(variants.map((v) => v.sku));
   const added = withoutRepeats(variants.map((v) => ({ ...v, optionValues: place(v) }))).map((v) => {
     const source = variants.find((s) => s.key === v.key)!;
-    return { ...v, key: newKey(), id: undefined, savedSku: undefined, stock: "0", sku: suggestSku(source.sku, source.optionValues[index]!, value, used) };
+    return { ...v, key: newKey(), id: undefined, savedSku: undefined, low: undefined, stock: "0", sku: suggestSku(source.sku, source.optionValues[index]!, value, used) };
   });
   return { options: nextOptions, variants: sortVariants(nextOptions, [...variants, ...added]) };
 }

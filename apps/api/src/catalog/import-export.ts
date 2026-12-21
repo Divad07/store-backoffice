@@ -24,8 +24,8 @@ import {
 const OPTION_NUMBERS = Array.from({ length: MAX_OPTIONS }, (_, i) => i + 1);
 const OPTION_COLUMNS = OPTION_NUMBERS.flatMap((n) => [`option${n}_name`, `option${n}_value`]);
 const COLUMNS = [
-  "slug", "title", "description", "status", "categories", "collections", ...OPTION_COLUMNS,
-  "sku", "price", "compare_at_price", "stock", "weight_grams", "seo_title", "seo_description",
+  "slug", "title", "description", "status", "categories", "collections", "vendor", "tags", "channels", ...OPTION_COLUMNS,
+  "sku", "price", "compare_at_price", "cost_per_item", "stock", "weight_grams", "seo_title", "seo_description",
 ];
 const MAX_ROWS = 10_000;
 
@@ -43,9 +43,9 @@ export async function exportCsv(): Promise<string> {
     const slugs = (kind: string) => groups.filter((g) => g.kind === kind && p.groupIds.includes(g.id)).map((g) => g.slug).sort().join("|");
     for (const v of p.variants) {
       rows.push([
-        p.slug, p.title, p.description, p.status, slugs("CATEGORY"), slugs("COLLECTION"),
+        p.slug, p.title, p.description, p.status, slugs("CATEGORY"), slugs("COLLECTION"), p.vendor, p.tags.join("|"), p.channels.join("|"),
         ...OPTION_NUMBERS.flatMap((n) => [p.options[n - 1]?.name ?? "", v.optionValues[n - 1] ?? ""]),
-        v.sku, v.price, v.compareAtPrice, v.stock, v.weightGrams, p.seoTitle, p.seoDescription,
+        v.sku, v.price, v.compareAtPrice, v.costPerItem, v.stock, v.weightGrams, p.seoTitle, p.seoDescription,
       ]);
     }
   }
@@ -56,8 +56,8 @@ export async function exportCsv(): Promise<string> {
 export async function templateCsv(): Promise<string> {
   const price = (12).toFixed(await currencyDigits());
   const row = (size: string) => [
-    "classic-tee", "Classic tee", "Soft cotton tee", "draft", "", "", "Size", size, "", "", "", "",
-    `TEE-${size}`, price, "", 10, 180, "", "",
+    "classic-tee", "Classic tee", "Soft cotton tee", "draft", "", "", "", "", "online_store|instagram", "Size", size, "", "", "", "",
+    `TEE-${size}`, price, "", "", 10, 180, "", "",
   ];
   return toCsv([COLUMNS, row("S"), row("M")]);
 }
@@ -146,7 +146,7 @@ export async function planImport(text: string): Promise<ImportPlan> {
     // Product-level cells: the same on every row, or filled in on just some of them.
     const shared: Record<string, string | undefined> = {};
     for (const column of COLUMNS) {
-      if (!header.includes(column) || /_value$|^(slug|sku|price|compare_at_price|stock|weight_grams)$/.test(column)) continue;
+      if (!header.includes(column) || /_value$|^(slug|sku|price|compare_at_price|cost_per_item|stock|weight_grams)$/.test(column)) continue;
       const filled = rows.filter((r) => r.get(column));
       shared[column] = filled[0]?.get(column) ?? "";
       const other = filled.find((r) => r.get(column) !== shared[column]);
@@ -199,6 +199,7 @@ export async function planImport(text: string): Promise<ImportPlan> {
         optionValues: hasOptions ? optionNumbers.map((n) => get(`option${n}_value`) ?? "") : old?.optionValues ?? names.map(() => ""),
         price: get("price") ?? old?.price ?? "",
         compareAtPrice: get("compare_at_price") ?? old?.compareAtPrice ?? null,
+        costPerItem: get("cost_per_item") ?? old?.costPerItem ?? null,
         stock: whole("stock", "Stock", old?.stock ?? 0) ?? 0,
         weightGrams: whole("weight_grams", "Weight", old?.weightGrams ?? null),
         row,
@@ -228,6 +229,9 @@ export async function planImport(text: string): Promise<ImportPlan> {
       status: shared.status?.toLowerCase() || base?.status || "draft",
       seoTitle: shared.seo_title ?? base?.seoTitle,
       seoDescription: shared.seo_description ?? base?.seoDescription,
+      vendor: shared.vendor ?? base?.vendor,
+      tags: shared.tags?.split("|").map((t) => t.trim()).filter(Boolean) ?? base?.tags,
+      channels: shared.channels?.split("|").map((c) => c.trim().toLowerCase().replace(/[\s-]+/g, "_")).filter(Boolean) ?? base?.channels,
       options,
       variants,
       groupIds,

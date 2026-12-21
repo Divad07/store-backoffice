@@ -89,6 +89,16 @@ ok(r.json?.total === 1 && r.json.items[0].metadata.prices.length === 1 && r.json
 r = await owner("PUT", `/catalog/products/${product.id}`, { ...product, variants: [{ ...product.variants[0], sku: "TEE-S", }, { ...product.variants[1], sku: "TEE-M" }] });
 product = r.json;
 
+// --- Vendor, tags and cost ---
+r = await owner("PUT", `/catalog/products/${product.id}`, { ...product, vendor: " Acme ", tags: ["Summer", "summer", "New"], variants: product.variants.map((v, i) => ({ ...v, costPerItem: i ? "" : "4.5" })) });
+ok(r.status === 200 && r.json.vendor === "Acme" && r.json.tags.join() === "Summer,New" && r.json.variants[0].costPerItem === "4.50" && r.json.variants[1].costPerItem === null, "Vendor, tags and cost per item are saved", r.json);
+product = r.json;
+ok(product.variants[0].low === true && product.variants[1].low === false, "Variants say whether their stock is low", product.variants);
+r = await owner("GET", "/catalog/products/labels");
+ok(r.json?.vendors.join() === "Acme" && r.json.tags.map((t) => t.tag).join() === "New,Summer", "Vendors and tags in use are listed", r.json);
+await bad({ variants: [{ ...cap.variants[0], sku: "X1", costPerItem: "-1" }] }, "A negative cost is refused");
+await bad({ tags: ["a|b"] }, "A tag with the CSV separator in it is refused");
+
 // --- List ---
 const total = async (query) => (await owner("GET", `/catalog/products?${query}`)).json?.total;
 ok((await total("q=tee-m")) === 1, "Search finds a SKU, ignoring case");
@@ -117,6 +127,32 @@ ok(r.status === 401, "Images need a signed-in staff member");
 r = await owner("DELETE", `/catalog/images/${a.id}`);
 ok(r.json?.length === 1 && (await owner("GET", `/catalog/images/${a.id}`)).status === 404, "An image can be deleted", r.json);
 
+// --- Sales channels ---
+ok(product.channels.join() === "online_store,instagram", "A new product is in both sales channels", product.channels);
+r = await owner("PUT", `/catalog/products/${product.id}`, { ...product, updatedAt: (await owner("GET", `/catalog/products/${product.id}`)).json.updatedAt, channels: ["instagram"] });
+product = r.json;
+ok(r.status === 200 && product.channels.join() === "instagram" && (await total("channel=online_store")) === 1 && (await total("channel=instagram")) === 2, "A product leaves a channel, and the list filters by channel", r.json);
+r = await owner("POST", "/catalog/products/channels", { ids: [product.id, capId], channel: "online_store", listed: false });
+ok(r.json?.updated === 1 && (await total("channel=online_store")) === 0, "Several products leave a channel at once; those already out are untouched", r.json);
+r = await owner("POST", "/catalog/products/channels", { ids: [product.id, capId], channel: "online_store", listed: true });
+ok(r.json?.updated === 2 && (await total("channel=online_store")) === 2, "Several products join a channel at once", r.json);
+ok((await owner("PUT", `/catalog/products/${product.id}`, product)).status === 409, "A product screen opened before that has to be reloaded");
+ok((await owner("POST", "/catalog/products/channels", { ids: [capId], channel: "phone", listed: true })).status === 400, "Phone isn't a channel that shows products");
+ok((await support("POST", "/catalog/products/channels", { ids: [capId], channel: "instagram", listed: false })).status === 403, "View access can't change channels");
+r = await owner("PUT", `/catalog/products/${product.id}`, { ...(await owner("GET", `/catalog/products/${product.id}`)).json, channels: ["instagram"] });
+product = r.json;
+
+// --- Duplicate ---
+r = await owner("POST", `/catalog/products/${product.id}/duplicate`);
+const copy = r.json;
+ok(r.status === 201 && copy.title === "Copy of Classic Tée" && copy.status === "draft" && copy.id !== product.id && copy.vendor === "Acme" && copy.channels.join() === "instagram" && copy.groupIds.length === 2 && copy.variants.map((v) => `${v.sku}:${v.stock}:${v.price}`).join() === "TEE-S-COPY:0:15.00,TEE-M-COPY:0:12.50", "A copy is a draft with its own SKUs and no stock", copy);
+ok(copy.images.length === 1 && copy.images[0].id !== b.id && copy.images[0].alt === "Front" && (await owner("GET", `/catalog/images/${copy.images[0].id}`)).bytes.equals(png), "A copy has its own copies of the images", copy.images);
+const second = (await owner("POST", `/catalog/products/${product.id}/duplicate`)).json;
+ok(second?.variants[0].sku === "TEE-S-COPY-2" && second.slug !== copy.slug, "A second copy gets other SKUs and another address", second);
+ok((await support("POST", `/catalog/products/${product.id}/duplicate`)).status === 403, "View access can't copy a product");
+for (const { id } of [copy, second]) await owner("DELETE", `/catalog/products/${id}`);
+ok((await owner("GET", `/catalog/images/${b.id}`)).status === 200, "Deleting a copy leaves the original's images");
+
 // --- CSV ---
 const csv = (text, apply = false) => owner("POST", `/catalog/import${apply ? "?apply=true" : ""}`, text, "text/csv");
 r = await owner("PUT", `/catalog/products/${product.id}`, { ...product, description: '=SUM(A1) "quoted", line one\nline two; é' });
@@ -141,7 +177,7 @@ ok(r.json?.created === 1 && r.json.updated === 1 && !r.json.applied && (await to
 r = await csv(good, true);
 ok(r.json?.applied && (await total("q=mug")) === 1, "Importing creates new products", r.json);
 r = await owner("GET", `/catalog/products/${product.id}`);
-ok(r.json?.variants.length === 3 && r.json.options[0].values.join() === "S,M,L" && r.json.description === product.description && r.json.groupIds.includes(summer),
+ok(r.json?.variants.length === 3 && r.json.options[0].values.join() === "S,M,L" && r.json.description === product.description && r.json.vendor === "Acme" && r.json.tags.length === 2 && r.json.channels.join() === "instagram" && r.json.variants[0].costPerItem === "4.50" && r.json.groupIds.includes(summer),
   "Importing adds a variant and leaves everything not in the file alone", r.json);
 
 r = await csv("slug,sku,price\nclassic-tee,TEE-S,99\nclassic-tee,TEE-M,oops\nnew-one,NEW,5", true);

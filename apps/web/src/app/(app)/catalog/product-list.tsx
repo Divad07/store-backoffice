@@ -12,7 +12,8 @@ import { Alert, Select } from "@/components/ui/form";
 import { EmptyState, PageHeader } from "@/components/ui/page";
 import { Badge } from "@/components/ui/panel";
 import { api } from "@/lib/api";
-import { formatPrice, groupTree, imageUrl, type Group } from "@/lib/catalog";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
+import { formatPrice, groupTree, imageUrl, SALES_CHANNELS, type Group, type SalesChannel } from "@/lib/catalog";
 import { canView } from "@/lib/permissions";
 import { useList } from "@/lib/use-list";
 import { cn, timeAgo } from "@/lib/utils";
@@ -33,7 +34,7 @@ interface Item {
   updatedAt: string;
 }
 
-const FILTERS = ["q", "status", "stock", "group"] as const;
+const FILTERS = ["q", "status", "stock", "group", "channel"] as const;
 
 const VIEWS: View[] = [
   { label: "All", filters: {} },
@@ -95,11 +96,13 @@ const columns = (currency: string): Column<Item>[] => [
   },
 ];
 
-export function ProductList() {
+/** All products or, with `channel`, the ones that channel shows. */
+export function ProductList({ channel }: { channel?: SalesChannel }) {
+  const place = SALES_CHANNELS.find((c) => c.id === channel);
   const { me } = useSession();
   const allowed = canView(me.permissions, "catalog");
   const canEdit = me.permissions.catalog === "edit";
-  const list = useList<Item>({ path: "/catalog", endpoint: "/catalog/products", filters: FILTERS, enabled: allowed });
+  const list = useList<Item>({ path: place?.href ?? "/catalog", endpoint: "/catalog/products", filters: FILTERS, enabled: allowed, always: channel && `channel=${channel}` });
   const { value, go, error } = list;
   const [groups, setGroups] = useState<Group[]>([]);
   const cols = useMemo(() => columns(me.currency), [me.currency]);
@@ -141,21 +144,37 @@ export function ProductList() {
     list.reload();
   }
 
+  async function setChannel(items: Item[], done: () => void, to: SalesChannel, listed: boolean) {
+    setBulkError(null);
+    try {
+      const { updated } = await api<{ updated: number }>("/catalog/products/channels", { method: "POST", json: { ids: items.map((p) => p.id), channel: to, listed } });
+      const name = SALES_CHANNELS.find((c) => c.id === to)!.label;
+      const count = `${updated.toLocaleString("en")} ${updated === 1 ? "product" : "products"}`;
+      toast(updated ? `${count} ${listed ? "added to" : "removed from"} ${name}.` : `Nothing to change: already ${listed ? "on" : "off"} ${name}.`);
+      done();
+      list.reload();
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : "The sales channel couldn't be changed. Try again.");
+    }
+  }
+
   const collections = groups.filter((g) => g.kind === "collection");
   const select = "w-auto min-w-[130px] max-sm:flex-1 sm:max-w-[170px]";
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="Products"
-        description={!canEdit && "You can look at products but not change them."}
-        actions={
+        title={place?.label ?? "Products"}
+        description={place ? `Products listed on ${place.label}. Drafts stay hidden until they are active.` : !canEdit && "You can look at products but not change them."}
+        actions={place ? canView(me.permissions, "orders") && (
+          <Button variant="secondary" asChild><Link href={`/orders?channel=${place.id}`}>View orders</Link></Button>
+        ) : (
           <>
             <Button variant="secondary" asChild><a href="/api/catalog/export" download>Export</a></Button>
             {canEdit && <Button variant="secondary" asChild><Link href="/catalog/import">Import</Link></Button>}
             {canEdit && <Button asChild><Link href="/catalog/new">Add product</Link></Button>}
           </>
-        }
+        )}
       />
 
       {error != null && <Alert tone="error">The products couldn&apos;t load: {error instanceof Error ? error.message : "try again."}</Alert>}
@@ -170,9 +189,20 @@ export function ProductList() {
         views={VIEWS}
         rowLabel={(p) => p.title}
         bulkActions={canEdit ? (items, done) => (
-          <Button type="button" variant="danger" size="sm" loading={deleting} onClick={() => removeProducts(items, done)}>
-            {!deleting && <Trash2 aria-hidden />}Delete
-          </Button>
+          <>
+            {place ? (
+              <Button type="button" variant="secondary" size="sm" onClick={() => setChannel(items, done, place.id, false)}>Remove from {place.label}</Button>
+            ) : (
+              <Menu trigger={<Button type="button" variant="secondary" size="sm">Sales channels</Button>}>
+                {SALES_CHANNELS.map((c) => <MenuItem key={c.id} onSelect={() => void setChannel(items, done, c.id, true)}>Add to {c.label}</MenuItem>)}
+                <MenuSeparator />
+                {SALES_CHANNELS.map((c) => <MenuItem key={c.id} onSelect={() => void setChannel(items, done, c.id, false)}>Remove from {c.label}</MenuItem>)}
+              </Menu>
+            )}
+            <Button type="button" variant="danger" size="sm" loading={deleting} onClick={() => removeProducts(items, done)}>
+              {!deleting && <Trash2 aria-hidden />}Delete
+            </Button>
+          </>
         ) : undefined}
         filters={
           <>
@@ -186,6 +216,12 @@ export function ProductList() {
               <option value="low">Low or out of stock</option>
               <option value="out">Out of stock</option>
             </Select>
+            {!place && (
+              <Select aria-label="Sales channel" value={value("channel")} onChange={(e) => go({ channel: e.target.value })} className={select}>
+                <option value="">Any sales channel</option>
+                {SALES_CHANNELS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </Select>
+            )}
             <Select aria-label="Category or collection" value={value("group")} onChange={(e) => go({ group: e.target.value })} className={select}>
               <option value="">All categories</option>
               {groupTree(groups).map(({ group, depth }) => <option key={group.id} value={group.id}>{"   ".repeat(depth)}{group.name}</option>)}
@@ -195,7 +231,11 @@ export function ProductList() {
             </Select>
           </>
         }
-        empty={
+        empty={place ? (
+          <EmptyState title={`No products on ${place.label}`} action={canEdit && <Button variant="secondary" asChild><Link href="/catalog">All products</Link></Button>}>
+            {canEdit ? "Select products in the product list to add them, or open a product and tick this channel." : "Products will show here once someone adds them."}
+          </EmptyState>
+        ) : (
           <EmptyState
             title="No products yet"
             action={canEdit && (
@@ -207,7 +247,7 @@ export function ProductList() {
           >
             {canEdit ? "Add your first product, or import a whole list from a spreadsheet." : "Products will show here once someone adds them."}
           </EmptyState>
-        }
+        )}
       />
     </div>
   );
