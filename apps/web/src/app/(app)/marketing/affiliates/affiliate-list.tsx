@@ -66,7 +66,7 @@ export function AffiliateList() {
 
   return (
     <div className="flex flex-col gap-4">
-      <MarketingHeading current="/marketing/affiliates" actions={canEdit && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New affiliate</Button>} />
+      <MarketingHeading title="Affiliates" actions={canEdit && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New affiliate</Button>} />
       {error != null && <Alert tone="error">{affiliateError(error, "The affiliates couldn't load. Try again.")}</Alert>}
       {stats && (
         <dl className="grid grid-cols-2 card lg:grid-cols-4 lg:divide-x lg:divide-line">

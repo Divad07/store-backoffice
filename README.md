@@ -150,7 +150,7 @@ yet**: they open a page that says what they will do, and have no API or data.
 | Sales channels | Own menu items | Online store, Instagram (need Catalog access) | |
 | CRM | Customers | Customers | |
 | CRM | Support | Tickets | |
-| Marketing | Marketing | Overview, Campaigns, Affiliates, Email templates, Email log | Promotions |
+| Marketing | Marketing | Overview, Campaigns, Affiliates, Emails (tabs: Email templates, Email log) | Discounts |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
 | System | Reports | Google Analytics (sample numbers only) | Sales reports, Business analytics |
 | System | Settings | General, Users and permissions, Roles, Taxes and duties, Locations, Notifications, Audit log; the other screens only explain how things work | |
@@ -312,7 +312,7 @@ Not built yet: card payments, shipping labels, invoices, tax on top of prices, a
 
 ## What's built: marketing emails
 
-Emails to customers about their orders, an HTML template editor, tracking and statistics, under *Marketing*. Marketing
+Emails to customers about their orders, an HTML template editor, tracking and statistics, under *Marketing → Emails*. Marketing
 *view* can look; *edit* can change templates and switch emails on or off.
 
 - **Six emails to start with:** order placed, payment received, shipped, delivered, refunded and cancelled. **All start switched

@@ -12,7 +12,7 @@ import { emailError, STATUSES, type LoggedEmail, type TemplateSummary } from "@/
 import { canView } from "@/lib/permissions";
 import { useList } from "@/lib/use-list";
 import { formatDateTime } from "@/lib/utils";
-import { EmailBadge, MarketingHeading } from "../marketing-heading";
+import { EmailBadge, EmailTabs, MarketingHeading } from "../marketing-heading";
 
 const FILTERS = ["q", "kind", "status", "campaign"] as const;
 
@@ -57,12 +57,13 @@ export function EmailList() {
 
   return (
     <div className="flex flex-col gap-4">
-      <MarketingHeading current="/marketing/emails" />
+      <MarketingHeading title="Emails" />
       {!seesOrders && <Alert>Your role can&apos;t see orders, so the addresses and contents of emails about orders are hidden.</Alert>}
       {value("campaign") && <Alert>Only the emails of one campaign. <Link href={`/marketing/campaigns/${value("campaign")}`} className="font-medium underline">Back to the campaign</Link></Alert>}
       {error != null && <Alert tone="error">{emailError(error, "The emails couldn't load. Try again.")}</Alert>}
       <DataTable
         list={list}
+        tabs={<EmailTabs />}
         columns={COLUMNS}
         defaultSort="created"
         noun="email"

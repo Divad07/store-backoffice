@@ -1,27 +1,21 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useSession } from "@/components/session-provider";
-import { NavTabs, PageHeader } from "@/components/ui/page";
+import { NavTabs, PageHeader, navTrail } from "@/components/ui/page";
 import { Badge } from "@/components/ui/panel";
 import { STATUSES, type EmailStatus } from "@/lib/emails";
 
-const TABS = [
-  { href: "/marketing", label: "Overview" },
-  { href: "/marketing/campaigns", label: "Campaigns" },
-  { href: "/marketing/affiliates", label: "Affiliates" },
-  { href: "/marketing/templates", label: "Email templates" },
-  { href: "/marketing/emails", label: "Email log" },
-] as const;
-
-/** The title and the links between the marketing screens. */
-export function MarketingHeading({ current, actions }: { current: (typeof TABS)[number]["href"]; actions?: React.ReactNode }) {
+/** The title of a marketing screen. The sidebar has the links between them. */
+export function MarketingHeading({ title, actions }: { title: string; actions?: React.ReactNode }) {
   const { me } = useSession();
-  return (
-    <div className="space-y-4">
-      <PageHeader title="Marketing" description={me.permissions.marketing !== "edit" && "You can look at marketing but not change it."} actions={actions} />
-      <NavTabs label="Marketing" tabs={TABS} current={current} />
-    </div>
-  );
+  return <PageHeader title={title} description={me.permissions.marketing !== "edit" && "You can look at marketing but not change it."} actions={actions} />;
+}
+
+/** The links between the email screens, which share one link in the sidebar. For the top row of their card. */
+export function EmailTabs() {
+  const { child, screen } = navTrail(usePathname());
+  return child?.tabs && screen && <NavTabs label={child.label} tabs={child.tabs} current={screen.href} />;
 }
 
 /** One number with its name and a short explanation. Goes in a <dl>. */

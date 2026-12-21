@@ -34,6 +34,8 @@ interface Props<T extends { id: string }> {
   defaultSort: string;
   noun: string;
   searchLabel: string;
+  /** Links to the screens beside this one (NavTabs), as the top row of the card. */
+  tabs?: React.ReactNode;
   /** Dropdowns beside the search box. */
   filters: React.ReactNode;
   /** Without `views`: the search box takes the whole row, up to the filters and "Sort". */
@@ -63,7 +65,7 @@ export const rowLink = "block truncate font-semibold text-ink after:absolute aft
  * and "Sort" on the right; search and dropdowns open in a row under it, and stay open while they
  * narrow the list. Sortable columns, optional row selection, pages. The server does the work, see useList.
  */
-export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, filters, wideSearch, sorts: moreSorts = [], views, onAddView, empty, bulkActions, rowLabel }: Props<T>) {
+export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, tabs, filters, wideSearch, sorts: moreSorts = [], views, onAddView, empty, bulkActions, rowLabel }: Props<T>) {
   const { data, loading, error, query, setQuery, value, go, filtered, clear } = list;
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set());
@@ -129,6 +131,7 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
 
   return (
     <section className="list-card">
+      {tabs}
       {views && (
         <div className="flex items-center gap-2 border-b border-line-soft py-1.5 pl-2 pr-[var(--page-x)]">
           <Views views={views} value={value} onPick={go} onAdd={onAddView} />

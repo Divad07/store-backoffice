@@ -42,6 +42,8 @@ export interface NavChild {
   href: string;
   /** Not built yet: what the screen will do. Remove it once the screen works. */
   planned?: string;
+  /** Screens that share this one link, as tabs on the page. The first has the same address as the link. */
+  tabs?: { label: string; href: string }[];
 }
 
 /** The nine modules from the plan, grouped the way staff think about them. */
@@ -73,13 +75,15 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Marketing",
     items: [
-      { key: "marketing", label: "Marketing", href: "/marketing", icon: MarketingIcon, summary: "Campaigns, affiliates and emails to customers about their orders; discount codes follow.", phase: "MVP", children: [
+      { key: "marketing", label: "Marketing", href: "/marketing", icon: MarketingIcon, summary: "Campaigns, affiliates and emails to customers about their orders; discounts follow.", phase: "MVP", children: [
         { label: "Overview", href: "/marketing" },
+        { label: "Discounts", href: "/marketing/discounts", planned: "Discount codes customers enter at checkout, and offers that apply by themselves for a set time, such as a seasonal sale." },
         { label: "Campaigns", href: "/marketing/campaigns" },
         { label: "Affiliates", href: "/marketing/affiliates" },
-        { label: "Email templates", href: "/marketing/templates" },
-        { label: "Email log", href: "/marketing/emails" },
-        { label: "Promotions", href: "/marketing/promotions", planned: "Offers that apply by themselves for a set time, such as a seasonal sale." },
+        { label: "Emails", href: "/marketing/templates", tabs: [
+          { label: "Email templates", href: "/marketing/templates" },
+          { label: "Email log", href: "/marketing/emails" },
+        ] },
       ] },
     ],
   },

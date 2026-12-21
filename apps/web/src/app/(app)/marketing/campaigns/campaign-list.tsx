@@ -64,7 +64,7 @@ export function CampaignList() {
 
   return (
     <div className="flex flex-col gap-4">
-      <MarketingHeading current="/marketing/campaigns" actions={canEdit && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New campaign</Button>} />
+      <MarketingHeading title="Campaigns" actions={canEdit && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New campaign</Button>} />
       {error != null && <Alert tone="error">{campaignError(error, "The campaigns couldn't load. Try again.")}</Alert>}
       {options && (
         <Alert>

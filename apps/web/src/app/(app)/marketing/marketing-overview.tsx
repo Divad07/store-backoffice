@@ -47,7 +47,7 @@ export function MarketingOverview() {
 
   return (
     <div className="flex flex-col gap-4">
-      <MarketingHeading current="/marketing" actions={<Segmented label="Period" options={PERIODS} value={days} onChange={setDays} />} />
+      <MarketingHeading title="Marketing" actions={<Segmented label="Period" options={PERIODS} value={days} onChange={setDays} />} />
       {error && <Alert tone="error">{error}</Alert>}
       {stats?.mail.driver === "console" && (
         <Alert tone="warning">Test mode: emails are printed in the server logs and don&apos;t reach customers. Connect Resend to send them, as described in the README.</Alert>

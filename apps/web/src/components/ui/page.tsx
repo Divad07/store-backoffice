@@ -4,16 +4,19 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as React from "react";
-import { ALL_NAV, type NavItem } from "@/lib/permissions";
+import { ALL_NAV, type NavChild, type NavItem } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 
 const isUnder = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
-/** The sidebar entry a page belongs to, and the screen under it that is closest to the address. */
-export function navTrail(pathname: string): { item?: NavItem; child?: { label: string; href: string } } {
+/** The sidebar entry a page belongs to, the link under it that is closest to the address, and the screen: that link or one of its tabs. */
+export function navTrail(pathname: string): { item?: NavItem; child?: NavChild; screen?: Tab } {
   const item = ALL_NAV.find((n) => (n.href === "/" ? pathname === "/" : isUnder(pathname, n.href)));
-  const child = item?.children?.filter((c) => isUnder(pathname, c.href)).sort((a, b) => b.href.length - a.href.length)[0];
-  return { item, child };
+  const closest = item?.children
+    ?.flatMap((child) => (child.tabs ?? [child]).map((screen) => ({ child, screen })))
+    .filter(({ screen }) => isUnder(pathname, screen.href))
+    .sort((a, b) => b.screen.href.length - a.screen.href.length)[0];
+  return { item, ...closest };
 }
 
 /**
@@ -33,10 +36,10 @@ export function PageHeader({ title, badges, description, actions, back, children
   children?: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const { item, child } = navTrail(pathname);
-  const up = back === false ? undefined : back ?? (child && child.href !== pathname ? child.href : item && item.href !== pathname && !child ? item.href : undefined);
-  const upLabel = up && (ALL_NAV.flatMap((n) => [n, ...(n.children ?? [])]).find((n) => n.href === up)?.label);
-  const Icon = !up && item && !item.ownMenu && (item.href === pathname || child?.href === pathname) ? item.icon : null;
+  const { item, screen } = navTrail(pathname);
+  const up = back === false ? undefined : back ?? (screen && screen.href !== pathname ? screen.href : item && item.href !== pathname && !screen ? item.href : undefined);
+  const upLabel = up && (ALL_NAV.flatMap((n) => [n, ...(n.children ?? []).flatMap((c) => c.tabs ?? [c])]).find((n) => n.href === up)?.label);
+  const Icon = !up && item && !item.ownMenu && (item.href === pathname || screen?.href === pathname) ? item.icon : null;
 
   return (
     <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
@@ -74,21 +77,30 @@ export function PageMessage({ title, children, href, link }: { title: string; ch
 
 export interface Tab { href: string; label: string }
 
-/** Links between the screens of one module: tabs that sit on the page above its cards. */
-export function NavTabs({ label, tabs, current }: { label: string; tabs: readonly Tab[]; current: string }) {
+/**
+ * Links between screens that belong together. They sit in the top row of each screen's card, so
+ * they stay in the same place whichever one is open. `children` go on the right of the row.
+ */
+export function NavTabs({ label, tabs, current, children }: { label: string; tabs: readonly Tab[]; current: string; children?: React.ReactNode }) {
   return (
-    <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto px-1 py-0.5">
-      {tabs.map((t) => (
-        <Link
-          key={t.href}
-          href={t.href}
-          aria-current={t.href === current ? "page" : undefined}
-          className={cn("inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-control px-2.5 text-sm", t.href === current ? "bg-line font-semibold text-ink" : "font-medium text-muted hover:bg-line-soft hover:text-ink")}
-        >
-          {t.label}
-        </Link>
-      ))}
-    </nav>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-2 py-2">
+      <nav aria-label={label} className="flex min-w-0 gap-0.5 overflow-x-auto">
+        {tabs.map((t) => (
+          <Link
+            key={t.href}
+            href={t.href}
+            aria-current={t.href === current ? "page" : undefined}
+            className={cn(
+              "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-control px-3 text-sm",
+              t.href === current ? "bg-line font-semibold text-ink" : "font-medium text-muted hover:bg-sunken hover:text-ink",
+            )}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+      {children && <div className="flex min-w-0 flex-1 justify-end">{children}</div>}
+    </div>
   );
 }
 
