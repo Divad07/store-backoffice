@@ -24,7 +24,7 @@ const DEMO_STAFF: { role: Exclude<BuiltInRole, "OWNER">; local: string; name: st
 async function main() {
   const publicUrl = process.env.BETTER_AUTH_URL ?? process.env.PUBLIC_URL ?? "";
   if (publicUrl.startsWith("https://") && process.env.SEED_STAFF_ALLOW_PRODUCTION !== "true") {
-    console.warn("[seed-staff] Skipped: the back office runs over https, so demo accounts are not created. Invite real staff from Settings → Staff.");
+    console.warn("[seed-staff] Skipped: the back office runs over https, so demo accounts are not created. Invite real staff from Settings → Users and permissions.");
     return;
   }
   const password = process.env.SEED_STAFF_PASSWORD;

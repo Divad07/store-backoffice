@@ -63,12 +63,12 @@ Everything in the plan's *Login and logout* table for staff:
 |---|---|
 | Email + password, then a 6-digit code (2FA required) | Better Auth `twoFactor` plugin plus `/api/me/two-factor`: a code by email or SMS (OTP) or an authenticator app (TOTP), chosen per person in their profile; authenticator users are never sent codes; the API blocks every route except `/api/me` until 2FA is on (`REQUIRE_2FA`) |
 | Log out button on every screen, ending the session **on the server** | Account menu in the top bar, `Log out` → `POST /api/auth/sign-out` deletes the session row |
-| Log out everywhere; admins can end any staff member's sessions | Profile page and user menu; *Settings → Staff → End all sessions* |
+| Log out everywhere; admins can end any staff member's sessions | Profile page and user menu; *Settings → Users and permissions → End all sessions* |
 | Ends after 30 minutes idle or 12 hours total | API guard checks `session.lastActiveAt` (idle) and the session expiry (absolute, never extended). The browser warns 2 minutes before and signs out too |
 | Locked for 15 minutes after 5 failed tries; owner alerted | `login_throttle` table + Better Auth hooks; Owners get an email |
 | Forgot password: reset link valid 30 minutes | `/forgot-password` → `/reset-password`; resetting signs out every device |
-| New staff invited by the Owner with a role; set own password on first sign-in | *Settings → Staff → Invite staff* (link valid 72 hours) |
-| Leaving staff: Owner disables the account, all sessions end at once | *Settings → Staff → Disable account* |
+| New staff invited by the Owner with a role; set own password on first sign-in | *Settings → Users and permissions → Invite staff* (link valid 72 hours) |
+| Leaving staff: Owner disables the account, all sessions end at once | *Settings → Users and permissions → Disable account* |
 | Every sign-in, sign-out and failed attempt, with time and device | `audit_log` table, *Settings → Audit log* |
 | Argon2 hashes, secure cookies, HTTPS | Argon2id via `@node-rs/argon2`; HttpOnly SameSite=Lax cookies, `Secure` automatically when `PUBLIC_URL` is `https://` |
 | Customer accounts can never open the back office | Staff live in their own `user` table and auth instance; customer login will be separate |
@@ -100,13 +100,20 @@ role id, so new modules work with custom roles automatically.
 
 ### Store details
 
-*Settings → Store details* (Owner only) holds the store name, contact email, phone, business
+*Settings → General* (Owner only) holds the store name, contact email, phone, business
 address, country, currency and time zone in a single `store_settings` row. It is created on first
 start from `STORE_NAME`; after that the screen is the source of truth. The name is used in the
 sidebar, on the sign-in page (`GET /api/store-settings/public`, name only) and in staff emails;
 the currency formats money on the dashboard. Country, currency and time zone must be real ISO /
 IANA codes. Every change is in the audit log (`STORE_SETTINGS_CHANGED`). The authenticator-app
 label stays on `STORE_NAME`, so existing 2FA entries on staff phones keep their name.
+
+### Staff notifications
+
+Under *Settings → Notifications* (also on General) the Owner chooses their own emails: each new order, products that run
+low (each product's own low-stock level, told once until it is restocked) and a daily summary from 8:00 in the store's
+time zone. All are off at first. Stock and the summary are checked every minute by
+[staff-notifications.ts](apps/api/src/store/staff-notifications.ts).
 
 ### The dashboard
 
@@ -129,7 +136,7 @@ The logo is [store-mark.tsx](apps/web/src/components/store-mark.tsx) and [favico
 ### The menu
 
 The sidebar is one list, `NAV_GROUPS` in [permissions.ts](apps/web/src/lib/permissions.ts); the page headers (back arrow and module icon) and the search use it too.
-The groups below only order the list: the sidebar shows no group headings, and Settings sits at its foot.
+The groups below only order the list: the sidebar shows no group headings, and Settings sits at its foot as a single link (`ownMenu`); its screens are listed on the Settings page.
 The sales channels are a second list, `CHANNEL_NAV`, with a heading of their own.
 Screens listed under a module need the same access as that module. Screens marked *planned* are in the menu but **not built
 yet**: they open a page that says what they will do, and have no API or data. Support is one too, without the label.
@@ -139,14 +146,13 @@ yet**: they open a page that says what they will do, and have no API or data. Su
 | Overview | Home | Home | |
 | E-commerce | Orders | Orders | |
 | E-commerce | Products | All products, Categories, Inventory | |
-| E-commerce | Own menu items | | Discounts (needs Marketing access), Payments and Shipping (need Orders access) |
 | Sales channels | Own menu items | Online store, Instagram (need Catalog access) | |
 | CRM | Customers | Customers | |
 | CRM | Support | | Support (whole module) |
 | Marketing | Marketing | Overview, Campaigns, Affiliates, Email templates, Email log | Promotions |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
 | System | Reports | Google Analytics (sample numbers only) | Sales reports, Business analytics |
-| System | Settings | Store details, Staff, Roles and permissions, Audit log | |
+| System | Settings | General, Users and permissions, Roles, Taxes and duties, Locations, Notifications, Audit log; the other screens only explain how things work | |
 
 *Reports → Google Analytics* shows **made-up numbers** from [sample-data.ts](apps/web/src/app/(app)/reports/google-analytics/sample-data.ts), and says so.
 Nothing comes from Google until the store has a website and the API reads Google's Data API.
@@ -290,7 +296,7 @@ The rules are in [orders.ts](apps/api/src/orders/orders.ts).
   Lines already in the order keep their price. Once it is paid, only the shipping method can change. Contact details and the
   billing address can always change, the shipping address until the order leaves. The customer isn't emailed about edits.
 - **Hold.** An order on hold can't be shipped or picked up until someone releases it. Its products stay reserved.
-- **Tax** is a name and a rate under *Settings → Store details*. It is already in the prices, so it never changes a total. Each
+- **Tax** is a name and a rate under *Settings → Taxes and duties*. It is already in the prices, so it never changes a total. Each
   order keeps the rate it was placed with; orders from before a rate was set show none.
 
 Not built yet: card payments, shipping labels, invoices, tax on top of prices, and changing the products of a paid order.
@@ -329,7 +335,7 @@ With `MAIL_DRIVER=console` emails are only printed in the api logs, and the Mark
 
 1. Add your domain in Resend and verify it. For opens and clicks, also turn on open and click tracking for the domain there.
 2. In `.env`, set `MAIL_DRIVER=resend`, `RESEND_API_KEY` and `MAIL_FROM` (an address on that domain). Customers see the store's name
-   as the sender, and replies go to the contact email in *Settings → Store details*.
+   as the sender, and replies go to the contact email in *Settings → General*.
 3. Set `PUBLIC_URL` to the public `https://` address, or images in emails won't load.
 4. In Resend, add a webhook to `https://<your address>/api/webhooks/resend` with the `email.*` events, and put its signing secret in
    `RESEND_WEBHOOK_SECRET`. Without it emails are sent, but not tracked.
@@ -356,7 +362,7 @@ News and offers by email to groups of customers who agreed to receive them, unde
 - **Numbers.** Sent, delivered, opened, clicked, unsubscribed, problems, and the orders placed within 7 days after a click. Clicks on the
   unsubscribe link don't count as clicks.
 
-Before the first real campaign, besides [sending real emails](#sending-real-emails): fill in the address in *Settings → Store details*, which
+Before the first real campaign, besides [sending real emails](#sending-real-emails): fill in the address in *Settings → General*, which
 many countries require in marketing emails, and set `CAMPAIGN_MAIL_FROM` to an address on its own subdomain (such as
 `news@news.example.com`, verified in Resend with click tracking on), so spam complaints are less likely to affect order emails.
 
@@ -564,7 +570,7 @@ use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 2. Discount codes, basic sales reports.
 3. More content: navigation menus, scheduled publishing for pages and banners.
 
-The other planned screens in [the menu](#the-menu) (such as Payments and Shipping) have no place in this order yet.
+The other planned screens in [the menu](#the-menu) have no place in this order yet.
 
 Add each module as a NestJS controller with `@RequirePermission("<module>", "view" | "edit")`,
 a Prisma migration (`npx prisma migrate dev --name <change>`), and a page under

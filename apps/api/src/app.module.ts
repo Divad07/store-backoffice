@@ -27,6 +27,7 @@ import { SavedViewsController } from "./saved-views/saved-views.controller.js";
 import { prisma } from "./prisma/prisma.js";
 import { RolesController } from "./roles/roles.controller.js";
 import { StaffController } from "./staff/staff.controller.js";
+import { StaffNotifications } from "./store/staff-notifications.js";
 import { StoreController } from "./store/store.controller.js";
 
 @Controller("health")
@@ -42,6 +43,6 @@ class HealthController {
 @Module({
   controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, SavedViewsController, TemplatesController, EmailsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
   // Every route requires a signed-in, active staff member unless marked @Public().
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, EmailQueue],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, EmailQueue, StaffNotifications],
 })
 export class AppModule {}

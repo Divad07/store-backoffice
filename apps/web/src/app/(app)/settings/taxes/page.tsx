@@ -1,0 +1,34 @@
+"use client";
+
+import { ModulePlaceholder } from "@/components/module-placeholder";
+import { Field, Input } from "@/components/ui/form";
+import { PageHeader } from "@/components/ui/page";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { StoreForm } from "../store-form";
+import { useStoreForm } from "../use-store-form";
+
+export default function TaxesPage() {
+  const store = useStoreForm("Tax");
+  const { allowed, form, set } = store;
+  if (!allowed) return <ModulePlaceholder moduleKey="settings" />;
+  return (
+    <>
+      <PageHeader title="Taxes and duties" />
+      <StoreForm store={store} rows={2}>
+        {form && (
+          <Panel>
+            <PanelHeader title="Tax in your prices" description="Shown on orders. A new rate only applies to orders placed from then on." />
+            <div className="grid gap-4 p-4 pt-3 sm:grid-cols-2">
+              <Field label="Tax name" htmlFor="taxName" optional>
+                <Input id="taxName" maxLength={20} value={form.taxName} onChange={set("taxName")} placeholder="VAT" />
+              </Field>
+              <Field label="Tax rate (%)" htmlFor="taxRate" optional hint="Already included in your prices, so it doesn't change any totals. Leave empty for no tax.">
+                <Input id="taxRate" inputMode="decimal" maxLength={6} value={form.taxRate} onChange={set("taxRate")} placeholder="17" />
+              </Field>
+            </div>
+          </Panel>
+        )}
+      </StoreForm>
+    </>
+  );
+}

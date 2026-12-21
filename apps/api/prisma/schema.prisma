@@ -44,6 +44,11 @@ model User {
   invitedById  String?
   lastSignInAt DateTime?
 
+  // Emails this person asked for (Settings → Notifications)
+  notifyNewOrder     Boolean @default(false)
+  notifyLowStock     Boolean @default(false)
+  notifyDailySummary Boolean @default(false)
+
   sessions   Session[]
   accounts   Account[]
   twoFactors TwoFactor[]
@@ -197,31 +202,35 @@ model AuditLog {
 
 // ---------- Store settings ----------
 
-// Store details (Settings → Store details). A single row, id = 1, created on first read
+// Store details (Settings → General). A single row, id = 1, created on first read
 // from the STORE_NAME environment variable. Owner only.
 model StoreSettings {
-  id           Int      @id @default(1)
-  name         String
-  contactEmail String?
-  phone        String?
-  addressLine1 String?
-  addressLine2 String?
-  city         String?
-  region       String?
-  postalCode   String?
+  id            Int      @id @default(1)
+  name          String
+  // The registered name of the business, when it differs from the store's.
+  legalName     String?
+  contactEmail  String?
+  phone         String?
+  addressLine1  String?
+  addressLine2  String?
+  city          String?
+  region        String?
+  postalCode    String?
   // ISO 3166-1 alpha-2, e.g. "PH", "US"
-  country      String?
+  country       String?
   // ISO 4217, e.g. "USD", "PHP". The plan launches with one currency.
-  currency     String   @default("USD")
+  currency      String   @default("USD")
   // IANA time zone, e.g. "Asia/Manila". Used for "today" on the dashboard and in reports.
-  timezone     String   @default("UTC")
+  timezone      String   @default("UTC")
   // Shown on orders as where they ship from, e.g. "Main warehouse".
-  shipsFrom    String?
+  shipsFrom     String?
   // Tax that is already in the prices, e.g. "VAT" and 17 (percent). Null = orders show no tax.
-  taxName      String?
-  taxRate      Decimal? @db.Decimal(5, 2)
-  updatedAt    DateTime @updatedAt
-  updatedById  String?
+  taxName       String?
+  taxRate       Decimal? @db.Decimal(5, 2)
+  // Local date (YYYY-MM-DD) of the last daily summary to staff.
+  summarySentOn String?
+  updatedAt     DateTime @updatedAt
+  updatedById   String?
 
   @@map("store_settings")
 }
@@ -281,25 +290,27 @@ model Product {
 
 // What is actually sold. Every product has at least one variant.
 model ProductVariant {
-  id             String   @id @default(cuid())
-  productId      String
-  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  sku            String   @unique
+  id              String   @id @default(cuid())
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku             String   @unique
   // One value per product option, in the same order: ["M", "Black"]
-  optionValues   String[]
+  optionValues    String[]
   // In the store currency. Three decimals cover every currency (e.g. KWD).
-  price          Decimal  @db.Decimal(14, 3)
-  compareAtPrice Decimal? @db.Decimal(14, 3)
+  price           Decimal  @db.Decimal(14, 3)
+  compareAtPrice  Decimal? @db.Decimal(14, 3)
   // What the store pays for one. Customers never see it.
-  costPerItem    Decimal? @db.Decimal(14, 3)
+  costPerItem     Decimal? @db.Decimal(14, 3)
   // What can still be sold. Change it only through src/catalog/stock.ts, which keeps the history.
-  stock          Int      @default(0)
+  stock           Int      @default(0)
   // At or below this it counts as low. Null = the usual level, LOW_STOCK.
-  lowStockAt     Int?
-  weightGrams    Int?
-  sortOrder      Int      @default(0)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  lowStockAt      Int?
+  // Staff were told it is low. Cleared once it is restocked.
+  lowStockAlerted Boolean  @default(false)
+  weightGrams     Int?
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   orderItems     OrderItem[]
   stockMovements StockMovement[]

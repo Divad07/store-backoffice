@@ -14,6 +14,7 @@ import { emailsOfOrder, emailSummary, kickQueue, resendEmail } from "../marketin
 import { manualTemplates, queueOrderEmails, sendManualEmail } from "../marketing/order-emails.js";
 import type { OrderStep } from "../marketing/templates.js";
 import { prisma } from "../prisma/prisma.js";
+import { notifyNewOrder } from "../store/staff-notifications.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import {
   cancel, CHANNELS, contactSchema, createOrder, editOrder, editSchema, hold, holdSchema, release, orderNoteSchema, setContact, setNote, MAX_ORDER_TAGS, tagsSchema, usedOrderTags, digitsOf, findOrder, markDelivered, markPaid, markReturned, markShipped, orderSchema, ordersOf, paidSchema, picturesOf, refund, refundSchema,
@@ -179,7 +180,7 @@ export class OrdersController {
     return {
       store: {
         name: store.name,
-        address: [store.addressLine1, store.addressLine2, [store.postalCode, store.city].filter(Boolean).join(" "), store.region].filter(Boolean),
+        address: [store.legalName, store.addressLine1, store.addressLine2, [store.postalCode, store.city].filter(Boolean).join(" "), store.region].filter(Boolean),
         /** ISO code; the screen writes out the name. */
         country: store.country,
         email: store.contactEmail,
@@ -315,7 +316,9 @@ export class OrdersController {
       })
       .catch(rethrowCustomer);
     kickQueue();
-    const order = toDetail(await findOrder(prisma, id));
+    const saved = await findOrder(prisma, id);
+    notifyNewOrder(saved);
+    const order = toDetail(saved);
     await audit({ action: "ORDER_CREATED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { number: order.number, amount: `${order.total} ${currency}` } });
     return order;
   }

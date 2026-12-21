@@ -141,7 +141,7 @@ export function CampaignEditor({ campaign, options, onChange }: { campaign: Camp
       {!options.hasAddress && (
         <Alert tone="warning">
           Add your store&apos;s address before you send this. Many countries require one in marketing emails, and the layout shows it at the bottom.{" "}
-          {me.permissions.settings === "edit" ? <Link href="/settings/store" className="font-medium underline">Store details</Link> : "The store owner can do that in Settings."}
+          {me.permissions.settings === "edit" ? <Link href="/settings" className="font-medium underline">General settings</Link> : "The store owner can do that in Settings."}
         </Alert>
       )}
 

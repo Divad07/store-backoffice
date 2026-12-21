@@ -1,17 +1,14 @@
 import {
   ContentIcon,
   CustomersIcon,
-  DiscountsIcon,
   HomeIcon,
   InstagramIcon,
   MarketingIcon,
   OnlineStoreIcon,
   OrdersIcon,
-  PaymentsIcon,
   ProductsIcon,
   ReportsIcon,
   SettingsIcon,
-  ShippingIcon,
   SupportIcon,
   type NavIcon,
 } from "@/components/nav-icons";
@@ -36,6 +33,8 @@ export interface NavItem {
   planned?: string;
   /** Screens listed under this one in the sidebar. They need the same access. */
   children?: NavChild[];
+  /** The module lists its screens itself, so the sidebar shows only the one link. */
+  ownMenu?: boolean;
 }
 
 export interface NavChild {
@@ -62,9 +61,6 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         { label: "Categories", href: "/catalog/categories" },
         { label: "Inventory", href: "/catalog/inventory" },
       ] },
-      { key: "marketing", label: "Discounts", href: "/discounts", icon: DiscountsIcon, planned: "Discount codes with an amount, limits and an end date. Until then, staff can enter a discount amount on an order." },
-      { key: "orders", label: "Payments", href: "/payments", icon: PaymentsIcon, planned: "Payments and refunds across all orders in one list. Until then, each order shows its own." },
-      { key: "orders", label: "Shipping", href: "/shipping", icon: ShippingIcon, planned: "Shipments, carriers, tracking numbers and labels across all orders. Until then, orders are marked as shipped one by one." },
     ],
   },
   {
@@ -105,10 +101,21 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         { label: "Business analytics", href: "/reports/analytics", planned: "Trends over longer periods: sales, returning customers and best-selling products." },
         { label: "Google Analytics", href: "/reports/google-analytics" },
       ] },
-      { key: "settings", label: "Settings", href: "/settings", icon: SettingsIcon, summary: "", phase: "MVP", children: [
-        { label: "Store details", href: "/settings/store" },
-        { label: "Staff", href: "/settings/staff" },
-        { label: "Roles and permissions", href: "/settings/roles" },
+      { key: "settings", label: "Settings", href: "/settings", icon: SettingsIcon, summary: "", phase: "MVP", ownMenu: true, children: [
+        { label: "General", href: "/settings" },
+        { label: "Plan", href: "/settings/plan" },
+        { label: "Billing", href: "/settings/billing" },
+        { label: "Users and permissions", href: "/settings/staff" },
+        { label: "Roles", href: "/settings/roles" },
+        { label: "Payments", href: "/settings/payments" },
+        { label: "Checkout", href: "/settings/checkout" },
+        { label: "Shipping and delivery", href: "/settings/shipping" },
+        { label: "Taxes and duties", href: "/settings/taxes" },
+        { label: "Locations", href: "/settings/locations" },
+        { label: "Notifications", href: "/settings/notifications" },
+        { label: "Domains", href: "/settings/domains" },
+        { label: "Languages", href: "/settings/languages" },
+        { label: "Policies", href: "/settings/policies" },
         { label: "Audit log", href: "/settings/audit-log" },
       ] },
     ],

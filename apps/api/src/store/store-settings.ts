@@ -8,6 +8,7 @@ import { prisma } from "../prisma/prisma.js";
 
 export interface StoreSettings {
   name: string;
+  legalName: string | null;
   contactEmail: string | null;
   phone: string | null;
   addressLine1: string | null;
@@ -27,7 +28,7 @@ export interface StoreSettings {
 }
 
 export const STORE_FIELDS = [
-  "name", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate",
+  "name", "legalName", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate",
 ] as const;
 export type StoreField = (typeof STORE_FIELDS)[number];
 

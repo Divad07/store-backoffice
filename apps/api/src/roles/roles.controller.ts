@@ -115,7 +115,7 @@ export class RolesController {
       const names = holders.slice(0, 5).map((h) => h.name).join(", ") + (holders.length > 5 ? ` and ${holders.length - 5} more` : "");
       throw new ConflictException({
         code: "ROLE_IN_USE",
-        message: `${role.name} is still given to ${names}. Move ${holders.length === 1 ? "them" : "everyone"} to another role in Settings → Staff first.`,
+        message: `${role.name} is still given to ${names}. Move ${holders.length === 1 ? "them" : "everyone"} to another role in Settings → Users and permissions first.`,
       });
     }
     const permissions = (await getPermissionMatrix())[role.id];

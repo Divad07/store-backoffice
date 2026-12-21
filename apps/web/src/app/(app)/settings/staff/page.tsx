@@ -78,7 +78,7 @@ export default function StaffPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="Staff"
+        title="Users and permissions"
         description="Who can sign in, and what their role lets them do."
         actions={
           <>

@@ -12,9 +12,9 @@ export interface Me {
   session: { id: string; createdAt: string; expiresAt: string; idleTimeoutMinutes: number };
   requireTwoFactor: boolean;
   storeName: string;
-  /** Store currency (ISO 4217), from Settings → Store details. */
+  /** Store currency (ISO 4217), from Settings → General. */
   currency: string;
-  /** Where orders ship from, if Settings → Store details says so. */
+  /** Where orders ship from, if Settings → General says so. */
   shipsFrom: string | null;
 }
 

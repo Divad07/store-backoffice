@@ -92,7 +92,7 @@ async function returningCustomers(timezone: string, endsDaysAgo: number, days: n
  * The last 14 days in the store's time zone. `orders` were placed that day, without cancelled ones;
  * `revenue` and `paidOrders` are payments recorded that day, before refunds.
  */
-function salesByDay(currency: string, timezone: string) {
+export function salesByDay(currency: string, timezone: string) {
   // Columns hold UTC without a zone, so the start of each local day is turned into UTC to compare.
   return prisma.$queryRaw<{ date: string; orders: number; paidOrders: number; revenue: number }[]>`
     WITH days AS (

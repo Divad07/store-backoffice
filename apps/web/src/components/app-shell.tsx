@@ -122,7 +122,8 @@ function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
   const active = trail.item === item;
   const [open, setOpen] = useState(active);
   useEffect(() => setOpen(active), [active]);
-  const child = active ? trail.child : undefined;
+  const children = item.ownMenu ? undefined : item.children;
+  const child = active && children ? trail.child : undefined;
   // With its sub-items in view, only the open one is highlighted.
   const childShown = Boolean(child && open);
   const Icon = item.icon;
@@ -136,7 +137,7 @@ function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
           aria-current={active && !child ? "page" : undefined}
           className={cn(
             "group flex h-[34px] items-center gap-2.5 rounded-control px-2.5 text-sm font-medium text-ink",
-            item.children && "pr-9",
+            children && "pr-9",
             active && !childShown ? on : active ? "font-semibold" : "hover:bg-black/5",
           )}
         >
@@ -145,7 +146,7 @@ function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
           {item.planned && <span className="ml-auto shrink-0 rounded-control bg-line px-1.5 text-xs font-medium text-muted">Planned</span>}
           {viewOnly && !item.planned && <span title="You can look but not change" className="ml-auto"><Eye className="size-3.5 text-muted" aria-hidden /><span className="sr-only">, view only</span></span>}
         </Link>
-        {item.children && (
+        {children && (
           <button
             type="button"
             className="absolute right-1.5 top-[5px] grid size-6 place-items-center rounded-md text-muted hover:bg-black/5 hover:text-ink"
@@ -158,9 +159,9 @@ function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
           </button>
         )}
       </div>
-      {item.children && (
+      {children && (
         <ul id={`nav-${item.key}-${item.href}`} hidden={!open} className="mt-0.5 space-y-0.5">
-          {item.children.map((c) => (
+          {children.map((c) => (
             <li key={c.href}>
               <Link
                 href={c.href}

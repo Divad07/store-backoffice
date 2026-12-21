@@ -1,6 +1,6 @@
 import { StoreMark } from "@/components/store-mark";
 
-// Read the store name at request time (Settings → Store details), falling back to STORE_NAME.
+// Read the store name at request time (Settings → General), falling back to STORE_NAME.
 export const dynamic = "force-dynamic";
 
 async function getStoreName() {

@@ -12,7 +12,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const pathname = usePathname();
   if (me.permissions.settings === "none") return children;
 
-  const links = [{ label: "Overview", href: "/settings" }, ...(moduleItem("settings").children ?? [])];
+  const links = moduleItem("settings").children ?? [];
   return (
     <div className="flex flex-wrap items-start gap-4">
       <nav aria-label="Settings" className="card flex min-w-0 flex-[1_1_200px] flex-col gap-0.5 p-2 max-lg:flex-row max-lg:overflow-x-auto lg:sticky lg:top-20 lg:max-w-[240px]">

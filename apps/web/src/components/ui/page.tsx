@@ -19,7 +19,8 @@ export function navTrail(pathname: string): { item?: NavItem; child?: { label: s
 /**
  * The title row of every screen: 20/700 title, badges beside it, a line of meta under it and the
  * actions on the right, primary last. A screen inside a module gets a back arrow to the list it
- * came from; a module's own screen shows the module's icon.
+ * came from; a module's own screen shows the module's icon,
+ * except where the module has its own menu beside it.
  */
 export function PageHeader({ title, badges, description, actions, back, children }: {
   title: string;
@@ -35,7 +36,7 @@ export function PageHeader({ title, badges, description, actions, back, children
   const { item, child } = navTrail(pathname);
   const up = back === false ? undefined : back ?? (child && child.href !== pathname ? child.href : item && item.href !== pathname && !child ? item.href : undefined);
   const upLabel = up && (ALL_NAV.flatMap((n) => [n, ...(n.children ?? [])]).find((n) => n.href === up)?.label);
-  const Icon = !up && item && (item.href === pathname || child?.href === pathname) ? item.icon : null;
+  const Icon = !up && item && !item.ownMenu && (item.href === pathname || child?.href === pathname) ? item.icon : null;
 
   return (
     <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
