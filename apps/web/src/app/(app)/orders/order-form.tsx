@@ -7,13 +7,13 @@ import { useEffect, useRef, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
-import { Alert, Field, Input } from "@/components/ui/form";
+import { Alert, Field, Input, Select } from "@/components/ui/form";
 import { PageHeader, PageMessage } from "@/components/ui/page";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { formatPrice } from "@/lib/catalog";
 import type { Customer, CustomerPage, CustomerSummary } from "@/lib/customers";
-import { orderError, type AffiliateCode, type Order, type OrderProduct } from "@/lib/orders";
+import { CHANNELS, orderError, type AffiliateCode, type Channel, type Order, type OrderProduct } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { cn } from "@/lib/utils";
@@ -57,6 +57,7 @@ export function OrderForm() {
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [contact, setContact] = useState({ name: "", email: "", phone: "" });
   const [deliver, setDeliver] = useState(true);
+  const [channel, setChannel] = useState<Channel>("online_store");
   const [address, setAddress] = useState(emptyAddress);
   const [lines, setLines] = useState<Line[]>([]);
   const [shippingCost, setShippingCost] = useState("");
@@ -148,6 +149,7 @@ export function OrderForm() {
         method: "POST",
         json: {
           customerId,
+          channel,
           ...contact,
           shippingAddress: deliver ? shippingAddress : null,
           items: lines.map((l) => ({ variantId: l.variantId, quantity: quantityOf(l), unitPrice: l.price })),
@@ -291,6 +293,11 @@ export function OrderForm() {
         <Panel className="lg:sticky lg:top-20">
           <PanelHeader title="Summary" />
           <div className="space-y-4 p-4 pt-3">
+            <Field label="Channel" htmlFor="channel" hint="Where the order came from.">
+              <Select id="channel" value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
+                {Object.entries(CHANNELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </Select>
+            </Field>
             <Field label="Shipping cost" htmlFor="shippingCost"><Input id="shippingCost" inputMode="decimal" placeholder="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></Field>
             <Field label="Discount" htmlFor="discount" hint="An amount to take off, not a percentage."><Input id="discount" inputMode="decimal" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
             <AffiliateField value={affiliate} onChange={(a) => { setAffiliate(a); setError(null); }} code={affiliateText} onCode={setAffiliateText} />

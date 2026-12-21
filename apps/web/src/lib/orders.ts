@@ -20,6 +20,15 @@ export const FULFILMENTS: Record<Fulfilment, { label: string; tone: Tone }> = {
   cancelled: { label: "Cancelled", tone: "subdued" },
 };
 
+export type Channel = "online_store" | "instagram" | "phone" | "in_person";
+/** Where an order came from. A fixed list; the first is the default. */
+export const CHANNELS: Record<Channel, string> = {
+  online_store: "Online store",
+  instagram: "Instagram",
+  phone: "Phone",
+  in_person: "In person",
+};
+
 export interface OrderSummary {
   id: string;
   number: number;
@@ -31,6 +40,15 @@ export interface OrderSummary {
   payment: Payment;
   fulfilment: Fulfilment;
   createdAt: string;
+  updatedAt: string;
+  /** Units in the order, not lines. */
+  itemCount: number;
+  /** Collected in person, so there is nothing to ship. */
+  pickup: boolean;
+  channel: Channel;
+  tags: string[];
+  /** Set while the order is archived: out of the everyday list. */
+  archivedAt: string | null;
 }
 
 export interface Order extends OrderSummary {

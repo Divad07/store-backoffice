@@ -23,6 +23,20 @@ export function formatDate(value: string | Date) {
   return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(value));
 }
 
+/** "Today at 9:41 am", "Yesterday at …", a weekday within the week, then "12 Dec at …" (with the year if it isn't this one). */
+export function formatWhen(value: string | Date) {
+  const d = new Date(value);
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true }).format(d);
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const daysAgo = Math.round((startOf(new Date()) - startOf(d)) / 86_400_000);
+  const day =
+    daysAgo === 0 ? "Today"
+    : daysAgo === 1 ? "Yesterday"
+    : daysAgo > 1 && daysAgo < 7 ? new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(d)
+    : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) }).format(d);
+  return `${day} at ${time}`;
+}
+
 export function timeAgo(value: string | Date) {
   const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60_000);
   if (minutes < 1) return "just now";

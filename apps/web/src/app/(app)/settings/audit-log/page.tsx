@@ -8,7 +8,7 @@ import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Alert, Input, Select } from "@/components/ui/form";
 import { EmptyState, PageHeader, Skeleton } from "@/components/ui/page";
-import { PageButtons } from "@/components/ui/pager";
+import { PAGE_SIZE, Pagination } from "@/components/ui/pager";
 import { Badge } from "@/components/ui/panel";
 import { REASONS, type StockReason } from "@/lib/inventory";
 import { api } from "@/lib/api";
@@ -82,6 +82,11 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   CUSTOMER_NOTE_ADDED: { label: "Customer note added", tone: "neutral" },
   CUSTOMER_NOTE_DELETED: { label: "Customer note deleted", tone: "warn" },
   ORDER_CREATED: { label: "Order placed", tone: "neutral" },
+  ORDERS_EXPORTED: { label: "Orders exported", tone: "warn" },
+  ORDERS_ARCHIVED: { label: "Orders archived", tone: "neutral" },
+  ORDERS_UNARCHIVED: { label: "Orders unarchived", tone: "neutral" },
+  ORDERS_TAGGED: { label: "Tags added to orders", tone: "neutral" },
+  ORDER_TAGS_CHANGED: { label: "Order tags changed", tone: "neutral" },
   ORDER_PAID: { label: "Order paid", tone: "good" },
   ORDER_REFUNDED: { label: "Order refunded", tone: "warn" },
   ORDER_SHIPPED: { label: "Order shipped", tone: "neutral" },
@@ -129,7 +134,7 @@ export default function AuditLogPage() {
     if (me.permissions.settings !== "edit") return;
     let current = true;
     setLoading(true);
-    const params = new URLSearchParams({ page: String(page), pageSize: "25" });
+    const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
     if (action) params.set("action", action);
     if (q) params.set("q", q);
     api<Page>(`/audit-logs?${params}`)
@@ -209,10 +214,7 @@ export default function AuditLogPage() {
         )}
 
         {data && data.items.length > 0 && (
-          <div className="page-x flex flex-wrap items-center justify-between gap-3 border-t border-line py-2.5 text-note">
-            <span role="status" className="text-muted">{data.total.toLocaleString("en")} {data.total === 1 ? "event" : "events"}{data.pages > 1 && `, page ${data.page} of ${data.pages}`}</span>
-            <PageButtons page={data.page} pages={data.pages} onPage={setPage} />
-          </div>
+          <Pagination className="page-x" page={data.page} pages={data.pages} total={data.total} shown={data.items.length} noun="event" onPage={(p) => { setPage(p); window.scrollTo({ top: 0 }); }} />
         )}
       </section>
     </div>

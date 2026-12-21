@@ -9,7 +9,8 @@ import type { Tag } from "@/lib/customers";
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** Tags are added with Enter, a comma or by leaving the field. */
-export function TagsField({ tags, used, onChange }: { tags: string[]; used: Tag[]; onChange: (tags: string[]) => void }) {
+/** `listId` names the suggestions list; give each kind of tag its own. */
+export function TagsField({ tags, used, onChange, listId = "customer-tags", placeholder = "Add a tag, like VIP", disabled }: { tags: string[]; used: Tag[]; onChange: (tags: string[]) => void; listId?: string; placeholder?: string; disabled?: boolean }) {
   const [text, setText] = useState("");
 
   function add(typed: string) {
@@ -31,7 +32,7 @@ export function TagsField({ tags, used, onChange }: { tags: string[]; used: Tag[
             <li key={t} className="max-w-full">
               <Badge className="max-w-full">
                 <span className="truncate">{t}</span>
-                <button type="button" aria-label={`Remove tag ${t}`} onClick={() => onChange(tags.filter((other) => other !== t))} className="-mr-0.5 rounded p-0.5 text-muted hover:bg-line hover:text-ink">
+                <button type="button" disabled={disabled} aria-label={`Remove tag ${t}`} onClick={() => onChange(tags.filter((other) => other !== t))} className="-mr-0.5 rounded p-0.5 text-muted hover:bg-line hover:text-ink">
                   <X className="size-3" aria-hidden />
                 </button>
               </Badge>
@@ -41,8 +42,9 @@ export function TagsField({ tags, used, onChange }: { tags: string[]; used: Tag[
       )}
       <Input
         aria-label="Add a tag"
-        placeholder="Add a tag, like VIP"
-        list="customer-tags"
+        placeholder={placeholder}
+        list={listId}
+        disabled={disabled}
         maxLength={40}
         value={text}
         onChange={(e) => (e.target.value.includes(",") ? add(e.target.value) : setText(e.target.value))}
@@ -53,7 +55,7 @@ export function TagsField({ tags, used, onChange }: { tags: string[]; used: Tag[
         }}
         onBlur={() => add(text)}
       />
-      <datalist id="customer-tags">
+      <datalist id={listId}>
         {used.filter((u) => !tags.some((t) => same(t, u.tag))).map((u) => <option key={u.tag} value={u.tag} />)}
       </datalist>
     </div>

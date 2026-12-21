@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { PAGE_SIZE } from "@/components/ui/pager";
 import { api } from "./api";
 
 export interface ListPage<T> { items: T[]; total: number; page: number; pages: number }
@@ -35,8 +36,9 @@ export function useList<T>({ path, endpoint, filters, enabled }: { path: string;
   useEffect(() => {
     if (!enabled) return;
     const from = new URLSearchParams(key);
-    const params = new URLSearchParams();
-    for (const name of [...filters, "sort", "dir", "page", "pageSize"]) if (from.get(name)) params.set(name, from.get(name)!);
+    // Every table shows the same number of rows; an old link's pageSize is ignored.
+    const params = new URLSearchParams({ pageSize: String(PAGE_SIZE) });
+    for (const name of [...filters, "sort", "dir", "page"]) if (from.get(name)) params.set(name, from.get(name)!);
     setQuery(from.get("q") ?? "");
     setLoading(true);
     // A slow answer to an earlier filter must not replace a newer one.

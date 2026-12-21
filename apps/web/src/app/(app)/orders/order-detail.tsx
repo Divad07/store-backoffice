@@ -14,10 +14,12 @@ import { Badge, Panel, PanelHeader, Rail, RailSection } from "@/components/ui/pa
 import { api, ApiError } from "@/lib/api";
 import { formatPrice } from "@/lib/catalog";
 import { countryName } from "@/lib/countries";
-import { orderError, type Order } from "@/lib/orders";
+import type { Tag } from "@/lib/customers";
+import { CHANNELS, orderError, type Order } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import { cn, formatDateTime } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./order-badges";
+import { TagsField } from "../customers/tags-field";
 import { OrderEmails } from "./order-emails";
 
 type Action = "paid" | "shipped" | "delivered" | "returned" | "refunds" | "cancelled";
@@ -82,6 +84,21 @@ export function OrderDetail({ orderId }: { orderId: string }) {
     setBusy(false);
   }
 
+  /** Archiving changes nothing else, so it needs no dialog. */
+  async function setArchived(archived: boolean) {
+    if (!order) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/orders/archive", { method: "POST", json: { ids: [order.id], archived } });
+      setOrder(await api<Order>(`/orders/${order.id}`));
+      toast(archived ? "Order archived." : "Order unarchived.");
+    } catch (err) {
+      setError({ text: orderError(err, "That didn't work. Try again.") });
+    }
+    setBusy(false);
+  }
+
   const actions = order && canEdit ? actionsFor(order) : [];
   // Each step sits where it belongs: delivery steps under the products, payment under the totals,
   // and the rest (refund, return, cancel) at the top of the page.
@@ -114,9 +131,15 @@ export function OrderDetail({ orderId }: { orderId: string }) {
     <>
       <PageHeader
         title={order ? `#${order.number}` : "Order"}
-        badges={order && <><PaymentBadge value={order.payment} /><FulfilmentBadge value={order.fulfilment} />{!canEdit && <Badge>View only</Badge>}</>}
-        description={order && formatDateTime(order.createdAt)}
-        actions={otherSteps.length > 0 && otherSteps.map((a) => step({ ...a, main: false }))}
+        badges={order && <><PaymentBadge value={order.payment} /><FulfilmentBadge value={order.fulfilment} />{order.archivedAt && <Badge tone="subdued">Archived</Badge>}{!canEdit && <Badge>View only</Badge>}</>}
+        description={order && `${formatDateTime(order.createdAt)} · ${CHANNELS[order.channel]}`}
+        actions={order && (
+          <>
+            {otherSteps.map((a) => step({ ...a, main: false }))}
+            <Button variant="secondary" asChild><a href={`/print/packing-slips?ids=${order.id}`} target="_blank" rel="noopener">Print packing slip</a></Button>
+            {canEdit && <Button type="button" variant="secondary" disabled={busy} onClick={() => void setArchived(!order.archivedAt)}>{order.archivedAt ? "Unarchive" : "Archive"}</Button>}
+          </>
+        )}
       />
 
       {!open && problem}
@@ -171,6 +194,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                     : <p className="font-medium">{order.affiliate.code}</p>}
               </RailSection>
             )}
+            <OrderTags order={order} canEdit={canEdit} onSaved={setOrder} />
             <OrderEmails orderId={order.id} version={order.updatedAt} hasAddress={Boolean(order.email)} />
           </Rail>
         </div>
@@ -345,4 +369,38 @@ function eventsOf(o: Order): ActivityEvent[] {
   ]
     .filter((e): e is { at: string; label: string; detail?: string | null } => Boolean(e.at))
     .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** Tags save as soon as one is added or removed. */
+function OrderTags({ order, canEdit, onSaved }: { order: Order; canEdit: boolean; onSaved: (order: Order) => void }) {
+  const [used, setUsed] = useState<Tag[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (canEdit) api<Tag[]>("/orders/tags").then(setUsed).catch(() => undefined);
+  }, [canEdit]);
+
+  async function save(tags: string[]) {
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved(await api<Order>(`/orders/${order.id}/tags`, { method: "PUT", json: { tags, updatedAt: order.updatedAt } }));
+    } catch (err) {
+      setError(orderError(err, "The tags couldn't be saved. Try again."));
+    }
+    setSaving(false);
+  }
+
+  return (
+    <RailSection title="Tags">
+      {canEdit ? (
+        <TagsField tags={order.tags} used={used} onChange={(tags) => void save(tags)} listId="order-tags" placeholder="Add a tag, like Gift" disabled={saving} />
+      ) : order.tags.length ? (
+        <ul className="flex flex-wrap gap-1.5">{order.tags.map((t) => <li key={t}><Badge>{t}</Badge></li>)}</ul>
+      ) : (
+        <p className="text-muted">No tags.</p>
+      )}
+      {error && <p className="mt-2 text-note text-danger" role="alert">{error}</p>}
+    </RailSection>
+  );
 }

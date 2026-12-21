@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Query, Req } from "@nestjs/common";
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, StreamableFile } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { Request } from "express";
 import { z } from "zod";
 import { audit, clientInfo, type AuditAction } from "../audit/audit.js";
 import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
+import { toCsv } from "../catalog/csv.js";
 import { moneyText } from "../catalog/products.js";
 import { parse } from "../common/zod.js";
 import { findCustomer, noteSchema, phoneSearch } from "../customers/customers.js";
@@ -15,7 +16,7 @@ import type { OrderStep } from "../marketing/templates.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import {
-  cancel, createOrder, digitsOf, findOrder, markDelivered, markPaid, markReturned, markShipped, orderSchema, ordersOf, paidSchema, refund, refundSchema,
+  cancel, CHANNELS, createOrder, MAX_ORDER_TAGS, tagsSchema, usedOrderTags, digitsOf, findOrder, markDelivered, markPaid, markReturned, markShipped, orderSchema, ordersOf, paidSchema, refund, refundSchema,
   rethrowCustomer, returnedSchema, shippedSchema, summarySelect, toDetail, toNote, toSummary, versionSchema, type FullOrder,
 } from "./orders.js";
 
@@ -25,6 +26,10 @@ const listSchema = z.object({
   q: z.string().trim().max(200).optional(),
   payment: z.enum(["PENDING", "PAID", "PARTIALLY_REFUNDED", "REFUNDED"]).optional(),
   fulfilment: z.enum(["UNFULFILLED", "SHIPPED", "DELIVERED", "RETURNED", "CANCELLED"]).optional(),
+  channel: z.enum(CHANNELS).optional(),
+  /** open: not archived and still going (not cancelled or returned). archived: put away. Left out: every order. */
+  status: z.enum(["open", "archived"]).optional(),
+  tag: z.string().trim().max(40).optional(),
   sort: z.enum(["number", "customer", "placed", "payment", "fulfilment", "total"]).default("number"),
   // Left out = the usual direction for that column.
   dir: z.enum(["asc", "desc"]).optional(),
@@ -55,35 +60,186 @@ function orderNumber(q: string): number | null {
   return /^#?\d{1,9}$/.test(q) ? Number(q.replace("#", "")) : null;
 }
 
+const EXPORT_LIMIT = 10_000;
+const idsSchema = z.array(z.string()).min(1, "Choose at least one order").max(250, "Choose up to 250 orders at a time");
+const CHANNEL_NAMES: Record<(typeof CHANNELS)[number], string> = { ONLINE_STORE: "Online store", INSTAGRAM: "Instagram", PHONE: "Phone", IN_PERSON: "In person" };
+/** `added` after `current`, without a second copy that differs only in case. */
+const merged = (current: string[], added: string[]) => [...current, ...added.filter((a) => !current.some((c) => c.toLowerCase() === a.toLowerCase()))];
+
+/** The list's search and filters, shared by the list and its export. */
+function listQuery(query: Record<string, unknown>) {
+  const upper = (v: unknown) => (typeof v === "string" ? v.toUpperCase() : v);
+  const { page, pageSize, q, payment, fulfilment, channel, status, tag, sort, dir } = parse(listSchema, {
+    ...query, payment: upper(query.payment), fulfilment: upper(query.fulfilment), channel: upper(query.channel),
+  });
+  const number = q ? orderNumber(q) : null;
+  const phone = q ? phoneSearch(q) : null;
+  const where: Prisma.OrderWhereInput = {
+    ...(payment ? { payment } : {}),
+    ...(channel ? { channel } : {}),
+    ...(tag ? { tags: { has: tag } } : {}),
+    ...(status === "archived" ? { archivedAt: { not: null } } : {}),
+    // A fulfilment filter narrows "open" further, so both can't sit in one key.
+    ...(status === "open" ? { archivedAt: null, AND: [{ fulfilment: { notIn: ["CANCELLED", "RETURNED"] } }] } : {}),
+    ...(fulfilment ? { fulfilment } : {}),
+    ...(q
+      ? {
+          OR: [
+            { customerName: { contains: q, mode: "insensitive" } },
+            { email: { contains: q, mode: "insensitive" } },
+            ...(number !== null ? [{ number }] : []),
+            ...(phone ? [{ phone: { contains: phone } }] : []),
+          ],
+        }
+      : {}),
+  };
+  return { page, pageSize, sort, dir, where };
+}
+
 @Controller("orders")
 export class OrdersController {
   /** Newest first unless `sort` says otherwise. Filters are the lower-case names the API also answers with. */
   @Get()
   @RequirePermission("orders", "view")
   async list(@Query() query: Record<string, unknown>) {
-    const upper = (v: unknown) => (typeof v === "string" ? v.toUpperCase() : v);
-    const { page, pageSize, q, payment, fulfilment, sort, dir } = parse(listSchema, { ...query, payment: upper(query.payment), fulfilment: upper(query.fulfilment) });
-    const number = q ? orderNumber(q) : null;
-    const phone = q ? phoneSearch(q) : null;
-    const where: Prisma.OrderWhereInput = {
-      ...(payment ? { payment } : {}),
-      ...(fulfilment ? { fulfilment } : {}),
-      ...(q
-        ? {
-            OR: [
-              { customerName: { contains: q, mode: "insensitive" } },
-              { email: { contains: q, mode: "insensitive" } },
-              ...(number !== null ? [{ number }] : []),
-              ...(phone ? [{ phone: { contains: phone } }] : []),
-            ],
-          }
-        : {}),
-    };
+    const { page, pageSize, sort, dir, where } = listQuery(query);
     const [total, rows] = await Promise.all([
       prisma.order.count({ where }),
       prisma.order.findMany({ where, orderBy: ORDER[sort](dir), skip: (page - 1) * pageSize, take: pageSize, select: summarySelect }),
     ]);
     return { items: rows.map(toSummary), total, page, pages: Math.max(1, Math.ceil(total / pageSize)) };
+  }
+
+  /**
+   * The figures above the list. The last 7 days are local days in the store's time zone, today
+   * included, without cancelled orders; `items` counts units, not lines.
+   */
+  @Get("stats")
+  @RequirePermission("orders", "view")
+  async stats() {
+    const { timezone } = await getStoreSettings();
+    const [[week], unfulfilled, delivered] = await Promise.all([
+      prisma.$queryRaw<{ orders: number; items: number }[]>`
+        SELECT COUNT(*)::int AS orders, COALESCE(SUM(i.units), 0)::int AS items
+        FROM "order" o
+        LEFT JOIN LATERAL (SELECT SUM(quantity) AS units FROM "order_item" WHERE "orderId" = o.id) i ON true
+        WHERE o.fulfilment <> 'CANCELLED'
+          AND o."createdAt" >= ((date_trunc('day', now() AT TIME ZONE ${timezone}) - interval '6 days') AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC'`,
+      prisma.order.count({ where: { fulfilment: "UNFULFILLED" } }),
+      prisma.order.count({ where: { fulfilment: "DELIVERED" } }),
+    ]);
+    return { last7Days: week ?? { orders: 0, items: 0 }, unfulfilled, delivered };
+  }
+
+  /** The list as CSV, with the same search, filters and order; at most EXPORT_LIMIT rows. */
+  @Get("export")
+  @RequirePermission("orders", "view")
+  async export(@Query() query: Record<string, unknown>, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { sort, dir, where } = listQuery(query);
+    const rows = await prisma.order.findMany({
+      where,
+      orderBy: ORDER[sort](dir),
+      take: EXPORT_LIMIT,
+      select: { ...summarySelect, subtotal: true, shippingCost: true, discount: true, refundedTotal: true, paymentMethod: true },
+    });
+    const header = ["Order", "Placed (UTC)", "Channel", "Customer", "Email", "Phone", "Payment", "Fulfilment", "Items", "Currency", "Subtotal", "Shipping", "Discount", "Total", "Refunded", "Payment method", "Tags", "Archived"];
+    const csv = toCsv([
+      header,
+      ...rows.map((o) => {
+        const s = toSummary(o);
+        const money = (v: Prisma.Decimal) => moneyText(v, digitsOf(o.currency));
+        return [
+          `#${o.number}`, o.createdAt.toISOString().slice(0, 16).replace("T", " "), CHANNEL_NAMES[o.channel], o.customerName, o.email, o.phone,
+          s.payment.replace("_", " "), s.fulfilment, s.itemCount, o.currency,
+          money(o.subtotal), money(o.shippingCost), money(o.discount), s.total, money(o.refundedTotal), o.paymentMethod, o.tags.join(", "), o.archivedAt ? "Yes" : "No",
+        ];
+      }),
+    ]);
+    await audit({ action: "ORDERS_EXPORTED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { rows: rows.length } });
+    return new StreamableFile(Buffer.from(csv, "utf8"), { type: "text/csv; charset=utf-8", disposition: `attachment; filename="orders-${new Date().toISOString().slice(0, 10)}.csv"` });
+  }
+
+  /**
+   * What packing slips print: the store's return address and, per order, who gets it and what goes
+   * in the box. No prices. `ids` is comma-separated; orders come back in that order.
+   */
+  @Get("packing-slips")
+  @RequirePermission("orders", "view")
+  async packingSlips(@Query("ids") raw: unknown) {
+    const ids = parse(idsSchema, typeof raw === "string" ? raw.split(",").filter(Boolean) : raw);
+    const [store, rows] = await Promise.all([
+      getStoreSettings(),
+      prisma.order.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true, number: true, createdAt: true, customerName: true, email: true, phone: true, shippingAddress: true, channel: true,
+          items: { orderBy: { sortOrder: "asc" }, select: { title: true, sku: true, optionValues: true, quantity: true } },
+        },
+      }),
+    ]);
+    const byId = new Map(rows.map((o) => [o.id, o]));
+    return {
+      store: {
+        name: store.name,
+        address: [store.addressLine1, store.addressLine2, [store.postalCode, store.city].filter(Boolean).join(" "), store.region].filter(Boolean),
+        /** ISO code; the screen writes out the name. */
+        country: store.country,
+        email: store.contactEmail,
+        phone: store.phone,
+      },
+      orders: ids.flatMap((id) => {
+        const o = byId.get(id);
+        return o ? [{ ...o, channel: CHANNEL_NAMES[o.channel] }] : [];
+      }),
+    };
+  }
+
+  /** Every order tag in use, for suggestions and the tag filter. */
+  @Get("tags")
+  @RequirePermission("orders", "view")
+  tags() {
+    return usedOrderTags();
+  }
+
+  /** Adds tags to several orders; tags they already carry are kept once. */
+  @Post("tags")
+  @HttpCode(200)
+  @RequirePermission("orders", "edit")
+  async addTags(@Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { ids, tags } = parse(z.object({ ids: idsSchema, tags: tagsSchema.refine((t) => t.length > 0, "Enter a tag") }), body);
+    const orders = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, tags: true } });
+    const tooMany = orders.find((o) => merged(o.tags, tags).length > MAX_ORDER_TAGS);
+    if (tooMany) throw new BadRequestException({ code: "TOO_MANY_TAGS", message: `An order can have up to ${MAX_ORDER_TAGS} tags.` });
+    await prisma.$transaction(orders.map((o) => prisma.order.update({ where: { id: o.id }, data: { tags: merged(o.tags, tags), updatedById: me.user.id } })));
+    await audit({ action: "ORDERS_TAGGED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { count: orders.length, tags } });
+    return { updated: orders.length };
+  }
+
+  /** Puts orders away, or brings them back. Nothing else about them changes. */
+  @Post("archive")
+  @HttpCode(200)
+  @RequirePermission("orders", "edit")
+  async archive(@Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { ids, archived } = parse(z.object({ ids: idsSchema, archived: z.boolean() }), body);
+    const { count } = await prisma.order.updateMany({
+      where: { id: { in: ids }, archivedAt: archived ? null : { not: null } },
+      data: { archivedAt: archived ? new Date() : null, updatedById: me.user.id },
+    });
+    await audit({ action: archived ? "ORDERS_ARCHIVED" : "ORDERS_UNARCHIVED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { count } });
+    return { updated: count };
+  }
+
+  /** Archives every order that is paid and delivered: nothing is left to do for them. */
+  @Post("archive-settled")
+  @HttpCode(200)
+  @RequirePermission("orders", "edit")
+  async archiveSettled(@CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { count } = await prisma.order.updateMany({
+      where: { archivedAt: null, payment: "PAID", fulfilment: "DELIVERED" },
+      data: { archivedAt: new Date(), updatedById: me.user.id },
+    });
+    await audit({ action: "ORDERS_ARCHIVED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { count, settled: true } });
+    return { updated: count };
   }
 
   /** What can be put in an order. Separate from the catalog, so taking orders doesn't need catalog access. */
@@ -211,6 +367,21 @@ export class OrdersController {
   }
 
   /** Notes are saved on their own, so adding one never clashes with someone working on the order. */
+  /** Replaces one order's tags. */
+  @Put(":id/tags")
+  @RequirePermission("orders", "edit")
+  async setTags(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { tags, updatedAt } = parse(z.object({ tags: tagsSchema, updatedAt: z.iso.datetime() }), body);
+    const { count } = await prisma.order.updateMany({ where: { id, updatedAt: new Date(updatedAt) }, data: { tags, updatedById: me.user.id } });
+    if (!count) {
+      if (!(await prisma.order.count({ where: { id } }))) throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "This order doesn't exist." });
+      throw new ConflictException({ code: "ORDER_CHANGED", message: "Someone else just changed this order. Reload to see where it is now." });
+    }
+    const order = toDetail(await findOrder(prisma, id));
+    await audit({ action: "ORDER_TAGS_CHANGED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { number: order.number, tags } });
+    return order;
+  }
+
   @Post(":id/notes")
   @RequirePermission("orders", "edit")
   async addNote(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {

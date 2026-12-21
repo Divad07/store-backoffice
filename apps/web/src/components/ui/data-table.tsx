@@ -1,17 +1,16 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronsUpDown, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronsUpDown, Plus, Search, X } from "lucide-react";
 import * as React from "react";
 import type { List } from "@/lib/use-list";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { Input, Select } from "./form";
+import { Input } from "./form";
 import { Menu, MenuItem } from "./menu";
-import { PageButtons } from "./pager";
+import { Pagination } from "./pager";
 import { Skeleton } from "./page";
 
 type Direction = "asc" | "desc";
-const PAGE_SIZES = [25, 50, 100];
 
 export interface Column<T> {
   label: string;
@@ -25,7 +24,8 @@ export interface Column<T> {
   sort?: { by: string; first: Direction; asc: string; desc: string };
 }
 
-export interface View { label: string; filters: Record<string, string> }
+/** `onRemove` marks a view someone saved; it can be deleted while it is the one shown. */
+export interface View { label: string; filters: Record<string, string>; onRemove?: () => void }
 
 interface Props<T extends { id: string }> {
   list: List<T>;
@@ -38,6 +38,8 @@ interface Props<T extends { id: string }> {
   filters: React.ReactNode;
   /** One-click filters for the questions people ask every day. Each sets all of its `filters`. */
   views?: View[];
+  /** Shows a "+" after the views, to save the current search and filters as one. */
+  onAddView?: () => void;
   /** Shown when there is nothing at all, not even without filters. */
   empty: React.ReactNode;
   /**
@@ -57,7 +59,7 @@ export const rowLink = "block truncate font-semibold text-ink after:absolute aft
  * and "Sort" on the right; search and dropdowns open in a row under it, and stay open while they
  * narrow the list. Sortable columns, optional row selection, pages. The server does the work, see useList.
  */
-export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, filters, views, empty, bulkActions, rowLabel }: Props<T>) {
+export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, filters, views, onAddView, empty, bulkActions, rowLabel }: Props<T>) {
   const { data, loading, error, query, setQuery, value, go, filtered, clear } = list;
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set());
@@ -104,8 +106,6 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
   });
   const span = columns.length + (selectable ? 1 : 0);
 
-  const pageSize = Number(value("pageSize")) || PAGE_SIZES[0]!;
-  const from = data ? (data.page - 1) * pageSize + 1 : 0;
   const link = "font-medium text-primary hover:underline";
 
   const sortMenu = sorts.length > 0 && (
@@ -127,7 +127,7 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
     <section className="list-card">
       {views && (
         <div className="flex items-center gap-2 border-b border-line-soft py-1.5 pl-2 pr-[var(--page-x)]">
-          <Views views={views} value={value} onPick={go} />
+          <Views views={views} value={value} onPick={go} onAdd={onAddView} />
           <div className="ml-auto flex shrink-0 gap-1.5">
             {!showSearch && (
               <Button type="button" variant="secondary" size="sm" aria-label="Search and filter" aria-expanded={false} onClick={() => setSearchOpen(true)}>
@@ -158,6 +158,15 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
         </div>
       )}
 
+      {selectable && selected.size > 0 && (
+        <div className="page-x flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft bg-sunken py-1.5 text-sm font-semibold">
+          <span role="status">{selected.size.toLocaleString("en")} selected</span>
+          <div className="ml-2 flex flex-wrap gap-1.5">
+            {bulkActions!(rows.filter((r) => selected.has(r.id)), () => setSelected(new Set()))}
+          </div>
+        </div>
+      )}
+
       {error != null && !data ? (
         // The page's own message says what went wrong.
         <p className="px-4 py-14 text-center text-sm text-muted">Nothing to show.</p>
@@ -171,54 +180,37 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
         <table className="w-full text-sm" aria-busy={loading}>
           {/* Stays in view under the top bar. The line is a shadow because borders don't move with it. */}
           <thead className="sticky top-14 z-10 bg-sunken shadow-[inset_0_-1px_0_var(--color-line-soft)]">
-            {selectable && selected.size > 0 ? (
-              <tr>
+            <tr>
+              {selectable && (
                 <th scope="col" className="w-10 pl-[var(--page-x)]">
-                  <TickBox checked={allTicked} mixed={someTicked} onChange={(on) => tick(rows.map((r) => r.id), on)} label={`Select all ${noun}s on this page`} />
+                  {data && rows.length > 0 && <TickBox checked={allTicked} mixed={someTicked} onChange={(on) => tick(rows.map((r) => r.id), on)} label={`Select all ${noun}s on this page`} />}
                 </th>
-                <th scope="col" colSpan={columns.length} className="h-10 pr-[var(--page-x)] text-left font-medium">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1">
-                    <span className="text-sm text-ink">{selected.size.toLocaleString("en")} selected</span>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
-                    <div className="ml-auto flex flex-wrap gap-2">
-                      {bulkActions!(rows.filter((r) => selected.has(r.id)), () => setSelected(new Set()))}
-                    </div>
-                  </div>
-                </th>
-              </tr>
-            ) : (
-              <tr>
-                {selectable && (
-                  <th scope="col" className="w-10 pl-[var(--page-x)]">
-                    {data && rows.length > 0 && <TickBox checked={false} onChange={(on) => tick(rows.map((r) => r.id), on)} label={`Select all ${noun}s on this page`} />}
+              )}
+              {columns.map((c) => {
+                const active = c.sort?.by === by;
+                const Icon = !active ? ChevronsUpDown : dir === "asc" ? ArrowUp : ArrowDown;
+                return (
+                  <th
+                    key={c.label}
+                    scope="col"
+                    aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : undefined}
+                    className={cn("h-10 whitespace-nowrap px-3 text-left text-xs font-medium text-muted first:pl-[var(--page-x)] last:pr-[var(--page-x)]", c.align === "right" && "text-right", c.className)}
+                  >
+                    {c.sort ? (
+                      <button
+                        type="button"
+                        title={active ? `Sorted: ${c.sort[dir ?? c.sort.first]}` : `Sort: ${c.sort[c.sort.first]}`}
+                        onClick={() => sortBy(c.sort!.by, active ? (dir === "asc" ? "desc" : "asc") : c.sort!.first)}
+                        className={cn("group inline-flex h-7 items-center gap-1 rounded hover:text-ink", c.align === "right" && "flex-row-reverse", active && "text-ink")}
+                      >
+                        {c.label}
+                        <Icon className={cn("size-3 shrink-0", !active && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100")} aria-hidden />
+                      </button>
+                    ) : c.label}
                   </th>
-                )}
-                {columns.map((c) => {
-                  const active = c.sort?.by === by;
-                  const Icon = !active ? ChevronsUpDown : dir === "asc" ? ArrowUp : ArrowDown;
-                  return (
-                    <th
-                      key={c.label}
-                      scope="col"
-                      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : undefined}
-                      className={cn("h-10 whitespace-nowrap px-3 text-left text-xs font-medium text-muted first:pl-[var(--page-x)] last:pr-[var(--page-x)]", c.align === "right" && "text-right", c.className)}
-                    >
-                      {c.sort ? (
-                        <button
-                          type="button"
-                          title={active ? `Sorted: ${c.sort[dir ?? c.sort.first]}` : `Sort: ${c.sort[c.sort.first]}`}
-                          onClick={() => sortBy(c.sort!.by, active ? (dir === "asc" ? "desc" : "asc") : c.sort!.first)}
-                          className={cn("group inline-flex h-7 items-center gap-1 rounded hover:text-ink", c.align === "right" && "flex-row-reverse", active && "text-ink")}
-                        >
-                          {c.label}
-                          <Icon className={cn("size-3 shrink-0", !active && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100")} aria-hidden />
-                        </button>
-                      ) : c.label}
-                    </th>
-                  );
-                })}
-              </tr>
-            )}
+                );
+              })}
+            </tr>
           </thead>
           <tbody className={cn("divide-y divide-line-soft transition-opacity", loading && data && "opacity-50")}>
             {!data && Array.from({ length: 10 }, (_, i) => (
@@ -244,18 +236,7 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
       )}
 
       {data && data.items.length > 0 && (
-        <div className="page-x flex flex-wrap items-center justify-between gap-3 border-t border-line-soft py-2 text-note">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-muted">
-            <span role="status">{from.toLocaleString("en")}–{(from + data.items.length - 1).toLocaleString("en")} of {data.total.toLocaleString("en")} {data.total === 1 ? noun : `${noun}s`}</span>
-            <label className="flex items-center gap-2">
-              Rows per page
-              <Select value={pageSize} onChange={(e) => go({ pageSize: Number(e.target.value) === PAGE_SIZES[0] ? "" : e.target.value })} className="h-8 w-auto text-note">
-                {[...new Set([...PAGE_SIZES, pageSize])].map((n) => <option key={n} value={n}>{n}</option>)}
-              </Select>
-            </label>
-          </div>
-          <PageButtons page={data.page} pages={data.pages} onPage={(page) => go({ page: String(page) })} />
-        </div>
+        <Pagination className="page-x" page={data.page} pages={data.pages} total={data.total} shown={data.items.length} noun={noun} onPage={(page) => go({ page: String(page) })} />
       )}
     </section>
   );
@@ -277,25 +258,38 @@ function TickBox({ checked, mixed, onChange, label }: { checked: boolean; mixed?
 }
 
 /** The view is the one whose filters are all in the address, so a dropdown can also lead to it. */
-function Views({ views, value, onPick }: { views: View[]; value: (name: string) => string; onPick: (filters: Record<string, string>) => void }) {
+function Views({ views, value, onPick, onAdd }: { views: View[]; value: (name: string) => string; onPick: (filters: Record<string, string>) => void; onAdd?: () => void }) {
   const names = [...new Set(views.flatMap((v) => Object.keys(v.filters)))];
+  // Only the first view that matches is shown as current, in case two saved ones are the same.
+  const current = views.findIndex((v) => names.every((n) => value(n) === (v.filters[n] ?? "")));
   return (
-    <div role="group" aria-label="Views" className="flex min-w-0 gap-0.5 overflow-x-auto">
-      {views.map((v) => {
+    <div role="group" aria-label="Views" className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+      {views.map((v, i) => {
         const all = Object.fromEntries(names.map((n) => [n, v.filters[n] ?? ""]));
-        const active = names.every((n) => value(n) === all[n]);
+        const active = i === current;
         return (
-          <button
-            key={v.label}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onPick(all)}
-            className={cn("h-8 shrink-0 whitespace-nowrap rounded-control px-3 text-sm", active ? "bg-line font-semibold text-ink" : "font-medium text-muted hover:bg-sunken hover:text-ink")}
-          >
-            {v.label}
-          </button>
+          <span key={`${v.label} ${i}`} className={cn("flex h-8 shrink-0 items-center rounded-control", active ? "bg-line" : "hover:bg-sunken")}>
+            <button
+              type="button"
+              aria-pressed={active}
+              onClick={() => onPick(all)}
+              className={cn("h-8 whitespace-nowrap rounded-control px-3 text-sm", active ? "font-semibold text-ink" : "font-medium text-muted hover:text-ink", active && v.onRemove && "pr-1")}
+            >
+              {v.label}
+            </button>
+            {active && v.onRemove && (
+              <button type="button" onClick={v.onRemove} aria-label={`Delete view ${v.label}`} title="Delete this view" className="mr-1 grid size-6 place-items-center rounded text-muted hover:bg-line-strong/40 hover:text-ink">
+                <X className="size-3.5" aria-hidden />
+              </button>
+            )}
+          </span>
         );
       })}
+      {onAdd && (
+        <button type="button" onClick={onAdd} aria-label="Save as a view" title="Save the current search and filters as a view" className="grid size-8 shrink-0 place-items-center rounded-control text-muted hover:bg-sunken hover:text-ink">
+          <Plus className="size-4" aria-hidden />
+        </button>
+      )}
     </div>
   );
 }

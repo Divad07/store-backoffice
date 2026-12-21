@@ -27,10 +27,21 @@ const money = (digits: number, label: string) =>
     .transform((v) => new Prisma.Decimal(v));
 const moneyOrZero = (digits: number, label: string) => z.preprocess((v) => (v === "" || v == null ? "0" : v), money(digits, label));
 
+export const CHANNELS = ["ONLINE_STORE", "INSTAGRAM", "PHONE", "IN_PERSON"] as const;
+/** Lower or upper case, as the screens send the lower-case names the API answers with. */
+export const channelSchema = z.preprocess((v) => (typeof v === "string" ? v.toUpperCase() : v), z.enum(CHANNELS, "Choose where the order came from"));
+
+export const MAX_ORDER_TAGS = 20;
+export const tagsSchema = z
+  .array(z.string("Enter a tag").trim().min(1, "Enter a tag").max(40, "Use 40 characters or fewer for a tag"))
+  .max(MAX_ORDER_TAGS, `An order can have up to ${MAX_ORDER_TAGS} tags`)
+  .transform((tags) => tags.filter((t, i) => tags.findIndex((other) => other.toLowerCase() === t.toLowerCase()) === i));
+
 export function orderSchema(digits: number) {
   return z
     .object({
       customerId: z.string().nullish(),
+      channel: channelSchema.default("ONLINE_STORE"),
       ...contactFields,
       /** Null = picked up, nothing to send. */
       shippingAddress: z.object(addressFields).nullable(),
@@ -84,14 +95,21 @@ export const toNote = (n: FullOrder["notes"][number]) => ({ id: n.id, text: n.te
 const lower = <T extends string>(value: T) => value.toLowerCase() as Lowercase<T>;
 
 export const summarySelect = {
-  id: true, number: true, customerName: true, email: true, phone: true, currency: true, total: true, payment: true, fulfilment: true, createdAt: true,
+  id: true, number: true, customerName: true, email: true, phone: true, currency: true, total: true, payment: true, fulfilment: true, createdAt: true, updatedAt: true,
+  shippingAddress: true, channel: true, tags: true, archivedAt: true,
+  items: { select: { quantity: true } },
 } satisfies Prisma.OrderSelect;
 
-export const toSummary = (o: Prisma.OrderGetPayload<{ select: typeof summarySelect }>) => ({
+export const toSummary = ({ items, shippingAddress, ...o }: Prisma.OrderGetPayload<{ select: typeof summarySelect }>) => ({
   ...o,
   total: moneyText(o.total, digitsOf(o.currency)),
   payment: lower(o.payment),
   fulfilment: lower(o.fulfilment),
+  channel: lower(o.channel),
+  /** Units in the order, not lines. */
+  itemCount: items.reduce((n, i) => n + i.quantity, 0),
+  /** Collected in person, so there is nothing to ship. */
+  pickup: shippingAddress === null,
 });
 
 export function toDetail(o: FullOrder) {
@@ -122,6 +140,11 @@ export function toDetail(o: FullOrder) {
     deliveredAt: o.deliveredAt,
     returnedAt: o.returnedAt,
     cancelledAt: o.cancelledAt,
+    channel: lower(o.channel),
+    tags: o.tags,
+    archivedAt: o.archivedAt,
+    itemCount: o.items.reduce((n, i) => n + i.quantity, 0),
+    pickup: o.shippingAddress === null,
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     /** Whose code was used. `code` is null once that affiliate was deleted. */
@@ -139,6 +162,12 @@ export function toDetail(o: FullOrder) {
     refunds: o.refunds.map((r) => ({ id: r.id, amount: text(r.amount), reason: r.reason, by: r.createdBy?.name ?? null, createdAt: r.createdAt })),
     notes: o.notes.map(toNote),
   };
+}
+
+/** Every order tag in use, with how many orders carry it. */
+export function usedOrderTags(tx: Prisma.TransactionClient = prisma) {
+  return tx.$queryRaw<{ tag: string; count: number }[]>`
+    SELECT tag, COUNT(*)::int AS count FROM "order", unnest(tags) AS tag GROUP BY tag ORDER BY lower(tag), tag`;
 }
 
 // ---------- Placing an order ----------
@@ -189,6 +218,7 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
   const order = await tx.order.create({
     data: {
       customerId: customer?.id ?? null,
+      channel: input.channel,
       customerName: input.name,
       email: input.email,
       phone: input.phone,

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Input, Select } from "@/components/ui/form";
 import { EmptyState, Skeleton } from "@/components/ui/page";
-import { Pager } from "@/components/ui/pager";
+import { PAGE_SIZE, Pagination } from "@/components/ui/pager";
 import { api } from "@/lib/api";
 import { contentError, isScheduled, mediaThumbUrl, type PostPage, type PostSummary } from "@/lib/content";
 import { canView } from "@/lib/permissions";
@@ -58,7 +58,7 @@ export function PostList() {
     // A slow answer to an earlier filter must not replace a newer one.
     const request = ++latest.current;
     const from = new URLSearchParams(key);
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ pageSize: String(PAGE_SIZE) });
     for (const f of FILTERS) if (from.get(f)) params.set(f, from.get(f)!);
     setLoading(true);
     try {
@@ -202,7 +202,7 @@ export function PostList() {
           </table>
         )}
 
-        {data && data.total > 0 && <div className="page-x border-t border-line py-2.5"><Pager data={data} noun="post" onPage={(page) => go({ page: String(page) })} /></div>}
+        {data && data.total > 0 && <Pagination className="page-x" page={data.page} pages={data.pages} total={data.total} shown={data.items.length} noun="post" onPage={(page) => go({ page: String(page) })} />}
       </section>
     </div>
   );

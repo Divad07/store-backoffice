@@ -64,6 +64,11 @@ export type AuditAction =
   | "CUSTOMER_UNSUBSCRIBED"
   // Order entries hold the number and amounts, never who bought.
   | "ORDER_CREATED"
+  | "ORDERS_EXPORTED"
+  | "ORDERS_ARCHIVED"
+  | "ORDERS_UNARCHIVED"
+  | "ORDERS_TAGGED"
+  | "ORDER_TAGS_CHANGED"
   | "ORDER_PAID"
   | "ORDER_REFUNDED"
   | "ORDER_SHIPPED"

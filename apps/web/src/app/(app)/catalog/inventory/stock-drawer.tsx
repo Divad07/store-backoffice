@@ -7,7 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Field, Input, Select } from "@/components/ui/form";
 import { Segmented, Skeleton } from "@/components/ui/page";
-import { Pager } from "@/components/ui/pager";
+import { LoadMore } from "@/components/ui/pager";
 import { api, ApiError } from "@/lib/api";
 import { catalogError } from "@/lib/catalog";
 import { REASONS, signed, type InventoryItem, type StockMovement } from "@/lib/inventory";
@@ -39,8 +39,18 @@ export function StockDrawer({ start, canEdit, seesOrders, onClose, onChanged }: 
   const [history, setHistory] = useState<ListPage<StockMovement> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  /** Page 1 starts again from the newest change; later pages add older ones underneath. */
   const loadHistory = useCallback((page: number) => {
-    api<ListPage<StockMovement>>(`/catalog/inventory/${start.id}/history?page=${page}`).then(setHistory).catch((e: Error) => setError(e.message));
+    if (page > 1) setLoadingOlder(true);
+    api<ListPage<StockMovement>>(`/catalog/inventory/${start.id}/history?page=${page}`)
+      .then((next) => setHistory((shown) => {
+        if (page === 1 || !shown) return next;
+        const seen = new Set(shown.items.map((m) => m.id));
+        return { ...next, items: [...shown.items, ...next.items.filter((m) => !seen.has(m.id))] };
+      }))
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoadingOlder(false));
   }, [start.id]);
   const loadItem = useCallback(() => {
     api<InventoryItem>(`/catalog/inventory/${start.id}`).then(setItem).catch((e: Error) => setError(e.message));
@@ -107,7 +117,7 @@ export function StockDrawer({ start, canEdit, seesOrders, onClose, onChanged }: 
                   </li>
                 ))}
               </ul>
-              <Pager data={history} noun="change" onPage={loadHistory} />
+              <LoadMore className="border-t-0" shown={history.items.length} total={history.total} noun="change" loading={loadingOlder} onMore={() => loadHistory(history.page + 1)} label="Show older" />
             </>
           )}
         </section>

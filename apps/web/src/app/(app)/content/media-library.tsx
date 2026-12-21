@@ -10,7 +10,7 @@ import { useConfirm, useToast } from "@/components/ui/feedback";
 import { Alert, Input, Select } from "@/components/ui/form";
 import { EmptyState, Segmented, Skeleton } from "@/components/ui/page";
 import { Panel } from "@/components/ui/panel";
-import { Pager } from "@/components/ui/pager";
+import { LoadMore } from "@/components/ui/pager";
 import { api } from "@/lib/api";
 import { contentError, mediaThumbUrl, type MediaPage } from "@/lib/content";
 import { canView } from "@/lib/permissions";
@@ -20,7 +20,7 @@ import { FilterChips, PageCheckbox } from "./list-tools";
 import { formatBytes, MediaDetails } from "./media-details";
 import { IMAGE_TYPES, useMediaUpload } from "./use-media-upload";
 
-const FILTERS = ["q", "show", "sort", "page"] as const;
+const FILTERS = ["q", "show", "sort"] as const;
 type Filter = (typeof FILTERS)[number];
 type Item = MediaPage["items"][number];
 type View = "grid" | "list";
@@ -46,6 +46,7 @@ export function MediaLibrary() {
 
   const [data, setData] = useState<MediaPage | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [query, setQuery] = useState(value("q"));
   const [view, setView] = useState<View>("grid");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -58,10 +59,9 @@ export function MediaLibrary() {
 
   const go = useCallback((changes: Partial<Record<Filter, string>>) => {
     const next = new URLSearchParams(key);
-    if (!("page" in changes)) next.delete("page");
+    next.delete("page"); // Old links: the grid now loads more in place.
     for (const [f, v] of Object.entries(changes)) if (v) next.set(f, v); else next.delete(f);
     router.push(next.size ? `/content/media?${next}` : "/content/media", { scroll: false });
-    if ("page" in changes) window.scrollTo({ top: 0 });
   }, [key, router]);
 
   const load = useCallback(async () => {
@@ -74,14 +74,32 @@ export function MediaLibrary() {
     try {
       const next = await api<MediaPage>(`/content/media?${params}`);
       if (request !== latest.current) return;
-      // Deleting everything on the last page leaves it empty: go to the new last page.
-      if (next.page > next.pages) return go({ page: String(next.pages) });
       setData(next);
     } catch (err) {
       if (request === latest.current) setError(contentError(err, "The images couldn't load. Try again."));
     }
     if (request === latest.current) setLoading(false);
-  }, [key, go]);
+  }, [key]);
+
+  /** The next batch, added under the images already shown. */
+  const loadMore = useCallback(async () => {
+    if (!data) return;
+    const request = ++latest.current;
+    const from = new URLSearchParams(key);
+    const params = new URLSearchParams({ pageSize: PAGE_SIZE, page: String(data.page + 1) });
+    for (const f of FILTERS) if (from.get(f)) params.set(f, from.get(f)!);
+    setLoadingMore(true);
+    try {
+      const next = await api<MediaPage>(`/content/media?${params}`);
+      if (request !== latest.current) return;
+      // An image uploaded meanwhile shifts the pages; don't show one twice.
+      const seen = new Set(data.items.map((m) => m.id));
+      setData({ ...next, items: [...data.items, ...next.items.filter((m) => !seen.has(m.id))] });
+    } catch (err) {
+      if (request === latest.current) setError(contentError(err, "More images couldn't load. Try again."));
+    }
+    setLoadingMore(false);
+  }, [data, key]);
 
   useEffect(() => {
     if (allowed) void load();
@@ -267,7 +285,7 @@ export function MediaLibrary() {
             ))}
           </div>
 
-          {data && data.total > 0 && <div className="border-t border-line px-4 py-2.5"><Pager data={data} noun="image" onPage={(page) => go({ page: String(page) })} /></div>}
+          {data && data.total > 0 && <LoadMore className="px-4" shown={data.items.length} total={data.total} noun="image" loading={loadingMore} onMore={() => void loadMore()} label="Load more images" />}
 
           {dragging && (
             <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-panel border-2 border-dashed border-primary bg-primary-tint/90">

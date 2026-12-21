@@ -1,39 +1,67 @@
 "use client";
 
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "./button";
 
-/** First, last and the pages around the current one; null is a gap. */
-function pageNumbers(page: number, pages: number): (number | null)[] {
-  const shown = [1, page - 1, page, page + 1, pages].filter((n, i, all) => n >= 1 && n <= pages && all.indexOf(n) === i).sort((a, b) => a - b);
-  return shown.flatMap((n, i) => (i && n - shown[i - 1]! > 1 ? [null, n] : [n]));
-}
+/** Rows per page on every table. Fixed, so lists look and behave the same everywhere. */
+export const PAGE_SIZE = 50;
 
-export function PageButtons({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) {
-  if (pages <= 1) return null;
-  const button = "h-7 min-w-7 rounded-control px-2 text-sm font-medium text-ink hover:bg-line-soft disabled:pointer-events-none disabled:text-faint";
+const plural = (n: number, noun: string) => `${n.toLocaleString("en")} ${n === 1 ? noun : `${noun}s`}`;
+
+/**
+ * The foot of a table: "1–50 of 312 orders" and previous / next. The arrows are left out when one
+ * page holds everything. No page numbers: people narrow a list with search and filters instead of
+ * jumping to page 17, and previous / next keeps the door open to cursor paging on big tables.
+ */
+export function Pagination({ page, pages, total, shown, noun, pageSize = PAGE_SIZE, onPage, className }: {
+  page: number;
+  pages: number;
+  total: number;
+  /** Rows on this page. */
+  shown: number;
+  noun: string;
+  pageSize?: number;
+  onPage: (page: number) => void;
+  className?: string;
+}) {
+  if (!total) return null;
+  const from = (page - 1) * pageSize + 1;
+  const arrow = "grid size-7 place-items-center rounded-control text-ink hover:bg-line-soft disabled:pointer-events-none disabled:text-faint";
   return (
-    <nav aria-label="Pages of the list" className="flex items-center gap-0.5">
-      <button type="button" className={button} disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
-      {pageNumbers(page, pages).map((n, i) =>
-        n === null ? (
-          <span key={`gap-${i}`} className="text-muted max-sm:hidden">…</span>
-        ) : (
-          <button key={n} type="button" aria-label={`Page ${n}`} aria-current={n === page ? "page" : undefined} className={cn(button, "max-sm:hidden", n === page && "bg-line font-semibold")} onClick={() => onPage(n)}>{n}</button>
-        ),
+    <div className={cn("flex min-h-11 items-center justify-between gap-3 border-t border-line-soft text-note", className)}>
+      <span className="text-muted" role="status">
+        {pages > 1 ? `${from.toLocaleString("en")}–${(from + shown - 1).toLocaleString("en")} of ${plural(total, noun)}` : plural(total, noun)}
+      </span>
+      {pages > 1 && (
+        <nav aria-label="Pages" className="flex items-center gap-1">
+          <button type="button" className={arrow} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page" title="Previous page">
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <button type="button" className={arrow} disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page" title="Next page">
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        </nav>
       )}
-      <button type="button" className={button} disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
-    </nav>
+    </div>
   );
 }
 
-export function Pager({ data, noun, onPage }: { data: { total: number; page: number; pages: number }; noun: string; onPage: (page: number) => void }) {
-  if (!data.total) return null;
+/** The foot of a list you browse by eye, such as an image grid: how many are shown, and a button for the next batch. */
+export function LoadMore({ shown, total, noun, loading, onMore, label = "Load more", className }: {
+  shown: number;
+  total: number;
+  noun: string;
+  loading?: boolean;
+  onMore: () => void;
+  label?: string;
+  className?: string;
+}) {
+  if (!total) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 text-note">
-      <span className="text-muted">
-        {data.total.toLocaleString("en")} {data.total === 1 ? noun : `${noun}s`}{data.pages > 1 && `, page ${data.page} of ${data.pages}`}
-      </span>
-      <PageButtons page={data.page} pages={data.pages} onPage={onPage} />
+    <div className={cn("flex min-h-11 flex-wrap items-center justify-between gap-3 border-t border-line-soft text-note", className)}>
+      <span className="text-muted" role="status">{shown < total ? `${shown.toLocaleString("en")} of ${plural(total, noun)}` : plural(total, noun)}</span>
+      {shown < total && <Button type="button" variant="secondary" size="sm" loading={loading} onClick={onMore}>{label}</Button>}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert, Input } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/page";
-import { Pager } from "@/components/ui/pager";
+import { LoadMore } from "@/components/ui/pager";
 import { api } from "@/lib/api";
 import { contentError, mediaThumbUrl, mediaUrl, type Media, type MediaPage } from "@/lib/content";
 import { cn } from "@/lib/utils";
@@ -39,6 +39,7 @@ export function MediaPicker({ selectedId, onPick, onClose }: { selectedId: strin
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState({ q: "", page: 1 });
   const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const { upload, progress, problems } = useMediaUpload((uploaded) => {
     if (uploaded.length === 1) return onPick(uploaded[0]!);
     setQuery("");
@@ -51,10 +52,17 @@ export function MediaPicker({ selectedId, onPick, onClose }: { selectedId: strin
     const params = new URLSearchParams({ page: String(filter.page), ...(filter.q ? { q: filter.q } : {}) });
     try {
       const next = await api<MediaPage>(`/content/media?${params}`);
-      if (request === latest.current) setData(next);
+      if (request !== latest.current) return;
+      // Later batches go under the images already shown, without showing one twice.
+      setData((shown) => {
+        if (filter.page === 1 || !shown) return next;
+        const seen = new Set(shown.items.map((m) => m.id));
+        return { ...next, items: [...shown.items, ...next.items.filter((m) => !seen.has(m.id))] };
+      });
     } catch (err) {
       if (request === latest.current) setError(contentError(err, "The images couldn't load. Try again."));
     }
+    if (request === latest.current) setLoadingMore(false);
   }, [filter]);
   useEffect(() => void load(), [load]);
 
@@ -102,7 +110,7 @@ export function MediaPicker({ selectedId, onPick, onClose }: { selectedId: strin
             ))}
           </ul>
         )}
-        {data && <Pager data={data} noun="image" onPage={(page) => setFilter((f) => ({ ...f, page }))} />}
+        {data && <LoadMore shown={data.items.length} total={data.total} noun="image" loading={loadingMore} onMore={() => { setLoadingMore(true); setFilter((f) => ({ ...f, page: (data.page ?? f.page) + 1 })); }} label="Load more images" />}
       </div>
     </Dialog>
   );

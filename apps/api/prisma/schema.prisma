@@ -57,6 +57,7 @@ model User {
   affiliatePayouts  AffiliatePayout[]
   campaigns         Campaign[]
   marketingConsents MarketingConsent[]
+  savedViews        SavedView[]
 
   @@map("user")
 }
@@ -602,6 +603,14 @@ enum OrderPayment {
 }
 
 // Where the goods are. Money is separate, in OrderPayment: an order can ship before it is paid (cash on delivery).
+// Where the order came from. A fixed list, so reports group the same way everywhere.
+enum OrderChannel {
+  ONLINE_STORE
+  INSTAGRAM
+  PHONE
+  IN_PERSON
+}
+
 enum OrderFulfilment {
   UNFULFILLED
   SHIPPED
@@ -644,6 +653,11 @@ model Order {
   deliveredAt     DateTime?
   returnedAt      DateTime?
   cancelledAt     DateTime?
+  channel         OrderChannel    @default(ONLINE_STORE)
+  // Free text, e.g. "Gift" or "Wholesale"; the screen suggests the ones already used.
+  tags            String[]        @default([])
+  // Out of the everyday list once it is settled. Nothing else changes; it can be brought back.
+  archivedAt      DateTime?
   createdAt       DateTime        @default(now())
   // Also used to refuse an action on an order someone else just changed.
   updatedAt       DateTime        @updatedAt
@@ -660,6 +674,7 @@ model Order {
   @@index([email])
   @@index([createdAt])
   @@index([paidAt])
+  @@index([archivedAt])
   @@map("order")
 }
 
@@ -941,4 +956,20 @@ model AffiliatePayout {
   @@index([affiliateId])
   @@index([createdById])
   @@map("affiliate_payout")
+}
+
+// A list's search and filters saved as a tab, e.g. "Instagram, not paid". Each person sees only their own.
+model SavedView {
+  id        String   @id @default(cuid())
+  staffId   String
+  staff     User     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  // The list it belongs to, e.g. "orders".
+  list      String
+  name      String
+  // The list's address parameters, e.g. { "channel": "instagram", "payment": "pending" }.
+  filters   Json
+  createdAt DateTime @default(now())
+
+  @@index([staffId, list])
+  @@map("saved_view")
 }
