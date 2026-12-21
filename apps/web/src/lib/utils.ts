@@ -37,6 +37,13 @@ export function formatWhen(value: string | Date) {
   return `${day} at ${time}`;
 }
 
+/** "December 15, 2026 at 9:41 am", for the line under a record's title. */
+export function formatPlaced(value: string | Date) {
+  const d = new Date(value);
+  const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long" }).format(d);
+  return `${day} at ${new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true }).format(d)}`;
+}
+
 export function timeAgo(value: string | Date) {
   const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60_000);
   if (minutes < 1) return "just now";

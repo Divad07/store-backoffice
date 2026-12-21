@@ -28,8 +28,15 @@ const schema = z
     country: optional(2).transform((v) => v?.toUpperCase() ?? null).refine((v) => v === null || isCountry(v), "Choose a country from the list"),
     currency: z.string().trim().toUpperCase().refine(isCurrency, "Choose a currency from the list"),
     timezone: z.string().trim().refine(isTimezone, "Choose a time zone from the list"),
+    shipsFrom: optional(80),
+    taxName: optional(20),
+    taxRate: optional(6)
+      .refine((v) => v === null || (/^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) <= 100), "Enter the tax rate as a percentage from 0 to 100, with up to 2 decimals")
+      // "17.00" is the same rate as "17"; 0 is no tax.
+      .transform((v) => (v && Number(v) ? String(Number(v)) : null)),
   })
-  .strict();
+  .strict()
+  .transform((s) => ({ ...s, taxName: s.taxRate ? s.taxName ?? "Tax" : null }));
 
 /** Store details: name, contact, address, currency and time zone. Owner only (Settings). */
 @Controller("store-settings")

@@ -29,6 +29,7 @@ export class MeController {
       requireTwoFactor: config.REQUIRE_2FA,
       storeName: (await getStoreSettings()).name,
       currency: (await getStoreSettings()).currency,
+      shipsFrom: (await getStoreSettings()).shipsFrom,
     };
   }
 

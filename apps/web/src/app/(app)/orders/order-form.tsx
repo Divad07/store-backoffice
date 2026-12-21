@@ -17,13 +17,13 @@ import { CHANNELS, orderError, type AffiliateCode, type Channel, type Order, typ
 import { canView } from "@/lib/permissions";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { cn } from "@/lib/utils";
-import { AddressFields, emptyAddress, toDraft } from "../customers/addresses-editor";
+import { AddressFields, emptyAddress, toDraft, toJson, type AddressDraft } from "../customers/addresses-editor";
 
 interface Line extends OrderProduct { quantity: string }
 
-const nameOf = (p: OrderProduct) => [p.title, p.optionValues.join(" / ")].filter(Boolean).join(", ");
+export const nameOf = (p: Pick<OrderProduct, "title" | "optionValues">) => [p.title, p.optionValues.join(" / ")].filter(Boolean).join(", ");
 /** Reads an amount being typed; null if it isn't a number yet. */
-const amount = (text: string) => (text.trim() === "" ? 0 : /^\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : null);
+export const amount = (text: string) => (text.trim() === "" ? 0 : /^\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : null);
 
 /** A percentage of an amount, rounded to the currency's smallest coin the way the API does it. */
 function percentOf(value: number, rate: string, currency: string): number {
@@ -32,7 +32,7 @@ function percentOf(value: number, rate: string, currency: string): number {
 }
 
 /** Search as you type; only the answer to the latest text is kept. */
-function useResults<T>(path: string | null): { results: T | null; error: string | null } {
+export function useResults<T>(path: string | null): { results: T | null; error: string | null } {
   const [state, setState] = useState<{ results: T | null; error: string | null }>({ results: null, error: null });
   useEffect(() => {
     if (!path) return setState({ results: null, error: null });
@@ -59,6 +59,9 @@ export function OrderForm() {
   const [deliver, setDeliver] = useState(true);
   const [channel, setChannel] = useState<Channel>("online_store");
   const [address, setAddress] = useState(emptyAddress);
+  /** Null = same as the shipping address. */
+  const [billing, setBilling] = useState<AddressDraft | null>(null);
+  const [shippingMethod, setShippingMethod] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [shippingCost, setShippingCost] = useState("");
   const [discount, setDiscount] = useState("");
@@ -131,6 +134,7 @@ export function OrderForm() {
     if (deliver && !address.line1.trim()) return "Enter the street address, or choose that the customer picks it up.";
     if (deliver && !address.city.trim()) return "Enter the city.";
     if (deliver && !address.country) return "Choose the country.";
+    if (billing && (!billing.line1.trim() || !billing.city.trim() || !billing.country)) return "Enter the street, city and country of the billing address.";
     if (total === null) return "Enter the shipping cost and discount as plain numbers.";
     if (affiliateText.trim()) return `Press Apply to use the affiliate code ${affiliateText.trim()}, or clear it.`;
     if (total < 0) return "The discount is more than the order costs.";
@@ -144,14 +148,15 @@ export function OrderForm() {
     if (problem) return fail(problem);
     setBusy(true);
     try {
-      const { key: _key, id: _id, ...shippingAddress } = address;
       const order = await api<Order>("/orders", {
         method: "POST",
         json: {
           customerId,
           channel,
           ...contact,
-          shippingAddress: deliver ? shippingAddress : null,
+          shippingAddress: deliver ? toJson(address) : null,
+          billingAddress: billing && toJson(billing),
+          shippingMethod: deliver ? shippingMethod : null,
           items: lines.map((l) => ({ variantId: l.variantId, quantity: quantityOf(l), unitPrice: l.price })),
           shippingCost,
           discount,
@@ -286,6 +291,8 @@ export function OrderForm() {
                 <label className="flex items-center gap-2"><input type="radio" name="delivery" checked={!deliver} onChange={() => setDeliver(false)} />Customer picks it up</label>
               </fieldset>
               {deliver && <AddressFields address={address} onChange={(patch) => setAddress({ ...address, ...patch })} />}
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={billing !== null} onChange={(e) => setBilling(e.target.checked ? emptyAddress(address.country) : null)} />{deliver ? "Use a different billing address" : "Add a billing address"}</label>
+              {billing && <AddressFields address={billing} onChange={(patch) => setBilling({ ...billing, ...patch })} />}
             </div>
           </Panel>
         </div>
@@ -298,6 +305,7 @@ export function OrderForm() {
                 {Object.entries(CHANNELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
               </Select>
             </Field>
+            {deliver && <Field label="Shipping method" htmlFor="shippingMethod" optional><Input id="shippingMethod" maxLength={80} autoComplete="off" placeholder="Courier (2–3 days)" value={shippingMethod} onChange={(e) => setShippingMethod(e.target.value)} /></Field>}
             <Field label="Shipping cost" htmlFor="shippingCost"><Input id="shippingCost" inputMode="decimal" placeholder="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></Field>
             <Field label="Discount" htmlFor="discount" hint="An amount to take off, not a percentage."><Input id="discount" inputMode="decimal" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
             <AffiliateField value={affiliate} onChange={(a) => { setAffiliate(a); setError(null); }} code={affiliateText} onCode={setAffiliateText} />

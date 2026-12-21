@@ -215,6 +215,11 @@ model StoreSettings {
   currency     String   @default("USD")
   // IANA time zone, e.g. "Asia/Manila". Used for "today" on the dashboard and in reports.
   timezone     String   @default("UTC")
+  // Shown on orders as where they ship from, e.g. "Main warehouse".
+  shipsFrom    String?
+  // Tax that is already in the prices, e.g. "VAT" and 17 (percent). Null = orders show no tax.
+  taxName      String?
+  taxRate      Decimal? @db.Decimal(5, 2)
   updatedAt    DateTime @updatedAt
   updatedById  String?
 
@@ -303,6 +308,8 @@ enum StockReason {
   ORDER_PLACED
   ORDER_CANCELLED
   ORDER_RETURNED
+  // Products were added to an order or taken out of it.
+  ORDER_CHANGED
   IMPORTED
   RECEIVED
   DAMAGED
@@ -633,6 +640,10 @@ model Order {
   phone           String?
   // { recipient, line1, line2, city, region, postalCode, country }. Null = picked up, nothing to send.
   shippingAddress Json?
+  // The same fields. Null = same as the shipping address.
+  billingAddress  Json?
+  // Free text, e.g. "Courier (2-3 days)".
+  shippingMethod  String?
   // ISO 4217, the store currency when the order was placed.
   currency        String
   subtotal        Decimal         @db.Decimal(14, 3)
@@ -640,6 +651,10 @@ model Order {
   discount        Decimal         @default(0) @db.Decimal(14, 3)
   // subtotal + shippingCost - discount
   total           Decimal         @db.Decimal(14, 3)
+  // The tax included in the total, as the store had it when the order was placed. Null = none was set.
+  taxName         String?
+  taxRate         Decimal?        @db.Decimal(5, 2)
+  taxAmount       Decimal?        @db.Decimal(14, 3)
   // The sum of refunds.
   refundedTotal   Decimal         @default(0) @db.Decimal(14, 3)
   payment         OrderPayment    @default(PENDING)
@@ -647,6 +662,9 @@ model Order {
   paymentMethod   String?
   paidAt          DateTime?
   fulfilment      OrderFulfilment @default(UNFULFILLED)
+  // Set while the order is on hold: it can't be shipped or picked up until it is released.
+  heldAt          DateTime?
+  holdReason      String?
   carrier         String?
   trackingNumber  String?
   shippedAt       DateTime?
@@ -656,6 +674,8 @@ model Order {
   channel         OrderChannel    @default(ONLINE_STORE)
   // Free text, e.g. "Gift" or "Wholesale"; the screen suggests the ones already used.
   tags            String[]        @default([])
+  // What staff should know while handling the order, e.g. "Gift wrap the mug". Staff only.
+  note            String?
   // Out of the everyday list once it is settled. Nothing else changes; it can be brought back.
   archivedAt      DateTime?
   createdAt       DateTime        @default(now())

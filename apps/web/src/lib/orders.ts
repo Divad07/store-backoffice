@@ -49,12 +49,20 @@ export interface OrderSummary {
   tags: string[];
   /** Set while the order is archived: out of the everyday list. */
   archivedAt: string | null;
+  /** Set while the order is on hold: it can't be fulfilled until it is released. */
+  heldAt: string | null;
 }
 
 export interface Order extends OrderSummary {
   customerId: string | null;
   /** Null = picked up. */
   shippingAddress: Address | null;
+  /** Null = same as the shipping address. */
+  billingAddress: Address | null;
+  shippingMethod: string | null;
+  holdReason: string | null;
+  /** Already in the total. Null = the store had no tax set when the order was placed. */
+  tax: { name: string; rate: string; amount: string } | null;
   subtotal: string;
   shippingCost: string;
   discount: string;
@@ -70,9 +78,11 @@ export interface Order extends OrderSummary {
   returnedAt: string | null;
   cancelledAt: string | null;
   updatedAt: string;
+  /** One note for whoever handles the order; the timeline comments are in `notes`. */
+  note: string | null;
   /** Whose code was used; `code` is null once that affiliate was deleted. */
   affiliate: { id: string; code: string | null } | null;
-  items: { id: string; productId: string | null; title: string; sku: string; optionValues: string[]; unitPrice: string; quantity: number; lineTotal: string }[];
+  items: { id: string; productId: string | null; imageId: string | null; title: string; sku: string; optionValues: string[]; unitPrice: string; quantity: number; lineTotal: string }[];
   refunds: { id: string; amount: string; reason: string | null; by: string | null; createdAt: string }[];
   notes: Note[];
 }

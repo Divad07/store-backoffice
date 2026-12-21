@@ -43,7 +43,7 @@ export function CustomerOrdersPanel({ data, error, search }: { data: CustomerOrd
                 <td className="pl-4 pr-3"><Link href={`/orders/${o.id}`} className="font-medium after:absolute after:inset-0">#{o.number}</Link></td>
                 <td className="w-full px-3 text-ink-soft max-sm:hidden">{formatDate(o.createdAt)}</td>
                 <td className="px-3"><PaymentBadge value={o.payment} /></td>
-                <td className="px-3 max-sm:hidden"><FulfilmentBadge value={o.fulfilment} /></td>
+                <td className="px-3 max-sm:hidden"><FulfilmentBadge value={o.fulfilment} held={Boolean(o.heldAt)} /></td>
                 <td className="pl-3 pr-4 text-right">{formatPrice(o.total, o.currency)}</td>
               </tr>
             ))}

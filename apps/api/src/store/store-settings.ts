@@ -2,6 +2,7 @@
  * Store details (one row). Cached in memory; re-read after a change or every 30 seconds.
  * Created on first read from STORE_NAME so existing setups keep their name.
  */
+import type { StoreSettings as Row } from "@prisma/client";
 import { config } from "../config.js";
 import { prisma } from "../prisma/prisma.js";
 
@@ -17,19 +18,25 @@ export interface StoreSettings {
   country: string | null;
   currency: string;
   timezone: string;
+  shipsFrom: string | null;
+  /** Tax already in the prices. Both are set, or neither. */
+  taxName: string | null;
+  /** In %, e.g. "17" or "8.25". */
+  taxRate: string | null;
   updatedAt: Date;
 }
 
 export const STORE_FIELDS = [
-  "name", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone",
+  "name", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate",
 ] as const;
 export type StoreField = (typeof STORE_FIELDS)[number];
 
 const CACHE_MS = 30_000;
 let cache: { value: StoreSettings; loadedAt: number } | null = null;
 
-const pick = (row: StoreSettings & Record<string, unknown>): StoreSettings => ({
+const pick = (row: Row): StoreSettings => ({
   ...(Object.fromEntries(STORE_FIELDS.map((f) => [f, row[f]])) as Omit<StoreSettings, "updatedAt">),
+  taxRate: row.taxRate?.toString() ?? null,
   updatedAt: row.updatedAt,
 });
 

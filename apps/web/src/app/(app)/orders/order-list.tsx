@@ -60,7 +60,7 @@ const COLUMNS: Column<OrderSummary>[] = [
       <>
         <span className="block truncate">{o.customerName}</span>
         {o.archivedAt && <span className="block text-note text-muted">Archived</span>}
-        <span className="mt-1.5 flex flex-wrap gap-1 md:hidden"><PaymentBadge value={o.payment} /><FulfilmentBadge value={o.fulfilment} /></span>
+        <span className="mt-1.5 flex flex-wrap gap-1 md:hidden"><PaymentBadge value={o.payment} /><FulfilmentBadge value={o.fulfilment} held={Boolean(o.heldAt)} /></span>
       </>
     ),
   },
@@ -85,7 +85,7 @@ const COLUMNS: Column<OrderSummary>[] = [
     label: "Fulfilment status",
     className: "max-md:hidden",
     sort: { by: "fulfilment", first: "asc", asc: "to fulfil first", desc: "cancelled first" },
-    cell: (o) => <FulfilmentBadge value={o.fulfilment} />,
+    cell: (o) => <FulfilmentBadge value={o.fulfilment} held={Boolean(o.heldAt)} />,
   },
   {
     label: "Items",
@@ -145,9 +145,9 @@ export function OrderList() {
     refresh();
   }
 
-  /** Unfulfilled orders move on one step: shipped, or picked up when there is no address. */
+  /** Unfulfilled orders move on one step: shipped, or picked up when there is no address. Orders on hold stay where they are. */
   async function markFulfilled(items: OrderSummary[], done: () => void) {
-    const due = items.filter((o) => o.fulfilment === "unfulfilled");
+    const due = items.filter((o) => o.fulfilment === "unfulfilled" && !o.heldAt);
     const one = due.length === 1;
     const ok = await confirm({
       title: one ? `Mark order #${due[0]!.number} as fulfilled?` : `Mark ${due.length} orders as fulfilled?`,
@@ -251,7 +251,7 @@ export function OrderList() {
         onAddView={() => setNaming(true)}
         rowLabel={(o) => `order #${o.number}`}
         bulkActions={(items, done) => {
-          const due = items.filter((o) => o.fulfilment === "unfulfilled").length;
+          const due = items.filter((o) => o.fulfilment === "unfulfilled" && !o.heldAt).length;
           const allArchived = items.every((o) => o.archivedAt);
           return (
             <>

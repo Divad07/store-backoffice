@@ -13,12 +13,11 @@ import { canView } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { EmailBadge } from "../marketing/marketing-heading";
 
-/** Emails the customer got about this order. `version` changes with the order, so a new email shows up by itself. */
-export function OrderEmails({ orderId, version, hasAddress }: { orderId: string; version: string; hasAddress: boolean }) {
+/** Emails the customer got about this order. `version` changes with the order, so a new email shows up by itself. The page keeps them, because the timeline shows them too. */
+export function OrderEmails({ orderId, version, hasAddress, emails, onLoaded: setEmails }: { orderId: string; version: string; hasAddress: boolean; emails: EmailSummary[] | null; onLoaded: (emails: EmailSummary[]) => void }) {
   const { me } = useSession();
   const confirm = useConfirm();
   const canEdit = me.permissions.orders === "edit";
-  const [emails, setEmails] = useState<EmailSummary[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The emails staff send themselves. */
@@ -27,7 +26,7 @@ export function OrderEmails({ orderId, version, hasAddress }: { orderId: string;
 
   const load = useCallback(
     () => api<EmailSummary[]>(`/orders/${orderId}/emails`).then(setEmails).catch((e) => setError(emailError(e, "The emails couldn't load."))),
-    [orderId],
+    [orderId, setEmails],
   );
   useEffect(() => void load(), [load, version]);
   useEffect(() => {

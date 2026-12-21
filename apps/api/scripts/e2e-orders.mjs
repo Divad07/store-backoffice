@@ -204,5 +204,84 @@ for (const action of ["ORDER_CREATED", "ORDER_PAID", "ORDER_SHIPPED", "ORDER_DEL
 }
 ok(!/reyes|mabini|ana@/i.test(log), "The audit log doesn't say who bought");
 
+// --- The note beside the order, and its contact details ---
+{
+  const ben = (await owner("POST", "/customers", { name: "Ben Cruz", email: "ben@example.com" })).json;
+  const cup = (await product("Cup", "live", [{ sku: "CUP", optionValues: [], price: "4", stock: 5 }])).json;
+  const placed = (await support("POST", "/orders", { name: "Ben Cruz", email: "ben@example.com", shippingAddress: address, items: [{ variantId: cup.variants[0].id, quantity: 1, unitPrice: "4.00" }] })).json;
+  const put = (o, what, body) => support("PUT", `/orders/${o.id}/${what}`, { updatedAt: o.updatedAt, ...body });
+  let x = await put(placed, "note", { note: " Wrap the mug " });
+  ok(x.status === 200 && x.json.note === "Wrap the mug", "An order keeps one note", x);
+  const noted = x.json;
+  ok((await put(placed, "note", { note: "Old" })).json?.code === "ORDER_CHANGED", "A note can't overwrite someone else's newer change");
+  x = await put(noted, "contact", { name: "Ben C.", email: "ben@example.com", phone: "", shippingAddress: { ...address, line1: "14 Mabini St" } });
+  ok(x.status === 200 && x.json.customerName === "Ben C." && x.json.shippingAddress.line1 === "14 Mabini St" && x.json.customerId === ben.id, "Contact details and address can be corrected", x);
+  ok((await owner("GET", `/customers/${ben.id}`)).json.name === "Ben Cruz", "The customer's own record stays as it was");
+  ok((await put(x.json, "contact", { name: "Ben", email: "", phone: "" })).json?.code === "VALIDATION_ERROR", "An order can't lose its last contact detail");
+  const sent = (await support("POST", `/orders/${placed.id}/shipped`, { updatedAt: x.json.updatedAt })).json;
+  ok((await put(sent, "contact", { name: "Ben", email: "ben@example.com", phone: "", shippingAddress: address })).json?.code === "NOT_POSSIBLE", "The address is fixed once the order has left");
+  x = await put(sent, "contact", { name: "Ben Cruz", email: "ben@example.com", phone: "" });
+  ok(x.status === 200 && x.json.shippingAddress.line1 === "14 Mabini St", "Contact details can still change, and the address stays", x);
+  ok((await editor("PUT", `/orders/${placed.id}/note`, { updatedAt: x.json.updatedAt, note: "No" })).status === 403, "Without the permission the note can't change");
+  const delivered = await support("POST", `/orders/${placed.id}/delivered`, { updatedAt: x.json.updatedAt });
+  ok(delivered.status === 201 && (await owner("DELETE", `/customers/${ben.id}`)).status < 300, "The customer can be deleted once the order is delivered", delivered);
+  ok((await owner("GET", `/orders/${placed.id}`)).json.note === null, "Deleting the customer erases the note");
+}
+
+// --- Tax, editing, holding, billing address ---
+{
+  const { updatedAt: _u, ...settings } = (await owner("GET", "/store-settings")).json;
+  ok((await owner("PUT", "/store-settings", { ...settings, taxRate: "101" })).status === 400, "A tax rate above 100% is refused");
+  let x = await owner("PUT", "/store-settings", { ...settings, taxName: "VAT", taxRate: "17.00", shipsFrom: "Main warehouse" });
+  ok(x.json?.settings.taxRate === "17" && (await support("GET", "/me")).json.shipsFrom === "Main warehouse", "The store has a tax rate and a place orders ship from", x);
+  ok((await owner("PUT", "/store-settings", { ...settings, taxName: "VAT", taxRate: "17", shipsFrom: "Main warehouse" })).json?.changed.length === 0, "Saving the same settings changes nothing");
+
+  const pen = (await product("Pen", "live", [{ sku: "PEN", optionValues: [], price: "10", stock: 5 }])).json;
+  const ink = (await product("Ink", "live", [{ sku: "INK", optionValues: [], price: "4", stock: 5 }])).json;
+  const penId = pen.variants[0].id, inkId = ink.variants[0].id;
+  const aff = await owner("POST", "/marketing/affiliates", { name: "Partner", email: "partner@example.com", code: "PARTNER", commissionRate: "10", discountRate: "0" });
+  const place = (extra) => support("POST", "/orders", { name: "Cy Tan", email: "cy@example.com", shippingAddress: address, billingAddress: { ...address, line1: "1 Bill St" }, shippingMethod: "Courier", items: [{ variantId: penId, quantity: 2, unitPrice: "10.00" }], shippingCost: "3.40", ...extra });
+  x = await place(aff.status === 201 ? { affiliate: { code: "PARTNER", discountRate: "0" } } : {});
+  let o = x.json;
+  ok(x.status === 201 && o.total === "23.40" && o.tax?.amount === "3.40" && o.tax.rate === "17", "The tax inside the total is worked out", x);
+  ok(o.billingAddress?.line1 === "1 Bill St" && o.shippingMethod === "Courier", "The billing address and shipping method are kept", o);
+
+  const act = async (method, what, body = {}) => { const res = await support(method, `/orders/${o.id}/${what}`, { updatedAt: o.updatedAt, ...body }); if (res.status < 300) o = res.json; return res; };
+  const line = o.items[0].id;
+  const contents = (items, extra = {}) => ({ shippingMethod: "Express", contents: { items, shippingCost: "3.40", discount: "0", ...extra } });
+  x = await act("PUT", "contents", contents([{ id: line, quantity: 3 }, { variantId: inkId, quantity: 2, unitPrice: "4.00" }], { discount: "1" }));
+  ok(x.status === 200 && o.subtotal === "38.00" && o.total === "40.40" && o.tax.amount === "5.87" && o.items.length === 2 && o.shippingMethod === "Express", "An unpaid order can be edited, and its amounts follow", x);
+  ok((await stock(pen)) === 2 && (await stock(ink)) === 3, "Stock follows an edit");
+  if (aff.status === 201) {
+    const sales = JSON.stringify((await owner("GET", `/marketing/affiliates/${aff.json.id}`)).json.sales);
+    ok(sales.includes('"commission":"3.70"'), "The affiliate's commission follows an edit", sales);
+  } else ok(false, "An affiliate is ready", aff);
+  const no = async (body, code, label) => { const res = await act("PUT", "contents", body); ok(res.status >= 400 && res.status < 500 && res.json?.code === code, label, res); };
+  await no(contents([{ id: line, quantity: 6 }]), "OUT_OF_STOCK", "An edit can't take more than the stock");
+  await no(contents([]), "VALIDATION_ERROR", "An edit can't leave an order empty");
+  await no(contents([{ id: line, quantity: 1 }, { variantId: penId, quantity: 1, unitPrice: "10.00" }]), "VALIDATION_ERROR", "An edit can't list a product twice");
+  await no(contents([{ id: line, quantity: 1 }], { discount: "999" }), "DISCOUNT_TOO_HIGH", "An edit can't push the total below 0");
+  await no(contents([{ id: "nope", quantity: 1 }]), "ORDER_CHANGED", "A line of another order is refused");
+  ok((await stock(pen)) === 2 && (await stock(ink)) === 3, "A refused edit moves no stock");
+  await act("PUT", "contents", contents([{ id: line, quantity: 1 }]));
+  ok(o.items.length === 1 && o.total === "13.40" && (await stock(pen)) === 4 && (await stock(ink)) === 5, "Removed products go back in stock", o);
+
+  x = await act("POST", "hold", { reason: "Address looks wrong" });
+  ok(x.status < 300 && o.heldAt && o.holdReason === "Address looks wrong", "An order can be put on hold", x);
+  ok((await act("POST", "shipped")).json?.code === "NOT_POSSIBLE" && (await act("POST", "hold")).json?.code === "NOT_POSSIBLE", "An order on hold can't be shipped, or held twice");
+  ok((await support("GET", "/orders?q=cy")).json.items[0].heldAt, "The list shows which orders are on hold");
+  await act("POST", "release");
+  ok(o.heldAt === null && o.holdReason === null && (await act("POST", "release")).json?.code === "NOT_POSSIBLE", "A hold can be released once");
+
+  await act("POST", "paid");
+  await no(contents([{ id: line, quantity: 2 }]), "NOT_POSSIBLE", "A paid order's products can't change");
+  ok((await act("PUT", "contents", { shippingMethod: "Bike" })).status === 200 && o.shippingMethod === "Bike" && o.total === "13.40", "A paid order's shipping method can change");
+  ok((await act("PUT", "contact", { name: "Cy Tan", email: "cy@example.com", phone: "" })).json.billingAddress?.line1 === "1 Bill St", "Leaving out the billing address keeps it");
+  ok((await act("PUT", "contact", { name: "Cy Tan", email: "cy@example.com", phone: "", billingAddress: null })).json.billingAddress === null, "The billing address can go back to the shipping address");
+  await act("POST", "shipped");
+  await no({ shippingMethod: "Van" }, "NOT_POSSIBLE", "A shipped order can't be edited");
+  ok((await editor("PUT", `/orders/${o.id}/contents`, { updatedAt: o.updatedAt })).status === 403 && (await editor("POST", `/orders/${o.id}/hold`, { updatedAt: o.updatedAt })).status === 403, "Editing and holding need the permission");
+}
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);

@@ -8,6 +8,7 @@ import { addressFields, contactFields, optionalText } from "../customers/custome
 import { commissionOf, percentOf, requireAffiliate } from "../marketing/commission.js";
 import { eraseEmails } from "../marketing/emails.js";
 import { prisma } from "../prisma/prisma.js";
+import type { StoreSettings } from "../store/store-settings.js";
 
 const MAX_ITEMS = 100;
 
@@ -28,6 +29,10 @@ const money = (digits: number, label: string) =>
 const moneyOrZero = (digits: number, label: string) => z.preprocess((v) => (v === "" || v == null ? "0" : v), money(digits, label));
 
 export const CHANNELS = ["ONLINE_STORE", "INSTAGRAM", "PHONE", "IN_PERSON"] as const;
+const quantity = z.number("Enter a quantity").int("Quantities must be whole numbers").min(1, "Quantities start at 1").max(10_000, "Quantities can be up to 10,000");
+/** The price on the screen, so nobody quotes one total and saves another. */
+const seenPrice = z.string().regex(/^\d{1,11}(\.\d{1,3})?$/, "The price isn't a number").transform((v) => new Prisma.Decimal(v));
+
 /** Lower or upper case, as the screens send the lower-case names the API answers with. */
 export const channelSchema = z.preprocess((v) => (typeof v === "string" ? v.toUpperCase() : v), z.enum(CHANNELS, "Choose where the order came from"));
 
@@ -45,13 +50,15 @@ export function orderSchema(digits: number) {
       ...contactFields,
       /** Null = picked up, nothing to send. */
       shippingAddress: z.object(addressFields).nullable(),
+      /** Null = same as the shipping address. */
+      billingAddress: z.object(addressFields).nullish(),
+      shippingMethod: optionalText(80, "the shipping method"),
       items: z
         .array(
           z.object({
             variantId: z.string(),
-            quantity: z.number("Enter a quantity").int("Quantities must be whole numbers").min(1, "Quantities start at 1").max(10_000, "Quantities can be up to 10,000"),
-            /** The price on the screen, so nobody quotes one total and saves another. */
-            unitPrice: z.string().regex(/^\d{1,11}(\.\d{1,3})?$/, "The price isn't a number").transform((v) => new Prisma.Decimal(v)),
+            quantity,
+            unitPrice: seenPrice,
           }),
         )
         .min(1, "Add at least one product")
@@ -73,12 +80,45 @@ export const versionSchema = z.object(version);
 export const paidSchema = z.object({ ...version, method: optionalText(60, "the payment method") });
 export const shippedSchema = z.object({ ...version, carrier: optionalText(60, "the carrier"), trackingNumber: optionalText(100, "the tracking number") });
 export const returnedSchema = z.object({ ...version, restock: z.boolean() });
+export const orderNoteSchema = z.object({ ...version, note: optionalText(5000, "the note") });
+export const contactSchema = z
+  .object({
+    ...version,
+    ...contactFields,
+    /** Left out = the address stays as it is. */
+    shippingAddress: z.object(addressFields).optional(),
+    /** Null = same as the shipping address. Left out = it stays as it is. */
+    billingAddress: z.object(addressFields).nullable().optional(),
+  })
+  .refine((o) => o.email || o.phone, { message: "Enter an email address or a phone number", path: ["email"] });
+export const holdSchema = z.object({ ...version, reason: optionalText(200, "the reason") });
+export const editSchema = (digits: number) =>
+  z.object({
+    ...version,
+    shippingMethod: optionalText(80, "the shipping method"),
+    /** Everything that changes the total. Left out = it stays as it is. */
+    contents: z
+      .object({
+        items: z
+          .array(z.union([
+            /** A line already in the order. It keeps the price it was sold at. */
+            z.object({ id: z.string(), quantity }),
+            z.object({ variantId: z.string(), quantity, unitPrice: seenPrice }),
+          ], "Check the products"))
+          .min(1, "Keep at least one product, or cancel the order instead")
+          .max(MAX_ITEMS, `An order can have up to ${MAX_ITEMS} lines`),
+        shippingCost: moneyOrZero(digits, "the shipping cost"),
+        /** All of it, with what an affiliate's code gave. */
+        discount: moneyOrZero(digits, "the discount"),
+      })
+      .optional(),
+  });
 export const refundSchema = (digits: number) => z.object({ ...version, amount: money(digits, "the amount"), reason: optionalText(500, "the reason") });
 
 // ---------- Reading ----------
 
 const orderInclude = {
-  items: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: { variant: { select: { productId: true } } } },
+  items: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: { variant: { select: { productId: true, product: { select: { images: { select: { id: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: 1 } } } } } } },
   refunds: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { createdBy: { select: { name: true } } } },
   notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { author: { select: { name: true } } } },
   affiliateSale: { include: { affiliate: { select: { id: true, code: true } } } },
@@ -96,7 +136,7 @@ const lower = <T extends string>(value: T) => value.toLowerCase() as Lowercase<T
 
 export const summarySelect = {
   id: true, number: true, customerName: true, email: true, phone: true, currency: true, total: true, payment: true, fulfilment: true, createdAt: true, updatedAt: true,
-  shippingAddress: true, channel: true, tags: true, archivedAt: true,
+  shippingAddress: true, channel: true, tags: true, archivedAt: true, heldAt: true,
   items: { select: { quantity: true } },
 } satisfies Prisma.OrderSelect;
 
@@ -122,11 +162,16 @@ export function toDetail(o: FullOrder) {
     email: o.email,
     phone: o.phone,
     shippingAddress: o.shippingAddress,
+    /** Null = same as the shipping address. */
+    billingAddress: o.billingAddress,
+    shippingMethod: o.shippingMethod,
     currency: o.currency,
     subtotal: text(o.subtotal),
     shippingCost: text(o.shippingCost),
     discount: text(o.discount),
     total: text(o.total),
+    /** Already in the total. Null = the store had no tax set. */
+    tax: o.taxName && o.taxRate && o.taxAmount ? { name: o.taxName, rate: o.taxRate.toString(), amount: text(o.taxAmount) } : null,
     refundedTotal: text(o.refundedTotal),
     /** What can still be given back. */
     refundable: text(o.payment === "PENDING" ? new Prisma.Decimal(0) : o.total.minus(o.refundedTotal)),
@@ -134,6 +179,8 @@ export function toDetail(o: FullOrder) {
     paymentMethod: o.paymentMethod,
     paidAt: o.paidAt,
     fulfilment: lower(o.fulfilment),
+    heldAt: o.heldAt,
+    holdReason: o.holdReason,
     carrier: o.carrier,
     trackingNumber: o.trackingNumber,
     shippedAt: o.shippedAt,
@@ -142,6 +189,7 @@ export function toDetail(o: FullOrder) {
     cancelledAt: o.cancelledAt,
     channel: lower(o.channel),
     tags: o.tags,
+    note: o.note,
     archivedAt: o.archivedAt,
     itemCount: o.items.reduce((n, i) => n + i.quantity, 0),
     pickup: o.shippingAddress === null,
@@ -152,6 +200,8 @@ export function toDetail(o: FullOrder) {
     items: o.items.map((i) => ({
       id: i.id,
       productId: i.variant?.productId ?? null,
+      /** The product's main image as it is now. */
+      imageId: i.variant?.product.images[0]?.id ?? null,
       title: i.title,
       sku: i.sku,
       optionValues: i.optionValues,
@@ -172,10 +222,23 @@ export function usedOrderTags(tx: Prisma.TransactionClient = prisma) {
 
 // ---------- Placing an order ----------
 
+/** The tax inside an amount that already includes it. */
+const taxIn = (total: Prisma.Decimal, rate: Prisma.Decimal, digits: number) => total.times(rate).dividedBy(rate.plus(100)).toDecimalPlaces(digits, Prisma.Decimal.ROUND_HALF_UP);
+
+/** What the order costs. Refused when it is below 0 or too large to keep. */
+function totalOf(subtotal: Prisma.Decimal, shippingCost: Prisma.Decimal, discount: Prisma.Decimal) {
+  const total = subtotal.plus(shippingCost).minus(discount);
+  if (total.isNegative()) throw new BadRequestException({ code: "DISCOUNT_TOO_HIGH", message: "The discount is more than the order costs." });
+  if (subtotal.plus(shippingCost).greaterThan(99_999_999_999)) {
+    throw new BadRequestException({ code: "TOTAL_TOO_HIGH", message: "This order is too large. Split it into several orders." });
+  }
+  return total;
+}
+
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
 
 /** Place an order: prices come from the catalog and the stock is taken, all or nothing. */
-export async function createOrder(tx: Prisma.TransactionClient, input: OrderInput, currency: string, updatedById: string): Promise<string> {
+export async function createOrder(tx: Prisma.TransactionClient, input: OrderInput, { currency, taxName, taxRate }: Pick<StoreSettings, "currency" | "taxName" | "taxRate">, updatedById: string): Promise<string> {
   const ids = input.items.map((i) => i.variantId);
   const found = await tx.productVariant.findMany({ where: { id: { in: ids } }, select: { productId: true } });
   await lockProducts(tx, found.map((v) => v.productId));
@@ -201,11 +264,7 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
   const digits = digitsOf(currency);
   const affiliate = input.affiliate ? await requireAffiliate(tx, input.affiliate) : null;
   const discount = affiliate ? input.discount.plus(percentOf(subtotal, affiliate.discountRate, digits)) : input.discount;
-  const total = subtotal.plus(input.shippingCost).minus(discount);
-  if (total.isNegative()) throw new BadRequestException({ code: "DISCOUNT_TOO_HIGH", message: "The discount is more than the order costs." });
-  if (subtotal.plus(input.shippingCost).greaterThan(99_999_999_999)) {
-    throw new BadRequestException({ code: "TOTAL_TOO_HIGH", message: "This order is too large. Split it into several orders." });
-  }
+  const total = totalOf(subtotal, input.shippingCost, discount);
 
   // A known email address links the order to its customer even if nobody picked them.
   const customer = input.customerId
@@ -223,11 +282,14 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
       email: input.email,
       phone: input.phone,
       shippingAddress: input.shippingAddress ?? Prisma.DbNull,
+      billingAddress: input.billingAddress ?? Prisma.DbNull,
+      shippingMethod: input.shippingAddress ? input.shippingMethod : null,
       currency,
       subtotal,
       shippingCost: input.shippingCost,
       discount,
       total,
+      ...(taxName && taxRate ? { taxName, taxRate, taxAmount: taxIn(total, new Prisma.Decimal(taxRate), digits) } : {}),
       updatedById,
       items: { create: items },
       ...(affiliate ? { affiliateSale: { create: commissionOf(affiliate, subtotal.minus(discount), digits) } } : {}),
@@ -266,6 +328,18 @@ async function restock(tx: Prisma.TransactionClient, order: FullOrder, reason: "
 
 type Step<T> = (tx: Prisma.TransactionClient, order: FullOrder, input: T, staffId: string) => Promise<void>;
 const refuse = (message: string) => conflict("NOT_POSSIBLE", message);
+const ON_HOLD = "This order is on hold. Release the hold first.";
+
+export const hold: Step<z.output<typeof holdSchema>> = async (tx, order, { updatedAt, reason }, updatedById) => {
+  if (order.fulfilment !== "UNFULFILLED") throw refuse("Only an order that hasn't left yet can be put on hold.");
+  if (order.heldAt) throw refuse("This order is already on hold.");
+  await change(tx, order, updatedAt, { heldAt: new Date(), holdReason: reason, updatedById });
+};
+
+export const release: Step<z.output<typeof versionSchema>> = async (tx, order, { updatedAt }, updatedById) => {
+  if (!order.heldAt) throw refuse("This order isn't on hold.");
+  await change(tx, order, updatedAt, { heldAt: null, holdReason: null, updatedById });
+};
 
 export const markPaid: Step<z.output<typeof paidSchema>> = async (tx, order, { updatedAt, method }, updatedById) => {
   if (order.payment !== "PENDING") throw refuse("This order is already paid.");
@@ -290,12 +364,14 @@ export const refund: Step<z.output<ReturnType<typeof refundSchema>>> = async (tx
 /** Payment isn't checked: cash on delivery ships first. */
 export const markShipped: Step<z.output<typeof shippedSchema>> = async (tx, order, { updatedAt, carrier, trackingNumber }, updatedById) => {
   if (order.fulfilment !== "UNFULFILLED" || !order.shippingAddress) throw refuse("Only an order with an address that hasn't left yet can be shipped.");
+  if (order.heldAt) throw refuse(ON_HOLD);
   await change(tx, order, updatedAt, { fulfilment: "SHIPPED", carrier, trackingNumber, shippedAt: new Date(), updatedById });
 };
 
 /** An order without an address is picked up, so it goes straight to delivered. */
 export const markDelivered: Step<z.output<typeof versionSchema>> = async (tx, order, { updatedAt }, updatedById) => {
   if (order.fulfilment !== "SHIPPED" && !(order.fulfilment === "UNFULFILLED" && !order.shippingAddress)) throw refuse("Only a shipped order can be delivered.");
+  if (order.heldAt) throw refuse(ON_HOLD);
   await change(tx, order, updatedAt, { fulfilment: "DELIVERED", deliveredAt: new Date(), updatedById });
 };
 
@@ -308,8 +384,91 @@ export const markReturned: Step<z.output<typeof returnedSchema>> = async (tx, or
 export const cancel: Step<z.output<typeof versionSchema>> = async (tx, order, { updatedAt }, updatedById) => {
   if (order.fulfilment !== "UNFULFILLED") throw refuse("Only an order that hasn't left yet can be cancelled.");
   if (order.payment !== "PENDING" && order.refundedTotal.lessThan(order.total)) throw refuse("This order is paid. Refund it first, then cancel it.");
-  await change(tx, order, updatedAt, { fulfilment: "CANCELLED", cancelledAt: new Date(), updatedById });
+  await change(tx, order, updatedAt, { fulfilment: "CANCELLED", cancelledAt: new Date(), heldAt: null, holdReason: null, updatedById });
   await restock(tx, order, "ORDER_CANCELLED", updatedById);
+};
+
+// ---------- Details that can change along the way ----------
+
+export const setNote: Step<z.output<typeof orderNoteSchema>> = (tx, order, { updatedAt, note }, updatedById) => change(tx, order, updatedAt, { note, updatedById });
+
+/** Only this order's own copy: the customer's record stays as it is. The address is fixed once the order has left. */
+export const setContact: Step<z.output<typeof contactSchema>> = async (tx, order, { updatedAt, name, email, phone, shippingAddress, billingAddress }, updatedById) => {
+  if (shippingAddress && !order.shippingAddress) throw refuse("The customer picks this order up, so it has no address.");
+  if (shippingAddress && order.fulfilment !== "UNFULFILLED") throw refuse("The address can only change before the order is shipped.");
+  await change(tx, order, updatedAt, { customerName: name, email, phone, ...(shippingAddress ? { shippingAddress } : {}), ...(billingAddress === undefined ? {} : { billingAddress: billingAddress ?? Prisma.DbNull }), updatedById });
+};
+
+/**
+ * Change what is in the order, before it leaves. The total only changes while nothing is paid, so what was paid
+ * always matches the order. Stock follows the difference.
+ */
+export const editOrder: Step<z.output<ReturnType<typeof editSchema>>> = async (tx, order, { updatedAt, shippingMethod, contents }, updatedById) => {
+  if (order.fulfilment !== "UNFULFILLED") throw refuse("Only an order that hasn't left yet can be edited.");
+  const method = order.shippingAddress ? shippingMethod : null;
+  if (!contents) return change(tx, order, updatedAt, { shippingMethod: method, updatedById });
+  if (order.payment !== "PENDING") throw refuse("This order is paid, so its products and amounts can't change.");
+
+  const before = new Map(order.items.map((i) => [i.id, i]));
+  const kept = contents.items.flatMap((i) => ("id" in i ? [i] : []));
+  const added = contents.items.flatMap((i) => ("id" in i ? [] : [i]));
+  if (kept.some((i) => !before.has(i.id))) throw conflict("ORDER_CHANGED", `Someone else just changed order #${order.number}. Reload to see where it is now.`);
+  const variantIds = [...kept.map((i) => before.get(i.id)!.variantId ?? `line:${i.id}`), ...added.map((i) => i.variantId)];
+  if (new Set(kept.map((i) => i.id)).size !== kept.length || new Set(variantIds).size !== variantIds.length) {
+    throw new BadRequestException({ code: "VALIDATION_ERROR", message: "A product is listed twice" });
+  }
+
+  // The order first, then its products: the same way round as cancelling, so the two can't block each other.
+  await tx.$queryRaw`SELECT id FROM "order" WHERE id = ${order.id} FOR UPDATE`;
+  const ids = [...new Set([...order.items.flatMap((i) => i.variantId ?? []), ...added.map((i) => i.variantId)])];
+  const found = await tx.productVariant.findMany({ where: { id: { in: ids } }, select: { productId: true } });
+  await lockProducts(tx, found.map((v) => v.productId));
+  // Read again now that nobody else can change them.
+  const variants = new Map((await tx.productVariant.findMany({ where: { id: { in: ids } }, include: { product: { select: { title: true, status: true } } } })).map((v) => [v.id, v]));
+
+  const digits = digitsOf(order.currency);
+  const takeable = (variantId: string | null, extra: number, name: string) => {
+    const stock = (variantId && variants.get(variantId)?.stock) || 0;
+    if (extra > stock) throw conflict("OUT_OF_STOCK", stock > 0 ? `Only ${stock} more of ${name} in stock.` : `There is no more of ${name} in stock.`);
+  };
+  const moves: { variantId: string; change: number }[] = [];
+  let subtotal = new Prisma.Decimal(0);
+  const updates: { id: string; quantity: number; sortOrder: number }[] = [];
+  const creates: Prisma.OrderItemCreateManyInput[] = [];
+  for (const [sortOrder, line] of contents.items.entries()) {
+    if ("id" in line) {
+      const old = before.get(line.id)!;
+      const extra = line.quantity - old.quantity;
+      if (extra > 0) takeable(old.variantId, extra, old.title);
+      if (extra && old.variantId && variants.has(old.variantId)) moves.push({ variantId: old.variantId, change: -extra });
+      subtotal = subtotal.plus(old.unitPrice.times(line.quantity));
+      updates.push({ id: old.id, quantity: line.quantity, sortOrder });
+      continue;
+    }
+    const v = variants.get(line.variantId);
+    if (!v || v.product.status !== "LIVE") throw conflict("PRODUCT_UNAVAILABLE", `${v?.product.title ?? "A product you chose"} isn't for sale any more. Remove it and try again.`);
+    if (!v.price.equals(line.unitPrice)) throw conflict("PRICE_CHANGED", `The price of ${v.product.title} is now ${moneyText(v.price, digits)}. Remove it and add it again to use the new price.`);
+    takeable(v.id, line.quantity, v.product.title);
+    moves.push({ variantId: v.id, change: -line.quantity });
+    subtotal = subtotal.plus(v.price.times(line.quantity));
+    creates.push({ orderId: order.id, variantId: v.id, title: v.product.title, sku: v.sku, optionValues: v.optionValues, unitPrice: v.price, quantity: line.quantity, sortOrder });
+  }
+  const removed = order.items.filter((i) => !kept.some((k) => k.id === i.id));
+  for (const i of removed) if (i.variantId && variants.has(i.variantId)) moves.push({ variantId: i.variantId, change: i.quantity });
+
+  const { shippingCost, discount } = contents;
+  const total = totalOf(subtotal, shippingCost, discount);
+  await change(tx, order, updatedAt, {
+    shippingMethod: method, subtotal, shippingCost, discount, total, updatedById,
+    // At the rate the order was placed with.
+    ...(order.taxRate ? { taxAmount: taxIn(total, order.taxRate, digits) } : {}),
+  });
+  await tx.orderItem.deleteMany({ where: { id: { in: removed.map((i) => i.id) } } });
+  for (const { id, ...data } of updates) await tx.orderItem.update({ where: { id }, data });
+  if (creates.length) await tx.orderItem.createMany({ data: creates });
+  for (const m of moves) await moveStock(tx, m.variantId, m.change, { reason: "ORDER_CHANGED", orderId: order.id, createdById: updatedById });
+  // The commission itself follows in updateCommission, which runs after every step.
+  if (order.affiliateSale) await tx.affiliateSale.update({ where: { orderId: order.id }, data: { base: Prisma.Decimal.max(0, subtotal.minus(discount)) } });
 };
 
 // ---------- One person's orders ----------
@@ -344,6 +503,6 @@ export async function erasePersonalDetails(tx: Prisma.TransactionClient, custome
   await tx.orderRefund.updateMany({ where: { orderId: { in: ids } }, data: { reason: null } });
   await tx.order.updateMany({
     where: { id: { in: ids } },
-    data: { customerId: null, customerName: "Deleted customer", email: null, phone: null, shippingAddress: Prisma.DbNull, trackingNumber: null },
+    data: { customerId: null, customerName: "Deleted customer", email: null, phone: null, shippingAddress: Prisma.DbNull, billingAddress: Prisma.DbNull, trackingNumber: null, note: null },
   });
 }

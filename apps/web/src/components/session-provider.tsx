@@ -14,6 +14,8 @@ export interface Me {
   storeName: string;
   /** Store currency (ISO 4217), from Settings → Store details. */
   currency: string;
+  /** Where orders ship from, if Settings → Store details says so. */
+  shipsFrom: string | null;
 }
 
 interface SessionContextValue {

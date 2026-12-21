@@ -267,8 +267,14 @@ The rules are in [orders.ts](apps/api/src/orders/orders.ts).
 - An action is refused if someone else changed the order in the meantime, so pressing Refund twice refunds once.
 - **Notes** are for staff. The audit log records each step by order number and amount, never who bought.
 
-Not built yet: card payments, shipping labels, invoices, and changing the products or address of a placed
-order (cancel it and place a new one).
+- **Editing.** Until an order leaves, *Edit* changes its products, shipping and discount, as long as nothing is paid; stock follows.
+  Lines already in the order keep their price. Once it is paid, only the shipping method can change. Contact details and the
+  billing address can always change, the shipping address until the order leaves. The customer isn't emailed about edits.
+- **Hold.** An order on hold can't be shipped or picked up until someone releases it. Its products stay reserved.
+- **Tax** is a name and a rate under *Settings → Store details*. It is already in the prices, so it never changes a total. Each
+  order keeps the rate it was placed with; orders from before a rate was set show none.
+
+Not built yet: card payments, shipping labels, invoices, tax on top of prices, and changing the products of a paid order.
 
 ## What's built: marketing emails
 

@@ -25,10 +25,13 @@ interface StoreSettings {
   country: string | null;
   currency: string;
   timezone: string;
+  shipsFrom: string | null;
+  taxName: string | null;
+  taxRate: string | null;
   updatedAt: string;
 }
 type Form = Record<Exclude<keyof StoreSettings, "updatedAt">, string>;
-const FIELDS: (keyof Form)[] = ["name", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone"];
+const FIELDS: (keyof Form)[] = ["name", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate"];
 
 const toForm = (s: StoreSettings): Form => Object.fromEntries(FIELDS.map((f) => [f, s[f] ?? ""])) as Form;
 
@@ -80,7 +83,7 @@ export default function StoreDetailsPage() {
       setSaved(res.settings);
       setForm(toForm(res.settings));
       toast(res.changed.length ? "Store details saved." : "Nothing changed.");
-      if (res.changed.includes("name") || res.changed.includes("currency")) await refresh();
+      if (["name", "currency", "shipsFrom"].some((f) => res.changed.includes(f))) await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message.replace(/^\w+: /, "").replace(/; \w+: /g, ". ") : "The store details couldn't be saved.");
     } finally {
@@ -174,6 +177,23 @@ export default function StoreDetailsPage() {
                   <Alert tone="info">Changing the currency doesn&apos;t convert any amounts. Do it before you add products and take orders.</Alert>
                 </div>
               )}
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader title="Shipping and tax" description="Shown on orders. A new tax rate only applies to orders placed from then on." />
+            <div className="grid gap-4 p-4 pt-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <Field label="Orders ship from" htmlFor="shipsFrom" optional>
+                  <Input id="shipsFrom" maxLength={80} value={form.shipsFrom} onChange={set("shipsFrom")} placeholder="Main warehouse" />
+                </Field>
+              </div>
+              <Field label="Tax name" htmlFor="taxName" optional>
+                <Input id="taxName" maxLength={20} value={form.taxName} onChange={set("taxName")} placeholder="VAT" />
+              </Field>
+              <Field label="Tax rate (%)" htmlFor="taxRate" optional hint="Already included in your prices, so it doesn't change any totals. Leave empty for no tax.">
+                <Input id="taxRate" inputMode="decimal" maxLength={6} value={form.taxRate} onChange={set("taxRate")} placeholder="17" />
+              </Field>
             </div>
           </Panel>
 

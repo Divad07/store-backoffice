@@ -1,5 +1,5 @@
 export type StockReason =
-  | "opening" | "order_placed" | "order_cancelled" | "order_returned" | "imported"
+  | "opening" | "order_placed" | "order_cancelled" | "order_returned" | "order_changed" | "imported"
   | "received" | "damaged" | "lost" | "counted" | "other" | "removed";
 
 export const REASONS: Record<StockReason, string> = {
@@ -7,6 +7,7 @@ export const REASONS: Record<StockReason, string> = {
   order_placed: "Order placed",
   order_cancelled: "Order cancelled",
   order_returned: "Order returned",
+  order_changed: "Order edited",
   imported: "Imported from a spreadsheet",
   received: "Received",
   damaged: "Damaged",

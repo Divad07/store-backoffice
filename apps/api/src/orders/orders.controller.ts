@@ -16,7 +16,7 @@ import type { OrderStep } from "../marketing/templates.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import {
-  cancel, CHANNELS, createOrder, MAX_ORDER_TAGS, tagsSchema, usedOrderTags, digitsOf, findOrder, markDelivered, markPaid, markReturned, markShipped, orderSchema, ordersOf, paidSchema, refund, refundSchema,
+  cancel, CHANNELS, contactSchema, createOrder, editOrder, editSchema, hold, holdSchema, release, orderNoteSchema, setContact, setNote, MAX_ORDER_TAGS, tagsSchema, usedOrderTags, digitsOf, findOrder, markDelivered, markPaid, markReturned, markShipped, orderSchema, ordersOf, paidSchema, refund, refundSchema,
   rethrowCustomer, returnedSchema, shippedSchema, summarySelect, toDetail, toNote, toSummary, versionSchema, type FullOrder,
 } from "./orders.js";
 
@@ -308,7 +308,7 @@ export class OrdersController {
     const input = parse(orderSchema(digitsOf(currency)), body);
     const id = await prisma
       .$transaction(async (tx) => {
-        const orderId = await createOrder(tx, input, currency, me.user.id);
+        const orderId = await createOrder(tx, input, store, me.user.id);
         const placed = await findOrder(tx, orderId);
         await queueOrderEmails(tx, "order_placed", placed, store);
         await queueSaleEmail(tx, placed, store);
@@ -366,7 +366,46 @@ export class OrdersController {
     return this.step(id, me, req, "ORDER_CANCELLED", (tx, order) => cancel(tx, order, input, me.user.id));
   }
 
-  /** Notes are saved on their own, so adding one never clashes with someone working on the order. */
+  /** Changes the products and amounts of an order that isn't paid, or only the shipping method. */
+  @Put(":id/contents")
+  @RequirePermission("orders", "edit")
+  async edit(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { currency } = await findOrder(prisma, id);
+    const input = parse(editSchema(digitsOf(currency)), body);
+    return this.step(id, me, req, "ORDER_EDITED", (tx, order) => editOrder(tx, order, input, me.user.id), (o) => ({ amount: `${o.total} ${o.currency}` }));
+  }
+
+  /** Keeps an order from being shipped or picked up until it is released. */
+  @Post(":id/hold")
+  @RequirePermission("orders", "edit")
+  hold(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const input = parse(holdSchema, body);
+    return this.step(id, me, req, "ORDER_HELD", (tx, order) => hold(tx, order, input, me.user.id));
+  }
+
+  @Post(":id/release")
+  @RequirePermission("orders", "edit")
+  release(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const input = parse(versionSchema, body);
+    return this.step(id, me, req, "ORDER_RELEASED", (tx, order) => release(tx, order, input, me.user.id));
+  }
+
+  /** The one note beside the order. Empty removes it. */
+  @Put(":id/note")
+  @RequirePermission("orders", "edit")
+  setNote(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const input = parse(orderNoteSchema, body);
+    return this.step(id, me, req, "ORDER_NOTE_CHANGED", (tx, order) => setNote(tx, order, input, me.user.id));
+  }
+
+  /** Who the order is for and where it goes. */
+  @Put(":id/contact")
+  @RequirePermission("orders", "edit")
+  setContact(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const input = parse(contactSchema, body);
+    return this.step(id, me, req, "ORDER_CONTACT_CHANGED", (tx, order) => setContact(tx, order, input, me.user.id));
+  }
+
   /** Replaces one order's tags. */
   @Put(":id/tags")
   @RequirePermission("orders", "edit")
@@ -382,6 +421,7 @@ export class OrdersController {
     return order;
   }
 
+  /** Timeline comments are saved on their own, so adding one never clashes with someone working on the order. */
   @Post(":id/notes")
   @RequirePermission("orders", "edit")
   async addNote(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {

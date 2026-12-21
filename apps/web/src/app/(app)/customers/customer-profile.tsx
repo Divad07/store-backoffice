@@ -131,7 +131,6 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
               initial={customer.notes}
               events={events}
               canEdit={canEdit}
-              placeholder="Add a note, for example: prefers deliveries after 5 pm"
               more={orders && orders.count > orders.latest.length && "Older orders aren't shown here."}
             />
           </div>

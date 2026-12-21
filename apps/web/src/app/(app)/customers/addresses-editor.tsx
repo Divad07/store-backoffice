@@ -22,6 +22,9 @@ export const toDraft = (a: Address): AddressDraft => ({
   id: a.id,
 });
 
+/** The fields alone, as the API takes them. */
+export const toJson = ({ key: _key, id: _id, ...fields }: AddressDraft) => fields;
+
 export const emptyAddress = (country = ""): AddressDraft => ({ key: newKey(), recipient: "", line1: "", line2: "", city: "", region: "", postalCode: "", country });
 
 /** The fields of one address. Also used for where an order goes. */
