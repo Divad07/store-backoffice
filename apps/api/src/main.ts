@@ -32,6 +32,7 @@ async function bootstrap() {
   server.use(express.json({ limit: "1mb" }));
   // Images and CSV imports are sent as the raw file.
   server.use("/api/catalog", express.raw({ type: ["image/*", "text/csv"], limit: "8mb" }));
+  server.use("/api/customers", express.raw({ type: "text/csv", limit: "8mb" }));
   server.use("/api/content", express.raw({ type: "image/*", limit: "8mb" }));
 
   app.setGlobalPrefix("api");

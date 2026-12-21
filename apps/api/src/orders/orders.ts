@@ -480,6 +480,47 @@ export const ordersOf = (c: Person): Prisma.OrderWhereInput => ({
   OR: [{ customerId: c.id }, ...(c.email ? [{ customerId: null, email: c.email }] : [])],
 });
 
+/** Every order with the customer it belongs to by the same rule, as SQL. */
+const OWNED = Prisma.sql`
+  SELECT COALESCE(o."customerId", c.id) AS owner, o.*
+  FROM "order" o LEFT JOIN customer c ON o."customerId" IS NULL AND c.email = o.email`;
+
+export interface Spending { orders: number; spent: Prisma.Decimal }
+
+/**
+ * How many orders each customer placed and what they paid after refunds, as on the customer's page:
+ * amounts in an earlier store currency can't be added up with these. In the order of `ids`, or with
+ * `rank` the page of them that comes first by either figure.
+ */
+export async function spendingOf(
+  ids: string[],
+  currency: string,
+  rank?: { by: "orders" | "spent"; dir: "asc" | "desc"; skip: number; take: number },
+): Promise<Map<string, Spending>> {
+  if (!ids.length) return new Map();
+  const order = rank
+    ? Prisma.sql`ORDER BY ${Prisma.raw(rank.by)} ${Prisma.raw(rank.dir)}, wanted.place LIMIT ${rank.take} OFFSET ${rank.skip}`
+    : Prisma.sql`ORDER BY wanted.place`;
+  const rows = await prisma.$queryRaw<({ id: string } & Spending)[]>`
+    WITH owned AS (${OWNED})
+    SELECT wanted.id, COUNT(owned.id)::int AS orders,
+           COALESCE(SUM(owned.total - owned."refundedTotal") FILTER (WHERE owned.currency = ${currency} AND owned.payment <> 'PENDING'), 0) AS spent
+    FROM unnest(${ids}::text[]) WITH ORDINALITY AS wanted(id, place)
+    LEFT JOIN owned ON owned.owner = wanted.id
+    GROUP BY wanted.id, wanted.place ${order}`;
+  return new Map(rows.map(({ id, orders, spent }) => [id, { orders, spent }]));
+}
+
+/** Customers who ever ordered, and how many of them did so more than once. Cancelled orders don't count. */
+export async function returningCustomers(): Promise<{ customers: number; returning: number }> {
+  const [row] = await prisma.$queryRaw<{ customers: number; returning: number }[]>`
+    WITH owned AS (${OWNED}), buyers AS (
+      SELECT owner, COUNT(*) AS orders FROM owned WHERE owner IS NOT NULL AND fulfilment <> 'CANCELLED' GROUP BY owner
+    )
+    SELECT COUNT(*)::int AS customers, COUNT(*) FILTER (WHERE orders > 1)::int AS returning FROM buyers`;
+  return row ?? { customers: 0, returning: 0 };
+}
+
 /** For a GDPR access request. Who handled the order is staff data, so it is left out. */
 export async function ordersForExport(customer: Person) {
   const orders = await prisma.order.findMany({ where: ordersOf(customer), include: orderInclude, orderBy: { number: "asc" } });

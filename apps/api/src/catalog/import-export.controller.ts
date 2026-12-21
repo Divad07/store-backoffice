@@ -11,6 +11,8 @@ import { rethrowUnique, saveProduct } from "./products.js";
 /** How many errors and changes to list; the counts always cover the whole file. */
 const SHOWN = 100;
 
+const count = (n: number, one: string) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
+
 const csvFile = (text: string, name: string) =>
   new StreamableFile(Buffer.from(text, "utf8"), { type: "text/csv; charset=utf-8", disposition: `attachment; filename="${name}"` });
 
@@ -47,7 +49,10 @@ export class ImportExportController {
       ignoredColumns: plan.ignoredColumns,
       errorCount: plan.errors.length,
       errors: plan.errors.slice(0, SHOWN),
-      changes: plan.changes.slice(0, SHOWN).map(({ title, isNew, rows, newVariants }) => ({ title, isNew, rows, newVariants })),
+      changes: plan.changes.slice(0, SHOWN).map(({ title, isNew, rows, newVariants }) => ({
+        title, isNew, rows, newVariants,
+        detail: `${count(rows, "row")}${!isNew && newVariants ? `, ${count(newVariants, "new variant")}` : ""}`,
+      })),
     };
     if (!apply) return summary;
     if (plan.errors.length) throw new BadRequestException({ code: "IMPORT_HAS_ERRORS", message: "The file has errors, so nothing was imported. Check it again." });

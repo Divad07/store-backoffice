@@ -40,8 +40,21 @@ export interface Customer extends CustomerBase {
   consents: Consent[];
 }
 /** A row in the list, with the place of the default address. */
-export interface CustomerSummary extends CustomerBase { city: string | null; country: string | null }
+export interface CustomerSummary extends CustomerBase {
+  city: string | null;
+  country: string | null;
+  subscribedAt: string | null;
+  /** Orders placed, and paid after refunds in the store currency. Null for roles that can't see orders. */
+  orders: number | null;
+  spent: string | null;
+}
 export interface CustomerPage { items: CustomerSummary[]; total: number; page: number; pages: number }
+export interface CustomerStats {
+  customers: number;
+  subscribed: number;
+  /** Customers who ever ordered, and how many did so more than once. Null for roles that see neither orders nor reports. */
+  returning: { customers: number; returning: number } | null;
+}
 export interface Tag { tag: string; count: number }
 
 /** Turn the API's "addresses.1.city: …" into "Address 2: …". */

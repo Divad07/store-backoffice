@@ -7,7 +7,7 @@ import { isCountry } from "../store/store-settings.js";
 import { unsubscribe } from "./consent.js";
 
 const MAX_ADDRESSES = 20;
-const MAX_TAGS = 20;
+export const MAX_TAGS = 20;
 
 // ---------- Validation ----------
 
@@ -48,14 +48,19 @@ export const contactFields = {
     .transform((v) => v && plainPhone(v)),
 };
 
+export const tagsSchema = z
+  .array(requiredText(40, "a tag"))
+  .max(MAX_TAGS, `A customer can have up to ${MAX_TAGS} tags`)
+  .transform((tags) => mergeTags([], tags));
+
+/** `added` after `current`, without a second copy that differs only in case. */
+export const mergeTags = (current: string[], added: string[]) =>
+  added.reduce((all, a) => (all.some((t) => t.toLowerCase() === a.toLowerCase()) ? all : [...all, a]), current);
+
 export const customerSchema = z
   .object({
     ...contactFields,
-    tags: z
-      .array(requiredText(40, "a tag"))
-      .max(MAX_TAGS, `A customer can have up to ${MAX_TAGS} tags`)
-      .default([])
-      .transform((tags) => tags.filter((t, i) => tags.findIndex((other) => other.toLowerCase() === t.toLowerCase()) === i)),
+    tags: tagsSchema.default([]),
     /** The first is the default address. */
     addresses: z.array(addressSchema).max(MAX_ADDRESSES, `A customer can have up to ${MAX_ADDRESSES} addresses`).default([]),
   })
@@ -66,7 +71,7 @@ export const noteSchema = z.object({ text: requiredText(5000, "a note") });
 
 // ---------- Reading ----------
 
-const customerInclude = {
+export const customerInclude = {
   addresses: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
   notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { author: { select: { name: true } } } },
   consents: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { createdBy: { select: { name: true } } } },
@@ -122,6 +127,12 @@ export function usedTags(tx: Prisma.TransactionClient = prisma) {
     SELECT tag, COUNT(*)::int AS count FROM customer, unnest(tags) AS tag GROUP BY tag ORDER BY lower(tag), tag`;
 }
 
+/** "vip" joins an existing "VIP" instead of starting a second tag. */
+export async function knownSpelling(tx: Prisma.TransactionClient, tags: string[]): Promise<string[]> {
+  const known = new Map((tags.length ? await usedTags(tx) : []).map((t) => [t.tag.toLowerCase(), t.tag]));
+  return tags.map((t) => known.get(t.toLowerCase()) ?? t);
+}
+
 // ---------- Saving ----------
 
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
@@ -139,9 +150,8 @@ export async function saveCustomer(
     if (owner && owner.id !== current?.id) throw conflict("EMAIL_TAKEN", `${input.email} already belongs to ${owner.name}.`);
   }
   const { addresses, ...fields } = input;
-  // "vip" joins an existing "VIP" instead of starting a second tag.
-  const known = new Map((fields.tags.length ? await usedTags(tx) : []).map((t) => [t.tag.toLowerCase(), t.tag]));
-  const data = { ...fields, tags: fields.tags.map((t) => (current?.tags.includes(t) ? t : known.get(t.toLowerCase()) ?? t)), updatedById };
+  const spelled = await knownSpelling(tx, fields.tags);
+  const data = { ...fields, tags: fields.tags.map((t, i) => (current?.tags.includes(t) ? t : spelled[i]!)), updatedById };
 
   let customerId: string;
   if (current) {

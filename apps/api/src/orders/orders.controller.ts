@@ -7,7 +7,7 @@ import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth
 import { toCsv } from "../catalog/csv.js";
 import { moneyText } from "../catalog/products.js";
 import { parse } from "../common/zod.js";
-import { findCustomer, noteSchema, phoneSearch } from "../customers/customers.js";
+import { findCustomer, mergeTags, noteSchema, phoneSearch } from "../customers/customers.js";
 import { queueSaleEmail } from "../marketing/affiliate-emails.js";
 import { findActiveAffiliate, updateCommission } from "../marketing/commission.js";
 import { emailsOfOrder, emailSummary, kickQueue, resendEmail } from "../marketing/emails.js";
@@ -63,8 +63,6 @@ function orderNumber(q: string): number | null {
 const EXPORT_LIMIT = 10_000;
 const idsSchema = z.array(z.string()).min(1, "Choose at least one order").max(250, "Choose up to 250 orders at a time");
 const CHANNEL_NAMES: Record<(typeof CHANNELS)[number], string> = { ONLINE_STORE: "Online store", INSTAGRAM: "Instagram", PHONE: "Phone", IN_PERSON: "In person" };
-/** `added` after `current`, without a second copy that differs only in case. */
-const merged = (current: string[], added: string[]) => [...current, ...added.filter((a) => !current.some((c) => c.toLowerCase() === a.toLowerCase()))];
 
 /** The list's search and filters, shared by the list and its export. */
 function listQuery(query: Record<string, unknown>) {
@@ -208,9 +206,9 @@ export class OrdersController {
   async addTags(@Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
     const { ids, tags } = parse(z.object({ ids: idsSchema, tags: tagsSchema.refine((t) => t.length > 0, "Enter a tag") }), body);
     const orders = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, tags: true } });
-    const tooMany = orders.find((o) => merged(o.tags, tags).length > MAX_ORDER_TAGS);
+    const tooMany = orders.find((o) => mergeTags(o.tags, tags).length > MAX_ORDER_TAGS);
     if (tooMany) throw new BadRequestException({ code: "TOO_MANY_TAGS", message: `An order can have up to ${MAX_ORDER_TAGS} tags.` });
-    await prisma.$transaction(orders.map((o) => prisma.order.update({ where: { id: o.id }, data: { tags: merged(o.tags, tags), updatedById: me.user.id } })));
+    await prisma.$transaction(orders.map((o) => prisma.order.update({ where: { id: o.id }, data: { tags: mergeTags(o.tags, tags), updatedById: me.user.id } })));
     await audit({ action: "ORDERS_TAGGED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { count: orders.length, tags } });
     return { updated: orders.length };
   }

@@ -20,7 +20,7 @@ import { CHANNELS, FULFILMENTS, orderError, PAYMENTS, type OrderSummary } from "
 import { canView } from "@/lib/permissions";
 import { useList } from "@/lib/use-list";
 import { formatWhen } from "@/lib/utils";
-import { TagsField } from "../customers/tags-field";
+import { AddTagsDialog } from "../customers/add-tags-dialog";
 import { FulfilmentBadge, PaymentBadge } from "./order-badges";
 
 const FILTERS = ["q", "payment", "fulfilment", "channel", "status", "tag"] as const;
@@ -311,8 +311,13 @@ export function OrderList() {
       )}
       {tagging && (
         <AddTagsDialog
-          orders={tagging.items}
+          title={tagging.items.length === 1 ? `Add tags to order #${tagging.items[0]!.number}` : `Add tags to ${tagging.items.length} orders`}
+          description="Tags these orders already have stay as they are."
+          path="/orders/tags"
+          ids={tagging.items.map((o) => o.id)}
           used={tags}
+          listId="order-tags"
+          placeholder="Add a tag, like Gift"
           onClose={() => setTagging(null)}
           onSaved={(n, added) => { tagging.done(); setTagging(null); toast(`${added.join(", ")} added to ${count(n)}.`); refresh(); void loadTags(); }}
         />
@@ -355,44 +360,6 @@ function SaveViewDialog({ filters, onClose, onSaved }: { filters: Record<string,
         <Field label="Name" htmlFor="view-name" error={error}>
           <Input id="view-name" value={name} maxLength={40} placeholder="Instagram, not paid" disabled={empty} onChange={(e) => { setName(e.target.value); setError(null); }} />
         </Field>
-      </form>
-    </Dialog>
-  );
-}
-
-function AddTagsDialog({ orders, used, onClose, onSaved }: { orders: OrderSummary[]; used: Tag[]; onClose: () => void; onSaved: (updated: number, tags: string[]) => void }) {
-  const [tags, setTags] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (!tags.length) return setError("Add at least one tag");
-    setBusy(true);
-    try {
-      const { updated } = await api<{ updated: number }>("/orders/tags", { method: "POST", json: { ids: orders.map((o) => o.id), tags } });
-      onSaved(updated, tags);
-    } catch (err) {
-      setError(orderError(err, "The tags couldn't be added. Try again."));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog
-      title={orders.length === 1 ? `Add tags to order #${orders[0]!.number}` : `Add tags to ${orders.length} orders`}
-      description="Tags these orders already have stay as they are."
-      onClose={() => { if (!busy) onClose(); }}
-      footer={
-        <>
-          <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="add-tags" loading={busy}>Add tags</Button>
-        </>
-      }
-    >
-      <form id="add-tags" onSubmit={save} className="space-y-2">
-        <TagsField tags={tags} used={used} onChange={(t) => { setTags(t); setError(null); }} listId="order-tags" placeholder="Add a tag, like Gift" disabled={busy} />
-        {error && <p className="text-note text-danger" role="alert">{error}</p>}
       </form>
     </Dialog>
   );

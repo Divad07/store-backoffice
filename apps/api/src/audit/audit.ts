@@ -63,6 +63,10 @@ export type AuditAction =
   | "CUSTOMER_NOTE_DELETED"
   | "CUSTOMER_SUBSCRIBED"
   | "CUSTOMER_UNSUBSCRIBED"
+  // Several at once: only how many.
+  | "CUSTOMERS_EXPORTED"
+  | "CUSTOMERS_IMPORTED"
+  | "CUSTOMERS_TAGGED"
   // Order entries hold the number and amounts, never who bought.
   | "ORDER_CREATED"
   | "ORDERS_EXPORTED"

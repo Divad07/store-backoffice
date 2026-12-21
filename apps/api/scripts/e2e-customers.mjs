@@ -17,8 +17,10 @@ async function signIn(email, password) {
   if (!res.ok) throw new Error(`Sign-in failed for ${email}: ${res.status} ${await res.text()}`);
   const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   return async (method, path, body) => {
-    const headers = { Origin: ORIGIN, Cookie: cookie, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
-    const r = await fetch(`${API}/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    // Text is sent as a CSV file, anything else as JSON.
+    const csv = typeof body === "string";
+    const headers = { Origin: ORIGIN, Cookie: cookie, ...(body === undefined ? {} : { "Content-Type": csv ? "text/csv" : "application/json" }) };
+    const r = await fetch(`${API}/api${path}`, { method, headers, body: body === undefined || csv ? body : JSON.stringify(body) });
     const text = await r.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* not JSON */ }
@@ -104,9 +106,48 @@ ok(r.json?.notes.map((n) => n.text.split("\n")[0]).join() === "Second,Prefers ca
 ok((await owner("POST", `/customers/${ana.id}/notes`, { text: "  " })).status === 400 && (await owner("POST", "/customers/nope/notes", { text: "Hi" })).status === 404, "Empty notes and unknown customers are refused");
 ok((await owner("DELETE", `/customers/${ben.id}/notes/${note.id}`)).status === 404, "A note can't be deleted through another customer");
 
+// --- List figures, tags for several, CSV ---
+r = await owner("GET", "/customers/stats");
+ok(r.json?.customers === 3 && r.json.subscribed === 0 && r.json.returning?.returning === 0, "The figures above the list", r.json);
+r = await owner("GET", "/customers?sort=spent");
+ok(r.json?.items.length === 3 && r.json.items.every((c) => c.orders === 0 && Number(c.spent) === 0 && c.subscribedAt === null), "The list shows orders, amount spent and subscription, and sorts by them", r);
+r = await marketer("GET", "/customers");
+ok(r.json?.items.every((c) => c.orders === null && c.spent === null) && (await marketer("GET", "/customers?sort=spent")).status === 403, "A role without orders doesn't see what customers spent", r.json);
+r = await owner("POST", "/customers/tags", { ids: [ben.id, cleo.id], tags: ["vip", "Import"] });
+ok(r.status === 200 && r.json.updated === 2 && (await owner("GET", `/customers/${ben.id}`)).json.tags.join() === "VIP,Import" && (await owner("GET", `/customers/${cleo.id}`)).json.tags.join() === "VIP,Import", "Tags can be added to several customers, keeping their spelling", r);
+r = await owner("GET", "/customers/export");
+const exported = r.text;
+ok(r.status === 200 && r.headers.get("content-type").startsWith("text/csv") && exported.trim().split("\n").length === 4 && exported.includes("amount_spent"), "Customers can be exported as CSV", r);
+r = await owner("GET", `/customers/export?ids=${ben.id}`);
+ok(r.text.trim().split("\n").length === 2 && r.text.includes("Ben Ortiz"), "Only the chosen customers can be exported", r.text);
+r = await owner("POST", "/customers/import", exported);
+ok(r.json?.errorCount === 0 && r.json.unchanged === 3 && r.json.created + r.json.updated === 0 && r.json.ignoredColumns.includes("email_subscription"), "Importing an export changes nothing", r.json);
+const file = "name,email,phone,city,address_line1,country\nCleo Tan-Cruz,CLEO@example.com,,Cebu,1 Osmena Blvd,PH\nDan Lim,dan@example.com,,,,\nBenjamin Ortiz,,0918-555-0000,,,";
+r = await owner("POST", "/customers/import", file);
+ok(r.json?.applied === false && r.json.created === 1 && r.json.updated === 2 && (await names("q=dan@")) === "", "Checking a file says what would change and changes nothing", r.json);
+r = await owner("POST", "/customers/import?apply=true", file);
+const cleo2 = (await owner("GET", `/customers/${cleo.id}`)).json;
+const dan = (await owner("GET", "/customers?q=dan@")).json?.items[0];
+ok(r.json?.applied && cleo2.name === "Cleo Tan-Cruz" && cleo2.addresses[0]?.city === "Cebu" && cleo2.tags.length === 2 && dan?.subscribedAt === null && (await names("q=benjamin")) === "Benjamin Ortiz", "An import adds and changes customers, matched by email or phone, and keeps what the file leaves out", r.json);
+for (const [bad, label] of [
+  ["name,email\nA,twice@example.com\nB,TWICE@example.com", "the same customer twice"],
+  ["id,name\nnope,A", "an unknown id"],
+  [`id,name,email\n${ben.id},Ben,cleo@example.com`, "an email address of someone else"],
+  ["name,email\nNew,new@example.com\n,wrong", "a wrong row"],
+  ["name\nA", "no email or phone column"],
+]) {
+  const check = await owner("POST", "/customers/import", bad);
+  const apply = await owner("POST", "/customers/import?apply=true", bad);
+  ok(check.json?.errorCount > 0 && apply.status === 400 && apply.json?.code === "IMPORT_HAS_ERRORS", `A file with ${label} is refused`, check.json);
+}
+ok((await names("q=new@")) === "", "A file with an error imports none of its rows");
+await owner("DELETE", `/customers/${dan.id}`);
+await owner("PUT", `/customers/${cleo.id}`, { ...cleo2, tags: [] });
+
 // --- Permissions ---
-const reads = [["GET", "/customers"], ["GET", "/customers/tags"], ["GET", `/customers/${ana.id}`]];
-const writes = [["POST", "/customers", ana], ["PUT", `/customers/${ana.id}`, ana2], ["DELETE", `/customers/${ana.id}`], ["GET", `/customers/${ana.id}/export`], ["POST", `/customers/${ana.id}/notes`, { text: "No" }], ["DELETE", `/customers/${ana.id}/notes/${note.id}`]];
+const reads = [["GET", "/customers"], ["GET", "/customers/stats"], ["GET", "/customers/tags"], ["GET", `/customers/${ana.id}`]];
+const writes = [["POST", "/customers", ana], ["PUT", `/customers/${ana.id}`, ana2], ["DELETE", `/customers/${ana.id}`], ["GET", `/customers/${ana.id}/export`], ["POST", `/customers/${ana.id}/notes`, { text: "No" }], ["DELETE", `/customers/${ana.id}/notes/${note.id}`],
+  ["GET", "/customers/export"], ["GET", "/customers/import-template"], ["POST", "/customers/import", "name,email\nNo,no@example.com"], ["POST", "/customers/tags", { ids: [ana.id], tags: ["No"] }]];
 const statuses = async (who, calls) => (await Promise.all(calls.map((c) => who(...c)))).map((x) => x.status);
 ok((await statuses(editor, [...reads, ...writes])).every((s) => s === 403), "A role without access to customers gets nothing");
 ok((await statuses(marketer, reads)).every((s) => s === 200) && (await statuses(marketer, writes)).every((s) => s === 403), "View access can look but not change or export");
@@ -119,7 +160,7 @@ ok(r.json?.customer.email === "ana.reyes@example.com" && r.json.addresses.length
 ok(!r.text.includes("Sam Support"), "The file doesn't name staff");
 ok((await owner("DELETE", `/customers/${ana.id}/notes/${note.id}`)).status === 204 && (await owner("DELETE", `/customers/${ana.id}/notes/${note.id}`)).status === 404, "A note can be deleted once");
 ok((await support("DELETE", `/customers/${ana.id}`)).status === 204 && (await owner("GET", `/customers/${ana.id}`)).status === 404 && (await owner("DELETE", `/customers/${ana.id}`)).status === 404, "A customer can be deleted");
-ok((await names("q=reyes")) === "" && (await owner("GET", "/customers/tags")).json?.length === 1, "A deleted customer is gone from the list and the tags");
+ok((await names("q=reyes")) === "" && (await owner("GET", "/customers/tags")).json?.length === 2, "A deleted customer is gone from the list and the tags");
 r = await owner("POST", "/customers", { name: "Ana again", email: "ana.reyes@example.com" });
 ok(r.status === 201, "Their email address can be used again", r);
 
@@ -130,6 +171,11 @@ for (const action of ["CUSTOMER_CREATED", "CUSTOMER_UPDATED", "CUSTOMER_EXPORTED
   ok(r.json?.items.some((e) => e.targetId === ana.id), `${action} is in the audit log`, r.json);
   log += r.text;
   if (action === "CUSTOMER_UPDATED") ok(r.json?.items.find((e) => e.targetId === ana.id)?.metadata.fields.join() === "phone,addresses", "The audit log says which details changed", r.json);
+}
+for (const action of ["CUSTOMERS_EXPORTED", "CUSTOMERS_IMPORTED", "CUSTOMERS_TAGGED"]) {
+  r = await owner("GET", `/audit-logs?pageSize=100&action=${action}`);
+  ok(r.json?.items.length > 0, `${action} is in the audit log`, r.json);
+  log += r.text;
 }
 ok(!/reyes|917|mabini|prefers/i.test(log), "The audit log holds no personal data of the deleted customer");
 

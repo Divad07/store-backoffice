@@ -1,16 +1,21 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, StreamableFile } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, StreamableFile } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import type { Request } from "express";
 import { z } from "zod";
 import { audit, clientInfo } from "../audit/audit.js";
 import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
+import { moneyText } from "../catalog/products.js";
+import { can } from "../common/rbac.js";
 import { parse } from "../common/zod.js";
 import { emailsForExport, eraseCampaignEmails } from "../marketing/emails.js";
-import { erasePersonalDetails, ordersForExport, ordersOf } from "../orders/orders.js";
+import { digitsOf, erasePersonalDetails, ordersForExport, ordersOf, returningCustomers, spendingOf } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
-import { getStoreName } from "../store/store-settings.js";
+import { getStoreName, getStoreSettings } from "../store/store-settings.js";
 import { consentSchema, subscribe, unsubscribe } from "./consent.js";
-import { changedFields, customerSchema, findCustomer, noteSchema, phoneSearch, rethrowEmail, saveCustomer, toDetail, toNote, toPersonalData, usedTags } from "./customers.js";
+import {
+  changedFields, customerSchema, findCustomer, knownSpelling, MAX_TAGS, mergeTags, noteSchema, phoneSearch, rethrowEmail, saveCustomer, tagsSchema, toDetail, toNote, toPersonalData, usedTags,
+} from "./customers.js";
+import { customersTemplate, exportCustomers, planCustomerImport } from "./import-export.js";
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -19,52 +24,156 @@ const listSchema = z.object({
   tag: z.string().optional(),
   /** Whether they agreed to receive campaigns. */
   subscribed: z.enum(["yes", "no"]).optional(),
-  sort: z.enum(["newest", "name", "updated"]).default("newest"),
+  /** `orders` and `spent` need access to orders. */
+  sort: z.enum(["newest", "name", "updated", "orders", "spent"]).default("newest"),
   // Left out = the usual direction for that column.
   dir: z.enum(["asc", "desc"]).optional(),
 });
 type Direction = Prisma.SortOrder | undefined;
-const ORDER: Record<z.output<typeof listSchema>["sort"], (dir: Direction) => Prisma.CustomerOrderByWithRelationInput[]> = {
+const ORDER: Record<"newest" | "name" | "updated", (dir: Direction) => Prisma.CustomerOrderByWithRelationInput[]> = {
   newest: (dir = "desc") => [{ createdAt: dir }, { id: "asc" }],
   name: (dir = "asc") => [{ name: dir }, { id: "asc" }],
   updated: (dir = "desc") => [{ updatedAt: dir }, { id: "asc" }],
 };
 
+const idsSchema = z.array(z.string()).min(1, "Choose at least one customer").max(250, "Choose up to 250 customers at a time");
+/** How many errors and changes of an import to list; the counts always cover the whole file. */
+const SHOWN = 100;
+
+const csvFile = (text: string, name: string) =>
+  new StreamableFile(Buffer.from(text, "utf8"), { type: "text/csv; charset=utf-8", disposition: `attachment; filename="${name}"` });
+
+/** The list's search and filters, shared by the list and its export. */
+function listQuery(query: unknown) {
+  const { q, tag, subscribed, ...rest } = parse(listSchema, query);
+  const phone = q ? phoneSearch(q) : null;
+  const where: Prisma.CustomerWhereInput = {
+    ...(tag ? { tags: { has: tag } } : {}),
+    ...(subscribed ? { subscribedAt: subscribed === "yes" ? { not: null } : null } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" } },
+            { email: { contains: q, mode: "insensitive" } },
+            ...(phone ? [{ phone: { contains: phone } }] : []),
+          ],
+        }
+      : {}),
+  };
+  return { ...rest, where };
+}
+
 @Controller("customers")
 export class CustomersController {
+  /** `orders` and `spent` are null for roles that can't see orders. */
   @Get()
   @RequirePermission("customers", "view")
-  async list(@Query() query: unknown) {
-    const { page, pageSize, q, tag, subscribed, sort, dir } = parse(listSchema, query);
-    const phone = q ? phoneSearch(q) : null;
-    const where: Prisma.CustomerWhereInput = {
-      ...(tag ? { tags: { has: tag } } : {}),
-      ...(subscribed ? { subscribedAt: subscribed === "yes" ? { not: null } : null } : {}),
-      ...(q
-        ? {
-            OR: [
-              { name: { contains: q, mode: "insensitive" } },
-              { email: { contains: q, mode: "insensitive" } },
-              ...(phone ? [{ phone: { contains: phone } }] : []),
-            ],
-          }
-        : {}),
-    };
-    const [total, rows] = await Promise.all([
+  async list(@Query() query: unknown, @CurrentStaff() me: StaffContext) {
+    const { page, pageSize, sort, dir, where } = listQuery(query);
+    const seesOrders = await can(me.user.role, "orders", "view");
+    const { currency } = await getStoreSettings();
+    const skip = (page - 1) * pageSize;
+    const byFigure = sort === "orders" || sort === "spent" ? sort : null;
+    if (byFigure && !seesOrders) throw new ForbiddenException({ code: "FORBIDDEN", message: "Your role can't see orders, so it can't sort by them." });
+
+    // Orders belong to another table, so the database adds them up before it can pick the page.
+    const ranked = byFigure
+      ? await spendingOf(
+          (await prisma.customer.findMany({ where, select: { id: true }, orderBy: ORDER.newest(undefined) })).map((c) => c.id),
+          currency,
+          { by: byFigure, dir: dir ?? "desc", skip, take: pageSize },
+        )
+      : null;
+    const pick: Pick<Prisma.CustomerFindManyArgs, "where" | "orderBy" | "skip" | "take"> = ranked
+      ? { where: { id: { in: [...ranked.keys()] } } }
+      : { where, orderBy: ORDER[sort as keyof typeof ORDER](dir), skip, take: pageSize };
+    const [total, found] = await Promise.all([
       prisma.customer.count({ where }),
       prisma.customer.findMany({
-        where,
-        orderBy: ORDER[sort](dir),
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        ...pick,
         select: {
-          id: true, name: true, email: true, phone: true, tags: true, createdAt: true, updatedAt: true,
+          id: true, name: true, email: true, phone: true, tags: true, subscribedAt: true, createdAt: true, updatedAt: true,
           addresses: { select: { city: true, country: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], take: 1 },
         },
       }),
     ]);
-    const items = rows.map(({ addresses, ...c }) => ({ ...c, city: addresses[0]?.city ?? null, country: addresses[0]?.country ?? null }));
+    const spending = ranked ?? (seesOrders ? await spendingOf(found.map((c) => c.id), currency) : null);
+    const byId = new Map(found.map((c) => [c.id, c]));
+    const rows = ranked ? [...ranked.keys()].flatMap((id) => byId.get(id) ?? []) : found;
+    const items = rows.map(({ addresses, ...c }) => {
+      const s = spending?.get(c.id);
+      return { ...c, city: addresses[0]?.city ?? null, country: addresses[0]?.country ?? null, orders: s?.orders ?? null, spent: s ? moneyText(s.spent, digitsOf(currency)) : null };
+    });
     return { items, total, page, pages: Math.max(1, Math.ceil(total / pageSize)) };
+  }
+
+  /** The figures above the list. `returning` is null for roles that see neither orders nor reports. */
+  @Get("stats")
+  @RequirePermission("customers", "view")
+  async stats(@CurrentStaff() me: StaffContext) {
+    const seesSales = (await can(me.user.role, "orders", "view")) || (await can(me.user.role, "reports", "view"));
+    const [customers, subscribed, returning] = await Promise.all([
+      prisma.customer.count(),
+      prisma.customer.count({ where: { subscribedAt: { not: null } } }),
+      seesSales ? returningCustomers() : null,
+    ]);
+    return { customers, subscribed, returning };
+  }
+
+  /** The list as CSV, with the same search and filters, or only the customers in `ids` (comma-separated). */
+  @Get("export")
+  @RequirePermission("customers", "edit")
+  async exportList(@Query() query: Record<string, unknown>, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { sort, dir, where } = listQuery(query);
+    const ids = typeof query.ids === "string" ? parse(idsSchema, query.ids.split(",").filter(Boolean)) : null;
+    const order = sort === "orders" || sort === "spent" ? ORDER.newest(undefined) : ORDER[sort](dir);
+    const { rows, csv } = await exportCustomers(ids ? { id: { in: ids } } : where, order, await can(me.user.role, "orders", "view"));
+    await audit({ action: "CUSTOMERS_EXPORTED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { rows } });
+    return csvFile(csv, `customers-${new Date().toISOString().slice(0, 10)}.csv`);
+  }
+
+  @Get("import-template")
+  @RequirePermission("customers", "edit")
+  template() {
+    return csvFile(customersTemplate(), "customers-template.csv");
+  }
+
+  /** The request body is the CSV file. Without ?apply=true it only reports what would change. */
+  @Post("import")
+  @HttpCode(200)
+  @RequirePermission("customers", "edit")
+  async import(@Req() req: Request, @Query() query: unknown, @CurrentStaff() me: StaffContext) {
+    const apply = parse(z.object({ apply: z.enum(["true", "false"]).default("false") }), query).apply === "true";
+    const body: unknown = req.body;
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException({ code: "NO_FILE", message: "Choose a CSV file that isn't empty." });
+
+    const plan = await planCustomerImport(body.toString("utf8"));
+    const created = plan.changes.filter((c) => !c.existing).length;
+    const summary = {
+      applied: false,
+      created,
+      updated: plan.changes.length - created,
+      unchanged: plan.unchanged,
+      ignoredColumns: plan.ignoredColumns,
+      errorCount: plan.errors.length,
+      errors: plan.errors.slice(0, SHOWN),
+      changes: plan.changes.slice(0, SHOWN).map(({ existing, input }) => ({ title: input.name, isNew: !existing, detail: input.email ?? input.phone })),
+    };
+    if (!apply) return summary;
+    if (plan.errors.length) throw new BadRequestException({ code: "IMPORT_HAS_ERRORS", message: "The file has errors, so nothing was imported. Check it again." });
+
+    await prisma
+      .$transaction(
+        async (tx) => {
+          for (const { existing, input } of plan.changes) {
+            await saveCustomer(tx, existing && { customer: existing, expectedUpdatedAt: existing.updatedAt }, input, me.user.id);
+          }
+        },
+        { maxWait: 10_000, timeout: 240_000 },
+      )
+      .catch(rethrowEmail);
+    if (plan.changes.length) await audit({ action: "CUSTOMERS_IMPORTED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { created, updated: summary.updated } });
+    return { ...summary, applied: true };
   }
 
   /** Every tag in use, for the filter and as suggestions. */
@@ -72,6 +181,28 @@ export class CustomersController {
   @RequirePermission("customers", "view")
   tags() {
     return usedTags();
+  }
+
+  /** Adds tags to several customers; tags they already have are kept once. */
+  @Post("tags")
+  @HttpCode(200)
+  @RequirePermission("customers", "edit")
+  async addTags(@Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { ids, tags } = parse(z.object({ ids: idsSchema, tags: tagsSchema.refine((t) => t.length > 0, "Enter a tag") }), body);
+    const updated = await prisma.$transaction(async (tx) => {
+      const added = await knownSpelling(tx, tags);
+      // Locked, so tags someone else saves at the same moment aren't lost.
+      const customers = await tx.$queryRaw<{ id: string; name: string; tags: string[] }[]>`SELECT id, name, tags FROM customer WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+      for (const c of customers) {
+        const next = mergeTags(c.tags, added);
+        if (next.length > MAX_TAGS) throw new BadRequestException({ code: "TOO_MANY_TAGS", message: `${c.name} would have more than ${MAX_TAGS} tags.` });
+        if (next.length > c.tags.length) await tx.customer.update({ where: { id: c.id }, data: { tags: next, updatedById: me.user.id } });
+      }
+      return customers.length;
+    });
+    // Without the tags: they can say something about a person who is erased later.
+    await audit({ action: "CUSTOMERS_TAGGED", actorId: me.user.id, ...clientInfo(req.headers), metadata: { count: updated } });
+    return { updated };
   }
 
   @Get(":id")

@@ -243,13 +243,18 @@ There is no customer-facing store yet, so *live* content isn't public anywhere: 
 ## What's built: customers
 
 Contact details, addresses, tags, internal notes, and GDPR export and delete, under *Customers*. Customers
-*view* can look; *edit* can change, export and delete.
+*view* can look; *edit* can change, import, export and delete.
 
 - **Details.** A name plus an email address, a phone number or both. An email address belongs to one
   customer. Phone numbers are stored as digits, so `0917-123` also finds `+63 917 123…`.
 - **Addresses.** Up to 20; the first is the default.
 - **Tags** are free text, up to 20 per customer; the list can be filtered by tag.
 - **Notes** show who wrote them and when. They are saved on their own, apart from the customer.
+- **The list** shows each customer's subscription, orders and amount spent (paid, after refunds); the last two only to roles that
+  can see Orders. *Returning* is the share of customers with an order who ordered more than once, without cancelled orders.
+- **CSV.** *Export* downloads the customers the list shows, up to 10,000. *Import* adds and changes them: rows are matched by id, then
+  email, then phone. Nothing is deleted, a file with any error imports nothing, and subscriptions can't be imported because each
+  customer has to agree. The rules are at the top of [import-export.ts](apps/api/src/customers/import-export.ts).
 - **Export data** downloads everything held about one person as JSON, notes included, without staff names.
   Their orders, emails and marketing consent are included. Add tickets to `toPersonalData` in [customers.ts](apps/api/src/customers/customers.ts) when they exist.
 - **Delete** erases the customer, addresses and notes for good. Their orders stay for the accounts, without name, contact details,
@@ -258,7 +263,7 @@ Contact details, addresses, tags, internal notes, and GDPR export and delete, un
 - Like products, a save is refused if someone else changed the customer in the meantime.
 
 The customer page shows order history and lifetime value (paid, after refunds) to roles that can see Orders. Customers are
-added by staff: there is no store sign-up or CSV import yet.
+added by staff: there is no store sign-up yet.
 
 ## What's built: orders
 

@@ -36,6 +36,10 @@ interface Props<T extends { id: string }> {
   searchLabel: string;
   /** Dropdowns beside the search box. */
   filters: React.ReactNode;
+  /** Without `views`: the search box takes the whole row, up to the filters and "Sort". */
+  wideSearch?: boolean;
+  /** Orders to offer in the "Sort" menu besides the ones of the columns. */
+  sorts?: (NonNullable<Column<T>["sort"]> & { label: string })[];
   /** One-click filters for the questions people ask every day. Each sets all of its `filters`. */
   views?: View[];
   /** Shows a "+" after the views, to save the current search and filters as one. */
@@ -59,12 +63,12 @@ export const rowLink = "block truncate font-semibold text-ink after:absolute aft
  * and "Sort" on the right; search and dropdowns open in a row under it, and stay open while they
  * narrow the list. Sortable columns, optional row selection, pages. The server does the work, see useList.
  */
-export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, filters, views, onAddView, empty, bulkActions, rowLabel }: Props<T>) {
+export function DataTable<T extends { id: string }>({ list, columns, defaultSort, noun, searchLabel, filters, wideSearch, sorts: moreSorts = [], views, onAddView, empty, bulkActions, rowLabel }: Props<T>) {
   const { data, loading, error, query, setQuery, value, go, filtered, clear } = list;
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set());
 
-  const sorts = columns.flatMap((c) => (c.sort ? [{ label: c.label, ...c.sort }] : []));
+  const sorts = [...moreSorts, ...columns.flatMap((c) => (c.sort ? [{ label: c.label, ...c.sort }] : []))];
   const by = value("sort") || defaultSort;
   const dir = (value("dir") || sorts.find((s) => s.by === by)?.first) as Direction | undefined;
 
@@ -109,7 +113,7 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
   const link = "font-medium text-primary hover:underline";
 
   const sortMenu = sorts.length > 0 && (
-    <Menu trigger={<Button type="button" variant="secondary" size="sm" aria-label="Sort"><ArrowUpDown aria-hidden className="sm:hidden" /><span className="max-sm:hidden">Sort</span></Button>} className="min-w-56">
+    <Menu trigger={<Button type="button" variant="secondary" size={wideSearch ? "md" : "sm"} aria-label="Sort"><ArrowUpDown aria-hidden className="sm:hidden" /><span className="max-sm:hidden">Sort</span></Button>} className="min-w-56">
       <p className="px-2.5 pb-1 pt-1 text-xs font-medium text-muted">Sort by</p>
       {sorts.flatMap((s) => (s.first === "asc" ? (["asc", "desc"] as const) : (["desc", "asc"] as const)).map((d) => {
         const current = s.by === by && d === dir;
@@ -139,11 +143,11 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
         </div>
       )}
       {showSearch && (
-        <div className="page-x flex flex-wrap items-center gap-2 border-b border-line-soft py-2">
-          <form className="relative min-w-0 flex-1 basis-full lg:max-w-sm lg:basis-64" role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
-            <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted" aria-hidden />
+        <div className={cn("flex flex-wrap items-center border-b border-line-soft py-2", wideSearch ? "gap-1.5 px-2" : "page-x gap-2")}>
+          <form className={cn("relative min-w-0 flex-1", wideSearch ? "max-sm:basis-full" : "basis-full lg:max-w-sm lg:basis-64")} role="search" onSubmit={(e) => { e.preventDefault(); go({ q: query.trim() }); }}>
+            {!wideSearch && <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted" aria-hidden />}
             {/* Focus moves here when the row is opened with the button. */}
-            <Input type="search" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" autoFocus={searchOpen && !narrowed} />
+            <Input type="search" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={(e) => setQuery(e.target.value)} className={cn(!wideSearch && "pl-8")} autoFocus={searchOpen && !narrowed} />
             <button type="submit" className="sr-only">Search</button>
           </form>
           {filters}
@@ -152,7 +156,7 @@ export function DataTable<T extends { id: string }>({ list, columns, defaultSort
           ) : (
             <>
               {filtered && <Button type="button" variant="ghost" onClick={clear}>Clear</Button>}
-              <div className="ml-auto">{sortMenu}</div>
+              <div className={cn(!wideSearch && "ml-auto")}>{sortMenu}</div>
             </>
           )}
         </div>
