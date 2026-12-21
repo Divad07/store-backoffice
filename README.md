@@ -150,7 +150,7 @@ yet**: they open a page that says what they will do, and have no API or data.
 | Sales channels | Own menu items | Online store, Instagram (need Catalog access) | |
 | CRM | Customers | Customers | |
 | CRM | Support | Tickets | |
-| Marketing | Marketing | Overview, Campaigns, Affiliates, Emails (tabs: Email templates, Email log) | Discounts |
+| Marketing | Marketing | Overview, Discounts, Campaigns, Affiliates, Emails (tabs: Email templates, Email log) | |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
 | System | Reports | Google Analytics (sample numbers only) | Sales reports, Business analytics |
 | System | Settings | General, Users and permissions, Roles, Taxes and duties, Locations, Notifications, Audit log; the other screens only explain how things work | |
@@ -288,7 +288,7 @@ tickets by themselves yet.
 Orders taken by staff (phone, message, in person), under *Orders*. Orders *view* can look; *edit* can do the rest.
 The rules are in [orders.ts](apps/api/src/orders/orders.ts).
 
-- **Placing.** Live products only, at the catalog price, plus a shipping cost and a discount amount. Names, address and
+- **Placing.** Live products only, at the catalog price, plus a shipping cost, a discount amount and a [discount code](#whats-built-discounts). Names, address and
   prices are copied into the order, so later changes to the customer or product don't alter it. Numbers start at #1001.
 - **Stock** goes down when the order is placed and can't go below 0, even if two people sell the last one at once. It
   comes back when the order is cancelled, or returned if staff choose so. A product screen opened before
@@ -377,6 +377,22 @@ many countries require in marketing emails, and set `CAMPAIGN_MAIL_FROM` to an a
 
 Not built: signing up by customers themselves (it needs the store website), and recording consent for many customers at once.
 
+## What's built: discounts
+
+Codes for a percentage or a fixed amount off, under *Marketing → Discounts*. Marketing *view* can look; *edit* can add, change, pause and
+delete them. The rules are in [discounts.ts](apps/api/src/marketing/discounts.ts).
+
+- **A code** can have a minimum order, a limit on how many orders use it, and a start and end. It can't be the same as an affiliate's code.
+- **On an order.** Staff enter it when they take the order; it can't be added afterwards. It comes off the products, never the shipping,
+  together with any discount staff give and an affiliate's code. An affiliate's code comes off first, and a discount code never takes
+  more than what is left of the products. Later changes to a code don't alter earlier orders.
+- **The limit** counts every order with the code, except cancelled ones.
+- **Currency.** Amounts are in the store's currency. After that changes, a code with amounts must be saved again before it can be used.
+- **Deleting** a code leaves the orders that used it as they are.
+
+Not built: customers entering codes at checkout (it needs a store website), offers that apply by themselves, codes for certain products or
+customers, and a limit per customer.
+
 ## What's built: affiliates
 
 Outside partners who earn commission on the orders placed with their code, under *Marketing → Affiliates*. Marketing *view* can look;
@@ -436,7 +452,7 @@ apps/
     src/customers/             Customers, addresses, tags, notes, marketing consent, GDPR export and delete
     src/support/               Support tickets and their notes
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
-    src/marketing/             Emails: templates, queue, log, Resend webhook; campaigns; affiliates and their commission
+    src/marketing/             Emails: templates, queue, log, Resend webhook; campaigns; discount codes; affiliates and their commission
     src/dashboard/             Dashboard summary (sales and low stock)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
@@ -542,6 +558,15 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:inventory
 ```
 
+### Running the end-to-end discounts test
+
+Like the catalog test, against a **throwaway** stack with no orders, products, affiliates or discounts:
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:discounts
+```
+
 ### Running the end-to-end affiliates test
 
 Like the emails test below, with the same settings, against a **throwaway** database with no orders, products or affiliates. It also
@@ -586,7 +611,7 @@ use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 ## Next steps (from the roadmap)
 
 1. Stripe payments, shipping labels and invoices for orders.
-2. Discount codes, basic sales reports.
+2. Basic sales reports.
 3. More content: navigation menus, scheduled publishing for pages and banners.
 
 The other planned screens in [the menu](#the-menu) have no place in this order yet.

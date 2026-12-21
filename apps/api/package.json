@@ -22,6 +22,7 @@
     "test:e2e:inventory": "node scripts/e2e-inventory.mjs",
     "test:e2e:emails": "node scripts/e2e-emails.mjs",
     "test:e2e:affiliates": "node scripts/e2e-affiliates.mjs",
+    "test:e2e:discounts": "node scripts/e2e-discounts.mjs",
     "test:e2e:campaigns": "node scripts/e2e-campaigns.mjs"
   },
   "dependencies": {

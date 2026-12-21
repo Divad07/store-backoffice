@@ -19,6 +19,13 @@ export function formatDateTime(value: string | Date | null | undefined) {
   return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
+/** An ISO time as the local "2026-12-15T09:30" a date field needs. */
+export function toLocal(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
 export function formatDate(value: string | Date) {
   return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(value));
 }

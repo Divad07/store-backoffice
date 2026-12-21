@@ -85,6 +85,7 @@ async function requireFree(tx: Prisma.TransactionClient, { email, code }: { emai
   const taken = await tx.affiliate.findFirst({ where: { OR: [{ code }, { email }], ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { name: true, code: true } });
   if (taken?.code === code) throw conflict("CODE_TAKEN", `The code ${code} already belongs to ${taken.name}. Choose another one.`);
   if (taken) throw conflict("EMAIL_TAKEN", `${email} already belongs to ${taken.name}.`);
+  if (await tx.discount.findUnique({ where: { code }, select: { id: true } })) throw conflict("CODE_TAKEN", `${code} is already a discount code. Choose another one.`);
 }
 function rethrowTaken(err: unknown): never {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw conflict("AFFILIATE_TAKEN", "Another affiliate was just given this code or email address. Choose another one.");

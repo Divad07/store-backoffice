@@ -118,6 +118,9 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   EMAIL_TEMPLATE_PUBLISHED: { label: "Email template published", tone: "neutral" },
   EMAIL_SWITCHED_ON: { label: "Email switched on", tone: "neutral" },
   EMAIL_SWITCHED_OFF: { label: "Email switched off", tone: "warn" },
+  DISCOUNT_CREATED: { label: "Discount added", tone: "neutral" },
+  DISCOUNT_UPDATED: { label: "Discount changed", tone: "neutral" },
+  DISCOUNT_DELETED: { label: "Discount deleted", tone: "warn" },
   AFFILIATE_CREATED: { label: "Affiliate added", tone: "neutral" },
   AFFILIATE_UPDATED: { label: "Affiliate changed", tone: "neutral" },
   AFFILIATE_DELETED: { label: "Affiliate deleted", tone: "warn" },
@@ -265,7 +268,7 @@ function RecordDetail({ entry }: { entry: Entry }) {
       </div>
     );
   }
-  if (!/^(PRODUCT_|PRICE_|CATALOG_|PAGE_|BANNER_|BLOG_POST_|MEDIA_)/.test(entry.action) || !entry.metadata) return null;
+  if (!/^(PRODUCT_|PRICE_|CATALOG_|PAGE_|BANNER_|BLOG_POST_|MEDIA_|DISCOUNT_)/.test(entry.action) || !entry.metadata) return null;
   const m = entry.metadata as { name?: string; status?: string; image?: string; images?: number; created?: number; updated?: number; prices?: { sku: string; from: string; to: string }[] };
   const prices = m.prices ?? [];
   return (

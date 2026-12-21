@@ -85,6 +85,8 @@ export interface Order extends OrderSummary {
   note: string | null;
   /** Whose code was used; `code` is null once that affiliate was deleted. */
   affiliate: { id: string; code: string | null } | null;
+  /** The discount code used, and how much of `discount` came from it. */
+  discountCode: { code: string; amount: string } | null;
   items: { id: string; productId: string | null; imageId: string | null; title: string; sku: string; optionValues: string[]; unitPrice: string; quantity: number; lineTotal: string }[];
   refunds: { id: string; amount: string; reason: string | null; by: string | null; createdAt: string }[];
   notes: Note[];
@@ -94,6 +96,8 @@ export interface Order extends OrderSummary {
 export interface OrderProduct { variantId: string; title: string; optionValues: string[]; sku: string; price: string; stock: number }
 /** An affiliate's code, and what the customer gets off in %. */
 export interface AffiliateCode { code: string; name: string; discountRate: string }
+/** A discount code that works now. Amounts are in the store's currency. */
+export interface DiscountCode { code: string; type: "PERCENT" | "AMOUNT"; value: string; minSubtotal: string | null }
 /** Where a customer stands by how recently, how often and for how much they order. The API has the rules. */
 export type RfmGroup = "prospect" | "new" | "active" | "loyal" | "champion" | "at_risk" | "dormant";
 export const RFM_GROUPS: Record<RfmGroup, string> = { prospect: "Prospect", new: "New", active: "Active", loyal: "Loyal", champion: "Champion", at_risk: "At risk", dormant: "Dormant" };

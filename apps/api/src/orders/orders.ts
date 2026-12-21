@@ -6,6 +6,7 @@ import { moneyText } from "../catalog/products.js";
 import { lockProducts, moveStock } from "../catalog/stock.js";
 import { addressFields, contactFields, optionalText } from "../customers/customers.js";
 import { commissionOf, percentOf, requireAffiliate } from "../marketing/commission.js";
+import { discountOf, requireDiscount } from "../marketing/discounts.js";
 import { eraseEmails } from "../marketing/emails.js";
 import { prisma } from "../prisma/prisma.js";
 import type { StoreSettings } from "../store/store-settings.js";
@@ -17,7 +18,7 @@ export const digitsOf = (currency: string) => new Intl.NumberFormat("en", { styl
 
 // ---------- Validation ----------
 
-const money = (digits: number, label: string) =>
+export const money = (digits: number, label: string) =>
   z
     .string(`Enter ${label}`)
     .trim()
@@ -65,10 +66,12 @@ export function orderSchema(digits: number) {
         .max(MAX_ITEMS, `An order can have up to ${MAX_ITEMS} lines`)
         .refine((items) => new Set(items.map((i) => i.variantId)).size === items.length, "A product is listed twice"),
       shippingCost: moneyOrZero(digits, "the shipping cost"),
-      /** On top of what an affiliate's code gives. */
+      /** On top of what an affiliate's code and a discount code give. */
       discount: moneyOrZero(digits, "the discount"),
       /** With the discount on the screen, so nobody quotes one total and saves another. */
       affiliate: z.object({ code: z.string().trim().toUpperCase().min(1).max(40), discountRate: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/, "The discount isn't a number") }).nullish(),
+      /** Also as it was on the screen. */
+      discountCode: z.object({ code: z.string().trim().toUpperCase().min(1).max(40), type: z.enum(["PERCENT", "AMOUNT"]), value: z.string().regex(/^\d{1,11}(\.\d{1,3})?$/, "The discount isn't a number") }).nullish(),
     })
     .refine((o) => o.email || o.phone, { message: "Enter an email address or a phone number", path: ["email"] });
 }
@@ -108,7 +111,7 @@ export const editSchema = (digits: number) =>
           .min(1, "Keep at least one product, or cancel the order instead")
           .max(MAX_ITEMS, `An order can have up to ${MAX_ITEMS} lines`),
         shippingCost: moneyOrZero(digits, "the shipping cost"),
-        /** All of it, with what an affiliate's code gave. */
+        /** All of it, with what an affiliate's code and a discount code gave. */
         discount: moneyOrZero(digits, "the discount"),
       })
       .optional(),
@@ -122,6 +125,7 @@ const orderInclude = {
   refunds: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { createdBy: { select: { name: true } } } },
   notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { author: { select: { name: true } } } },
   affiliateSale: { include: { affiliate: { select: { id: true, code: true } } } },
+  discountUse: { select: { code: true, amount: true } },
 } satisfies Prisma.OrderInclude;
 export type FullOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
@@ -197,6 +201,8 @@ export function toDetail(o: FullOrder) {
     updatedAt: o.updatedAt,
     /** Whose code was used. `code` is null once that affiliate was deleted. */
     affiliate: o.affiliateSale && o.affiliateSale.affiliate,
+    /** The discount code used, and how much of `discount` came from it. */
+    discountCode: o.discountUse && { code: o.discountUse.code, amount: text(o.discountUse.amount) },
     items: o.items.map((i) => ({
       id: i.id,
       productId: i.variant?.productId ?? null,
@@ -263,7 +269,10 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
   }
   const digits = digitsOf(currency);
   const affiliate = input.affiliate ? await requireAffiliate(tx, input.affiliate) : null;
-  const discount = affiliate ? input.discount.plus(percentOf(subtotal, affiliate.discountRate, digits)) : input.discount;
+  const affiliateOff = affiliate ? percentOf(subtotal, affiliate.discountRate, digits) : new Prisma.Decimal(0);
+  const code = input.discountCode ? await requireDiscount(tx, input.discountCode, currency) : null;
+  const codeOff = code ? discountOf(code, subtotal, subtotal.minus(affiliateOff), digits) : new Prisma.Decimal(0);
+  const discount = input.discount.plus(affiliateOff).plus(codeOff);
   const total = totalOf(subtotal, input.shippingCost, discount);
 
   // A known email address links the order to its customer even if nobody picked them.
@@ -293,6 +302,7 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
       updatedById,
       items: { create: items },
       ...(affiliate ? { affiliateSale: { create: commissionOf(affiliate, subtotal.minus(discount), digits) } } : {}),
+      ...(code ? { discountUse: { create: { discountId: code.id, code: code.code, amount: codeOff } } } : {}),
     },
     select: { id: true },
   });
@@ -469,6 +479,8 @@ export const editOrder: Step<z.output<ReturnType<typeof editSchema>>> = async (t
   for (const m of moves) await moveStock(tx, m.variantId, m.change, { reason: "ORDER_CHANGED", orderId: order.id, createdById: updatedById });
   // The commission itself follows in updateCommission, which runs after every step.
   if (order.affiliateSale) await tx.affiliateSale.update({ where: { orderId: order.id }, data: { base: Prisma.Decimal.max(0, subtotal.minus(discount)) } });
+  // The code can't have given more than what is left of the discount.
+  if (order.discountUse?.amount.greaterThan(discount)) await tx.orderDiscount.update({ where: { orderId: order.id }, data: { amount: discount } });
 };
 
 // ---------- One person's orders ----------

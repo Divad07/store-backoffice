@@ -18,6 +18,7 @@ import { CustomersController } from "./customers/customers.controller.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
 import { AffiliatesController } from "./marketing/affiliates.controller.js";
 import { CampaignsController } from "./marketing/campaigns.controller.js";
+import { DiscountsController } from "./marketing/discounts.controller.js";
 import { EmailsController } from "./marketing/emails.controller.js";
 import { EmailQueue } from "./marketing/emails.js";
 import { EmailImagesController, ResendWebhookController, UnsubscribeController } from "./marketing/public.controller.js";
@@ -42,7 +43,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, TicketsController, SavedViewsController, TemplatesController, EmailsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
+  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, TicketsController, SavedViewsController, TemplatesController, EmailsController, DiscountsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
   // Every route requires a signed-in, active staff member unless marked @Public().
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, EmailQueue, StaffNotifications],
 })

@@ -478,7 +478,7 @@ function Totals({ order, steps }: { order: Order; steps: React.ReactNode[] }) {
         <dl className="text-sm">
           {row("Subtotal", money(order.subtotal), itemsText(order.itemCount))}
           {row("Shipping", money(order.shippingCost), order.shippingAddress ? order.shippingMethod : "Pickup")}
-          {Number(order.discount) > 0 && row("Discount", `−${money(order.discount)}`, order.affiliate?.code)}
+          {Number(order.discount) > 0 && row("Discount", `−${money(order.discount)}`, [order.affiliate?.code, order.discountCode?.code].filter(Boolean).join(", "))}
           {order.tax && row("Taxes", money(order.tax.amount), `${order.tax.name} ${order.tax.rate}%, included`)}
           <div className="mt-1.5 flex justify-between border-t border-line-soft pb-1 pt-2 font-semibold"><dt>Total</dt><dd className="tabular-nums">{money(order.total)}</dd></div>
           {row("Paid by customer", order.paidAt ? money(order.total) : money("0"), order.paidAt ? order.paymentMethod : null)}

@@ -10,6 +10,7 @@ import { parse } from "../common/zod.js";
 import { findCustomer, mergeTags, noteSchema, phoneSearch } from "../customers/customers.js";
 import { queueSaleEmail } from "../marketing/affiliate-emails.js";
 import { findActiveAffiliate, updateCommission } from "../marketing/commission.js";
+import { usableDiscount } from "../marketing/discounts.js";
 import { emailsOfOrder, emailSummary, kickQueue, resendEmail } from "../marketing/emails.js";
 import { manualTemplates, queueOrderEmails, sendManualEmail } from "../marketing/order-emails.js";
 import type { OrderStep } from "../marketing/templates.js";
@@ -267,6 +268,16 @@ export class OrdersController {
     const found = await findActiveAffiliate(prisma, code);
     if (!found) throw new NotFoundException({ code: "CODE_NOT_FOUND", message: `No active affiliate has the code ${code}.` });
     return { code, name: found.name, discountRate: found.discountRate.toString() };
+  }
+
+  /** What a discount code gives, or why it can't be used. Separate from Marketing for the same reason. */
+  @Get("discount-code")
+  @RequirePermission("orders", "edit")
+  async discountCode(@Query() query: unknown) {
+    const { code } = parse(z.object({ code: z.string("Enter a code").trim().toUpperCase().min(1, "Enter a code").max(40, "That code is too long") }), query);
+    const { currency } = await getStoreSettings();
+    const { type, value, minSubtotal } = await usableDiscount(prisma, code, currency);
+    return { code, type, value: value.toString(), minSubtotal: minSubtotal && moneyText(minSubtotal, digitsOf(currency)) };
   }
 
   /** The emails staff can choose to send about an order. */

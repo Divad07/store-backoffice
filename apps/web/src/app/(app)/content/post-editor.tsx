@@ -7,6 +7,7 @@ import { RailSection } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { isScheduled, type BlogPost, type ContentStatus } from "@/lib/content";
 import { canView } from "@/lib/permissions";
+import { toLocal } from "@/lib/utils";
 import { ArticleEditor, ArticlePreview } from "./article";
 import { ContentEditor } from "./content-editor";
 import { ImageChoice } from "./media-picker";
@@ -44,13 +45,6 @@ const toForm = (p: BlogPost): Form => ({
 });
 
 const toBody = (f: Form) => ({ ...f, slug: f.slug.trim() });
-
-/** An ISO time as the local "2026-12-15T09:30" a date field needs. */
-function toLocal(iso: string | null) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
 
 export function PostEditor({ id }: { id: string | null }) {
   const { me } = useSession();

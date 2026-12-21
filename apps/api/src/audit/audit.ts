@@ -101,6 +101,9 @@ export type AuditAction =
   | "EMAIL_TEMPLATE_PUBLISHED"
   | "EMAIL_SWITCHED_ON"
   | "EMAIL_SWITCHED_OFF"
+  | "DISCOUNT_CREATED"
+  | "DISCOUNT_UPDATED"
+  | "DISCOUNT_DELETED"
   // Affiliate entries hold the id and amounts, never the name, address or code.
   | "AFFILIATE_CREATED"
   | "AFFILIATE_UPDATED"

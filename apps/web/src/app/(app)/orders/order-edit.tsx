@@ -137,7 +137,7 @@ export function OrderEdit({ order, busy, problem, onSave, onClose }: { order: Or
           {open && (
             <>
               <Field label="Shipping cost" htmlFor="edit-shipping"><Input id="edit-shipping" inputMode="decimal" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></Field>
-              <Field label="Discount" htmlFor="edit-discount" hint={order.affiliate ? "Includes what the affiliate's code gave. It doesn't change by itself." : undefined}>
+              <Field label="Discount" htmlFor="edit-discount" hint={order.affiliate || order.discountCode ? `Includes what ${[order.affiliate && "the affiliate's code", order.discountCode && `the code ${order.discountCode.code}`].filter(Boolean).join(" and ")} gave. It doesn't change by itself.` : undefined}>
                 <Input id="edit-discount" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} />
               </Field>
             </>

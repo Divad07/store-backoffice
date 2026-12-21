@@ -12,8 +12,9 @@ import { PageHeader, PageMessage } from "@/components/ui/page";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { formatPrice } from "@/lib/catalog";
+import { discountValue } from "@/lib/discounts";
 import type { Customer, CustomerPage, CustomerSummary } from "@/lib/customers";
-import { CHANNELS, orderError, type AffiliateCode, type Channel, type Order, type OrderProduct } from "@/lib/orders";
+import { CHANNELS, orderError, type AffiliateCode, type Channel, type DiscountCode, type Order, type OrderProduct } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { cn } from "@/lib/utils";
@@ -67,6 +68,8 @@ export function OrderForm() {
   const [discount, setDiscount] = useState("");
   const [affiliate, setAffiliate] = useState<AffiliateCode | null>(null);
   const [affiliateText, setAffiliateText] = useState("");
+  const [coupon, setCoupon] = useState<DiscountCode | null>(null);
+  const [couponText, setCouponText] = useState("");
   const [customerQuery, setCustomerQuery] = useState("");
   const [productQuery, setProductQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -113,7 +116,10 @@ export function OrderForm() {
   const extra = amount(shippingCost);
   const less = amount(discount);
   const codeDiscount = affiliate ? percentOf(subtotal, affiliate.discountRate, me.currency) : 0;
-  const total = extra === null || less === null ? null : subtotal + extra - less - codeDiscount;
+  // The affiliate's code comes off first; a discount code never takes more than what is left of the products.
+  const belowMinimum = coupon?.minSubtotal != null && subtotal < Number(coupon.minSubtotal);
+  const couponDiscount = !coupon || belowMinimum ? 0 : Math.max(0, Math.min(coupon.type === "PERCENT" ? percentOf(subtotal, coupon.value, me.currency) : Number(coupon.value), subtotal - codeDiscount));
+  const total = extra === null || less === null ? null : subtotal + extra - less - codeDiscount - couponDiscount;
 
   function add(p: OrderProduct) {
     setError(null);
@@ -137,6 +143,8 @@ export function OrderForm() {
     if (billing && (!billing.line1.trim() || !billing.city.trim() || !billing.country)) return "Enter the street, city and country of the billing address.";
     if (total === null) return "Enter the shipping cost and discount as plain numbers.";
     if (affiliateText.trim()) return `Press Apply to use the affiliate code ${affiliateText.trim()}, or clear it.`;
+    if (couponText.trim()) return `Press Apply to use the discount code ${couponText.trim()}, or clear it.`;
+    if (coupon && belowMinimum) return `The discount code ${coupon.code} needs products worth at least ${formatPrice(coupon.minSubtotal!, me.currency)}. Add more, or remove the code.`;
     if (total < 0) return "The discount is more than the order costs.";
     return null;
   }
@@ -161,6 +169,7 @@ export function OrderForm() {
           shippingCost,
           discount,
           affiliate: affiliate && { code: affiliate.code, discountRate: affiliate.discountRate },
+          discountCode: coupon && { code: coupon.code, type: coupon.type, value: coupon.value },
         },
       });
       router.replace(`/orders/${order.id}`);
@@ -308,10 +317,22 @@ export function OrderForm() {
             {deliver && <Field label="Shipping method" htmlFor="shippingMethod" optional><Input id="shippingMethod" maxLength={80} autoComplete="off" placeholder="Courier (2–3 days)" value={shippingMethod} onChange={(e) => setShippingMethod(e.target.value)} /></Field>}
             <Field label="Shipping cost" htmlFor="shippingCost"><Input id="shippingCost" inputMode="decimal" placeholder="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></Field>
             <Field label="Discount" htmlFor="discount" hint="An amount to take off, not a percentage."><Input id="discount" inputMode="decimal" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
-            <AffiliateField value={affiliate} onChange={(a) => { setAffiliate(a); setError(null); }} code={affiliateText} onCode={setAffiliateText} />
+            <CodeField<DiscountCode>
+              id="discountCode"
+              label="Discount code"
+              path="/orders/discount-code"
+              value={coupon}
+              describe={(c) => `${discountValue(c, me.currency)} off${c.minSubtotal ? `, from ${formatPrice(c.minSubtotal, me.currency)}` : ""}`}
+              onChange={(c) => { setCoupon(c); setError(null); }}
+              text={couponText}
+              onText={setCouponText}
+            />
+            {coupon && belowMinimum && <p className="text-note text-warning">The products cost less than {formatPrice(coupon.minSubtotal!, me.currency)}, so {coupon.code} doesn&apos;t work yet.</p>}
+            <CodeField<AffiliateCode> id="affiliate" label="Affiliate code" path="/orders/affiliate-code" value={affiliate} describe={(a) => a.name} onChange={(a) => { setAffiliate(a); setError(null); }} text={affiliateText} onText={setAffiliateText} />
             <dl className="space-y-1.5 border-t border-line-soft pt-4 text-sm tabular-nums">
               <div className="flex justify-between gap-4"><dt className="text-muted">Products</dt><dd>{money(subtotal)}</dd></div>
               {affiliate && codeDiscount > 0 && <div className="flex justify-between gap-4"><dt className="min-w-0 truncate text-muted">{affiliate.code} ({affiliate.discountRate}%)</dt><dd>−{money(codeDiscount)}</dd></div>}
+              {coupon && couponDiscount > 0 && <div className="flex justify-between gap-4"><dt className="min-w-0 truncate text-muted">{coupon.code}{coupon.type === "PERCENT" && ` (${coupon.value}%)`}</dt><dd>−{money(couponDiscount)}</dd></div>}
               <div className="flex justify-between gap-4 border-t border-line pt-2 font-semibold"><dt>Total</dt><dd>{total === null ? "—" : money(total)}</dd></div>
             </dl>
             <Button type="submit" loading={busy} className="w-full">Place order</Button>
@@ -324,7 +345,19 @@ export function OrderForm() {
 }
 
 /** The code a customer mentions. It is checked first, so the discount is in the total before the order is placed. */
-function AffiliateField({ value, onChange, code, onCode: setCode }: { value: AffiliateCode | null; onChange: (value: AffiliateCode | null) => void; code: string; onCode: (code: string) => void }) {
+function CodeField<T extends { code: string }>({ id, label, path, value, describe, onChange, text: code, onText: setCode }: {
+  id: string;
+  label: string;
+  /** Where to look the code up. */
+  path: string;
+  value: T | null;
+  /** What to say beside a code that was accepted. */
+  describe: (value: T) => string;
+  onChange: (value: T | null) => void;
+  /** What is typed but not applied yet. */
+  text: string;
+  onText: (text: string) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -333,7 +366,7 @@ function AffiliateField({ value, onChange, code, onCode: setCode }: { value: Aff
     setBusy(true);
     setError(null);
     try {
-      onChange(await api<AffiliateCode>(`/orders/affiliate-code?code=${encodeURIComponent(code.trim())}`));
+      onChange(await api<T>(`${path}?code=${encodeURIComponent(code.trim())}`));
       setCode("");
     } catch (err) {
       setError(orderError(err, "The code couldn't be checked. Try again."));
@@ -344,19 +377,19 @@ function AffiliateField({ value, onChange, code, onCode: setCode }: { value: Aff
   if (value) {
     return (
       <div className="text-sm">
-        <p className="text-note font-medium">Affiliate code</p>
+        <p className="text-note font-medium">{label}</p>
         <p className="mt-1.5 flex items-baseline justify-between gap-3">
-          <span className="min-w-0 break-words"><span className="font-medium">{value.code}</span> <span className="text-muted">{value.name}</span></span>
+          <span className="min-w-0 break-words"><span className="font-medium">{value.code}</span> <span className="text-muted">{describe(value)}</span></span>
           <button type="button" className="font-medium text-primary hover:underline" onClick={() => onChange(null)}>Remove</button>
         </p>
       </div>
     );
   }
   return (
-    <Field label="Affiliate code" htmlFor="affiliate" optional error={error}>
+    <Field label={label} htmlFor={id} optional error={error}>
       <div className="flex gap-2">
         <Input
-          id="affiliate"
+          id={id}
           value={code}
           maxLength={20}
           autoComplete="off"

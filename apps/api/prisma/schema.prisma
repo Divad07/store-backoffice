@@ -712,6 +712,7 @@ model Order {
   emails         EmailMessage[]
   stockMovements StockMovement[]
   affiliateSale  AffiliateSale?
+  discountUse    OrderDiscount?
   tickets        Ticket[]
 
   @@index([customerId])
@@ -982,6 +983,54 @@ model Campaign {
   @@index([status, scheduledAt])
   @@index([createdById])
   @@map("campaign")
+}
+
+enum DiscountType {
+  PERCENT
+  AMOUNT
+}
+
+// A code customers mention for money off the products of an order.
+model Discount {
+  id          String       @id @default(cuid())
+  // Upper case, e.g. "SUMMER10". Never the same as an affiliate's.
+  code        String       @unique
+  type        DiscountType
+  // A percentage, or an amount in `currency`.
+  value       Decimal      @db.Decimal(14, 3)
+  // The store's currency when it was last saved, for the amounts here.
+  currency    String
+  // What the products have to cost at least. Null = no minimum.
+  minSubtotal Decimal?     @db.Decimal(14, 3)
+  // How many orders can use it in all. Null = no limit.
+  usageLimit  Int?
+  // Null = straight away, and until it is paused.
+  startsAt    DateTime?
+  endsAt      DateTime?
+  // False = paused: it can't be used on new orders.
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  // Also used to refuse a save over someone else's newer changes.
+  updatedAt   DateTime     @updatedAt
+  updatedById String?
+
+  uses OrderDiscount[]
+
+  @@map("discount")
+}
+
+// The discount code used on an order. The code is copied in, so it stays when the discount is deleted.
+model OrderDiscount {
+  orderId    String    @id
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  discountId String?
+  discount   Discount? @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  code       String
+  // What it took off, in the order's currency. Part of the order's discount.
+  amount     Decimal   @db.Decimal(14, 3)
+
+  @@index([discountId])
+  @@map("order_discount")
 }
 
 // Someone outside the store who earns commission on the orders placed with their code.
