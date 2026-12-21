@@ -18,7 +18,7 @@ import { formatPrice, imageUrl } from "@/lib/catalog";
 import { countryName } from "@/lib/countries";
 import type { Tag } from "@/lib/customers";
 import type { EmailSummary } from "@/lib/emails";
-import { orderError, type Channel, type CustomerOrders, type Order } from "@/lib/orders";
+import { FROM, orderError, type Channel, type CustomerOrders, type Order } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import { cn, formatPlaced } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./order-badges";
@@ -44,7 +44,6 @@ const DONE: Record<Action, string> = {
 
 /** Where the order came from, as the end of a sentence. */
 const PLACED: Record<Channel, string> = { online_store: "on the Online store", instagram: "on Instagram", phone: "by phone", in_person: "in person" };
-const FROM: Record<Channel, string> = { online_store: "from Online store", instagram: "from Instagram", phone: "by phone", in_person: "in person" };
 const itemsText = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "item" : "items"}`;
 
 /** The steps that make sense now. The API checks the same rules. */

@@ -249,7 +249,8 @@ Contact details, addresses, tags, internal notes, and GDPR export and delete, un
   customer. Phone numbers are stored as digits, so `0917-123` also finds `+63 917 123…`.
 - **Addresses.** Up to 20; the first is the default.
 - **Tags** are free text, up to 20 per customer; the list can be filtered by tag.
-- **Notes** show who wrote them and when. They are saved on their own, apart from the customer.
+- **Note and comments.** One note sits beside the customer. Comments on the timeline show who wrote them and when, and are saved on
+  their own, apart from the customer.
 - **The list** shows each customer's subscription, orders and amount spent (paid, after refunds); the last two only to roles that
   can see Orders. *Returning* is the share of customers with an order who ordered more than once, without cancelled orders.
 - **CSV.** *Export* downloads the customers the list shows, up to 10,000. *Import* adds and changes them: rows are matched by id, then
@@ -262,8 +263,10 @@ Contact details, addresses, tags, internal notes, and GDPR export and delete, un
   never by name or contact details, so nothing personal stays behind there. Database backups are not changed.
 - Like products, a save is refused if someone else changed the customer in the meantime.
 
-The customer page shows order history and lifetime value (paid, after refunds) to roles that can see Orders. Customers are
-added by staff: there is no store sign-up yet.
+The customer page shows the last order, the amount spent (paid, after refunds) and the RFM group to roles that can see Orders. The group
+goes by how recent, how many and how large the orders are; the rules are at `rfmGroup` in [orders.ts](apps/api/src/orders/orders.ts).
+Changes of the email subscription are on the timeline, and *More actions* records them. There is no SMS marketing, so SMS always shows as
+not subscribed. *Send email* opens the staff member's own email app. Customers are added by staff: there is no store sign-up yet.
 
 ## What's built: orders
 

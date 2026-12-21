@@ -34,14 +34,14 @@ export function PageHeader({ title, badges, description, actions, back, children
   const pathname = usePathname();
   const { item, child } = navTrail(pathname);
   const up = back === false ? undefined : back ?? (child && child.href !== pathname ? child.href : item && item.href !== pathname && !child ? item.href : undefined);
-  const upLabel = up && (ALL_NAV.flatMap((n) => [n, ...(n.children ?? [])]).find((n) => n.href === up)?.label ?? "Back");
+  const upLabel = up && (ALL_NAV.flatMap((n) => [n, ...(n.children ?? [])]).find((n) => n.href === up)?.label);
   const Icon = !up && item && (item.href === pathname || child?.href === pathname) ? item.icon : null;
 
   return (
     <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="flex min-w-0 flex-1 basis-64 items-start gap-2.5">
         {up ? (
-          <Link href={up} aria-label={`Back to ${upLabel}`} title={`Back to ${upLabel}`} className="-ml-1 grid size-7 shrink-0 place-items-center rounded-control text-ink hover:bg-line">
+          <Link href={up} aria-label={upLabel ? `Back to ${upLabel}` : "Back"} title={upLabel ? `Back to ${upLabel}` : "Back"} className="-ml-1 grid size-7 shrink-0 place-items-center rounded-control text-ink hover:bg-line">
             <ArrowLeft className="size-[18px]" aria-hidden />
           </Link>
         ) : Icon ? (

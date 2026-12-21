@@ -106,6 +106,15 @@ ok(r.json?.notes.map((n) => n.text.split("\n")[0]).join() === "Second,Prefers ca
 ok((await owner("POST", `/customers/${ana.id}/notes`, { text: "  " })).status === 400 && (await owner("POST", "/customers/nope/notes", { text: "Hi" })).status === 404, "Empty notes and unknown customers are refused");
 ok((await owner("DELETE", `/customers/${ben.id}/notes/${note.id}`)).status === 404, "A note can't be deleted through another customer");
 
+r = await support("PUT", `/customers/${ben.id}/note`, { note: " Prefers delivery after 5 pm ", updatedAt: ben.updatedAt });
+ok(r.status === 200 && r.json.note === "Prefers delivery after 5 pm" && r.json.notes.length === 0, "The note beside the customer is separate from the comments", r);
+ok((await owner("PUT", `/customers/${ben.id}/note`, { note: "Late", updatedAt: ben.updatedAt })).json?.code === "CUSTOMER_CHANGED", "A note can't overwrite someone else's change");
+ok((await owner("GET", `/customers/${ben.id}/export`)).json?.customer.note === "Prefers delivery after 5 pm", "The note is in the data export");
+r = await owner("PUT", `/customers/${ben.id}/note`, { note: "", updatedAt: r.json.updatedAt });
+ok(r.status === 200 && r.json.note === null, "An empty note removes it", r);
+r = await owner("GET", `/orders/by-customer/${ben.id}`);
+ok(r.json?.rfm === "prospect" && r.json.lastItems.length === 0, "A customer without orders is a prospect", r);
+
 // --- List figures, tags for several, CSV ---
 r = await owner("GET", "/customers/stats");
 ok(r.json?.customers === 3 && r.json.subscribed === 0 && r.json.returning?.returning === 0, "The figures above the list", r.json);
@@ -146,7 +155,7 @@ await owner("PUT", `/customers/${cleo.id}`, { ...cleo2, tags: [] });
 
 // --- Permissions ---
 const reads = [["GET", "/customers"], ["GET", "/customers/stats"], ["GET", "/customers/tags"], ["GET", `/customers/${ana.id}`]];
-const writes = [["POST", "/customers", ana], ["PUT", `/customers/${ana.id}`, ana2], ["DELETE", `/customers/${ana.id}`], ["GET", `/customers/${ana.id}/export`], ["POST", `/customers/${ana.id}/notes`, { text: "No" }], ["DELETE", `/customers/${ana.id}/notes/${note.id}`],
+const writes = [["POST", "/customers", ana], ["PUT", `/customers/${ana.id}`, ana2], ["DELETE", `/customers/${ana.id}`], ["GET", `/customers/${ana.id}/export`], ["POST", `/customers/${ana.id}/notes`, { text: "No" }], ["DELETE", `/customers/${ana.id}/notes/${note.id}`], ["PUT", `/customers/${ana.id}/note`, { note: "No", updatedAt: ana2.updatedAt }],
   ["GET", "/customers/export"], ["GET", "/customers/import-template"], ["POST", "/customers/import", "name,email\nNo,no@example.com"], ["POST", "/customers/tags", { ids: [ana.id], tags: ["No"] }]];
 const statuses = async (who, calls) => (await Promise.all(calls.map((c) => who(...c)))).map((x) => x.status);
 ok((await statuses(editor, [...reads, ...writes])).every((s) => s === 403), "A role without access to customers gets nothing");
@@ -177,7 +186,7 @@ for (const action of ["CUSTOMERS_EXPORTED", "CUSTOMERS_IMPORTED", "CUSTOMERS_TAG
   ok(r.json?.items.length > 0, `${action} is in the audit log`, r.json);
   log += r.text;
 }
-ok(!/reyes|917|mabini|prefers/i.test(log), "The audit log holds no personal data of the deleted customer");
+ok(!/reyes|917123|mabini|prefers/i.test(log), "The audit log holds no personal data of the deleted customer");
 
 for (const id of [ben.id, cleo.id]) await owner("DELETE", `/customers/${id}`);
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");

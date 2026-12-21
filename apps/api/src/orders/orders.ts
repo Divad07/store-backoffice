@@ -521,6 +521,43 @@ export async function returningCustomers(): Promise<{ customers: number; returni
   return row ?? { customers: 0, returning: 0 };
 }
 
+export type RfmGroup = "prospect" | "new" | "active" | "loyal" | "champion" | "at_risk" | "dormant";
+const DAY = 86_400_000;
+
+/**
+ * Where a customer stands by recency, frequency and money. Cancelled orders don't count.
+ * `spent` is what they paid after refunds in the store currency.
+ * - prospect: never ordered
+ * - dormant: last order over a year ago
+ * - at_risk: last order over 180 days ago
+ * - champion: 5 orders or more, and spent at least the average of paying customers
+ * - loyal: 3 orders or more
+ * - active: 2 orders, or one that is over 60 days old
+ * - new: one order in the last 60 days
+ */
+export async function rfmGroup(customer: Person, spent: Prisma.Decimal, currency: string): Promise<RfmGroup> {
+  const { _count: orders, _max } = await prisma.order.aggregate({ where: { AND: [ordersOf(customer), { fulfilment: { not: "CANCELLED" } }] }, _count: true, _max: { createdAt: true } });
+  if (!_max.createdAt) return "prospect";
+  const days = (Date.now() - _max.createdAt.getTime()) / DAY;
+  if (days > 365) return "dormant";
+  if (days > 180) return "at_risk";
+  if (orders >= 5) {
+    const [row] = await prisma.$queryRaw<{ average: Prisma.Decimal | null }[]>`
+      WITH owned AS (${OWNED})
+      SELECT SUM(total - "refundedTotal") / NULLIF(COUNT(DISTINCT owner), 0) AS average
+      FROM owned WHERE owner IS NOT NULL AND currency = ${currency} AND payment <> 'PENDING'`;
+    if (row?.average && spent.gte(row.average)) return "champion";
+  }
+  if (orders >= 3) return "loyal";
+  return orders === 2 || days > 60 ? "active" : "new";
+}
+
+/** The products of one order with their main image as it is now. */
+export async function picturesOf(orderId: string) {
+  const items = await prisma.orderItem.findMany({ where: { orderId }, orderBy: orderInclude.items.orderBy, include: orderInclude.items.include });
+  return items.map((i) => ({ id: i.id, title: i.title, imageId: i.variant?.product.images[0]?.id ?? null }));
+}
+
 /** For a GDPR access request. Who handled the order is staff data, so it is left out. */
 export async function ordersForExport(customer: Person) {
   const orders = await prisma.order.findMany({ where: ordersOf(customer), include: orderInclude, orderBy: { number: "asc" } });

@@ -30,6 +30,8 @@ interface CustomerBase {
   updatedAt: string;
 }
 export interface Customer extends CustomerBase {
+  /** One note about the customer; the timeline comments are in `notes`. */
+  note: string | null;
   /** The first is the default address. */
   addresses: Address[];
   /** Newest first. */

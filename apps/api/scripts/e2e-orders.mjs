@@ -161,6 +161,7 @@ ok((await support("DELETE", `/orders/${pickup.id}/notes/${r.json.id}`)).status =
 const paid = (await step(owner, crossing[0].json, "paid")).json;
 r = await support("GET", `/orders/by-customer/${ana.id}`);
 ok(r.json?.count === 7 && r.json.lifetimeValue === paid.total && paid.total === "20.09", "Lifetime value is what was paid after refunds", r);
+ok(["loyal", "champion"].includes(r.json?.rfm) && r.json.lastItems.length > 0 && r.json.lastItems.every((i) => i.title), "The customer page gets the RFM group and the products of the last order", r.json);
 r = await support("GET", "/dashboard/summary");
 const today = r.json?.salesByDay?.at(-1);
 ok(r.json?.salesByDay?.length === 14 && today.orders === 8 && today.paidOrders === 2 && Math.abs(today.revenue - 64.09) < 0.001, "The dashboard counts today's orders and revenue", today);

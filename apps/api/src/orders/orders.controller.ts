@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, StreamableFile } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { Request } from "express";
 import { z } from "zod";
 import { audit, clientInfo, type AuditAction } from "../audit/audit.js";
@@ -16,8 +16,8 @@ import type { OrderStep } from "../marketing/templates.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import {
-  cancel, CHANNELS, contactSchema, createOrder, editOrder, editSchema, hold, holdSchema, release, orderNoteSchema, setContact, setNote, MAX_ORDER_TAGS, tagsSchema, usedOrderTags, digitsOf, findOrder, markDelivered, markPaid, markReturned, markShipped, orderSchema, ordersOf, paidSchema, refund, refundSchema,
-  rethrowCustomer, returnedSchema, shippedSchema, summarySelect, toDetail, toNote, toSummary, versionSchema, type FullOrder,
+  cancel, CHANNELS, contactSchema, createOrder, editOrder, editSchema, hold, holdSchema, release, orderNoteSchema, setContact, setNote, MAX_ORDER_TAGS, tagsSchema, usedOrderTags, digitsOf, findOrder, markDelivered, markPaid, markReturned, markShipped, orderSchema, ordersOf, paidSchema, picturesOf, refund, refundSchema,
+  rethrowCustomer, returnedSchema, rfmGroup, shippedSchema, summarySelect, toDetail, toNote, toSummary, versionSchema, type FullOrder,
 } from "./orders.js";
 
 const listSchema = z.object({
@@ -275,11 +275,12 @@ export class OrdersController {
     return manualTemplates(prisma);
   }
 
-  /** Order history and lifetime value, for the customer page. */
+  /** Order history, lifetime value and RFM group, for the customer page. */
   @Get("by-customer/:customerId")
   @RequirePermission("orders", "view")
   async byCustomer(@Param("customerId") customerId: string) {
-    const where = ordersOf(await findCustomer(prisma, customerId));
+    const customer = await findCustomer(prisma, customerId);
+    const where = ordersOf(customer);
     const { currency } = await getStoreSettings();
     const [count, latest, spent] = await Promise.all([
       prisma.order.count({ where }),
@@ -287,9 +288,9 @@ export class OrdersController {
       // Amounts in an earlier store currency can't be added up with these.
       prisma.order.aggregate({ where: { AND: [where, { currency, payment: { not: "PENDING" } }] }, _sum: { total: true, refundedTotal: true } }),
     ]);
-    const { total, refundedTotal } = spent._sum;
-    const digits = digitsOf(currency);
-    return { count, latest: latest.map(toSummary), currency, lifetimeValue: total ? moneyText(total.minus(refundedTotal ?? 0), digits) : (0).toFixed(digits) };
+    const paid = (spent._sum.total ?? new Prisma.Decimal(0)).minus(spent._sum.refundedTotal ?? 0);
+    const [lastItems, rfm] = await Promise.all([latest[0] ? picturesOf(latest[0].id) : [], rfmGroup(customer, paid, currency)]);
+    return { count, latest: latest.map(toSummary), lastItems, currency, lifetimeValue: moneyText(paid, digitsOf(currency)), rfm };
   }
 
   @Get(":id")

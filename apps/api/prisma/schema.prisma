@@ -521,6 +521,8 @@ model Customer {
   phone        String?
   // Free text, e.g. "VIP" or "Wholesale"; the screen suggests the ones already used.
   tags         String[]  @default([])
+  // What staff should know about them, e.g. "Prefers delivery after 5 pm". Staff only; the timeline comments are CustomerNote.
+  note         String?
   createdAt    DateTime  @default(now())
   // Also used to refuse a save over someone else's newer changes.
   updatedAt    DateTime  @updatedAt

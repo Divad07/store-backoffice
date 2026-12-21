@@ -44,6 +44,17 @@ export function formatPlaced(value: string | Date) {
   return `${day} at ${new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true }).format(d)}`;
 }
 
+/** "9 months", for how long someone has been a customer. */
+export function formatDuration(since: string | Date) {
+  const [from, now] = [new Date(since), new Date()];
+  const text = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  const months = (now.getFullYear() - from.getFullYear()) * 12 + now.getMonth() - from.getMonth() - (now.getDate() < from.getDate() ? 1 : 0);
+  if (months >= 12) return text(Math.floor(months / 12), "year");
+  if (months >= 1) return text(months, "month");
+  const days = Math.floor((now.getTime() - from.getTime()) / 86_400_000);
+  return days < 1 ? "less than a day" : text(days, "day");
+}
+
 export function timeAgo(value: string | Date) {
   const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60_000);
   if (minutes < 1) return "just now";

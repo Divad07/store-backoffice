@@ -67,6 +67,9 @@ export const customerSchema = z
   .refine((c) => c.email || c.phone, { message: "Enter an email address or a phone number", path: ["email"] });
 export type CustomerInput = z.output<typeof customerSchema>;
 
+/** The one note beside the customer. Empty removes it. */
+export const customerNoteSchema = z.object({ updatedAt: z.iso.datetime(), note: optionalText(5000, "the note") });
+/** A comment on the timeline. */
 export const noteSchema = z.object({ text: requiredText(5000, "a note") });
 
 // ---------- Reading ----------
@@ -95,6 +98,8 @@ export const toDetail = (c: FullCustomer) => ({
   email: c.email,
   phone: c.phone,
   tags: c.tags,
+  /** The one note beside the customer; the timeline comments are in `notes`. */
+  note: c.note,
   addresses: c.addresses.map(toAddress),
   notes: c.notes.map(toNote),
   /** Since when they agree to receive campaigns, or null. */
@@ -113,7 +118,7 @@ export const toDetail = (c: FullCustomer) => ({
 export const toPersonalData = (c: FullCustomer, orders: object[], emails: object[], store: string) => ({
   store,
   exportedAt: new Date(),
-  customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags, subscribedAt: c.subscribedAt, createdAt: c.createdAt, updatedAt: c.updatedAt },
+  customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags, note: c.note, subscribedAt: c.subscribedAt, createdAt: c.createdAt, updatedAt: c.updatedAt },
   addresses: c.addresses.map(toAddress).map(({ id: _, ...address }) => address),
   notes: c.notes.map((n) => ({ text: n.text, createdAt: n.createdAt })),
   consent: c.consents.map(({ subscribed, reason, note, createdAt }) => ({ subscribed, reason, note, createdAt })),
@@ -137,6 +142,9 @@ export async function knownSpelling(tx: Prisma.TransactionClient, tags: string[]
 
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
 
+const changedMeanwhile = (name: string) =>
+  conflict("CUSTOMER_CHANGED", `Someone else changed ${name} while you were editing. Reload to see their changes, then make yours again.`);
+
 /** Create a customer, or replace an existing one with `input`. Addresses left out are removed. */
 export async function saveCustomer(
   tx: Prisma.TransactionClient,
@@ -158,7 +166,7 @@ export async function saveCustomer(
     customerId = current.id;
     // Matching on updatedAt refuses the save if someone else changed the customer in the meantime.
     const { count } = await tx.customer.updateMany({ where: { id: customerId, updatedAt: existing.expectedUpdatedAt }, data });
-    if (!count) throw conflict("CUSTOMER_CHANGED", `Someone else changed ${current.name} while you were editing. Reload to see their changes, then make yours again.`);
+    if (!count) throw changedMeanwhile(current.name);
     // Nobody at the new address agreed to anything.
     if (current.email !== input.email) await unsubscribe(tx, customerId, "EMAIL_CHANGED", updatedById);
   } else {
@@ -176,6 +184,12 @@ export async function saveCustomer(
     else await tx.customerAddress.create({ data: { ...address, customerId, sortOrder } });
   }
   return customerId;
+}
+
+/** Replaces the note, unless someone else changed the customer in the meantime. */
+export async function saveNote(tx: Prisma.TransactionClient, customer: FullCustomer, expectedUpdatedAt: Date, note: string | null, updatedById: string) {
+  const { count } = await tx.customer.updateMany({ where: { id: customer.id, updatedAt: expectedUpdatedAt }, data: { note, updatedById } });
+  if (!count) throw changedMeanwhile(customer.name);
 }
 
 /** Two people adding the same email at once: the database refuses the second. */

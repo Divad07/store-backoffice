@@ -13,7 +13,7 @@ import { prisma } from "../prisma/prisma.js";
 import { getStoreName, getStoreSettings } from "../store/store-settings.js";
 import { consentSchema, subscribe, unsubscribe } from "./consent.js";
 import {
-  changedFields, customerSchema, findCustomer, knownSpelling, MAX_TAGS, mergeTags, noteSchema, phoneSearch, rethrowEmail, saveCustomer, tagsSchema, toDetail, toNote, toPersonalData, usedTags,
+  changedFields, customerNoteSchema, customerSchema, findCustomer, knownSpelling, MAX_TAGS, mergeTags, noteSchema, phoneSearch, rethrowEmail, saveCustomer, saveNote, tagsSchema, toDetail, toNote, toPersonalData, usedTags,
 } from "./customers.js";
 import { customersTemplate, exportCustomers, planCustomerImport } from "./import-export.js";
 
@@ -220,7 +220,7 @@ export class CustomersController {
     return toDetail(await findCustomer(prisma, id));
   }
 
-  /** Save the whole customer, except notes. `updatedAt` is the version the person was editing. */
+  /** Save the whole customer, except the note and the comments. `updatedAt` is the version the person was editing. */
   @Put(":id")
   @RequirePermission("customers", "edit")
   async update(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
@@ -279,7 +279,17 @@ export class CustomersController {
     return toDetail(await findCustomer(prisma, id));
   }
 
-  /** Notes are saved on their own, so adding one never clashes with someone editing the customer. */
+  /** The one note beside the customer. Empty removes it. */
+  @Put(":id/note")
+  @RequirePermission("customers", "edit")
+  async setNote(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const { note, updatedAt } = parse(customerNoteSchema, body);
+    await saveNote(prisma, await findCustomer(prisma, id), new Date(updatedAt), note, me.user.id);
+    await audit({ action: "CUSTOMER_UPDATED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { fields: ["note"] } });
+    return toDetail(await findCustomer(prisma, id));
+  }
+
+  /** Timeline comments are saved on their own, so adding one never clashes with someone editing the customer. */
   @Post(":id/notes")
   @RequirePermission("customers", "edit")
   async addNote(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {

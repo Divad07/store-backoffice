@@ -29,6 +29,9 @@ export const CHANNELS: Record<Channel, string> = {
   in_person: "In person",
 };
 
+/** The same, as the end of "December 15, 2026 at 9:41 am …". */
+export const FROM: Record<Channel, string> = { online_store: "from Online store", instagram: "from Instagram", phone: "by phone", in_person: "in person" };
+
 export interface OrderSummary {
   id: string;
   number: number;
@@ -91,7 +94,19 @@ export interface Order extends OrderSummary {
 export interface OrderProduct { variantId: string; title: string; optionValues: string[]; sku: string; price: string; stock: number }
 /** An affiliate's code, and what the customer gets off in %. */
 export interface AffiliateCode { code: string; name: string; discountRate: string }
-export interface CustomerOrders { count: number; latest: OrderSummary[]; currency: string; lifetimeValue: string }
+/** Where a customer stands by how recently, how often and for how much they order. The API has the rules. */
+export type RfmGroup = "prospect" | "new" | "active" | "loyal" | "champion" | "at_risk" | "dormant";
+export const RFM_GROUPS: Record<RfmGroup, string> = { prospect: "Prospect", new: "New", active: "Active", loyal: "Loyal", champion: "Champion", at_risk: "At risk", dormant: "Dormant" };
+export interface CustomerOrders {
+  count: number;
+  /** Newest first, up to 10. */
+  latest: OrderSummary[];
+  /** The products in the newest order. */
+  lastItems: { id: string; title: string; imageId: string | null }[];
+  currency: string;
+  lifetimeValue: string;
+  rfm: RfmGroup;
+}
 
 /** Drop the field names from the API's "email: Enter …". */
 export function orderError(err: unknown, fallback: string): string {
