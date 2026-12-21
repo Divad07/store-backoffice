@@ -1,15 +1,18 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SalesChart } from "@/components/sales-chart";
 import { useSession } from "@/components/session-provider";
+import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/form";
+import { Menu, MenuItem } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/page";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { formatPrice } from "@/lib/catalog";
+import type { Banner, PageSummary } from "@/lib/content";
 import type { CustomerPage } from "@/lib/customers";
 import { FULFILMENTS, type Fulfilment, type OrderSummary } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
@@ -22,11 +25,17 @@ interface Summary {
   currency: string;
   /** Oldest day first, the last is today. Null for roles that see neither orders nor reports. */
   salesByDay: { date: string; revenue: number; orders: number; paidOrders: number }[] | null;
+  /** Customers who ordered in the period, and how many had ordered before it. Null like salesByDay. */
+  returningCustomers: Record<"last7" | "previous7" | "last14", Returning> | null;
   recentOrders: OrderSummary[];
   lowStockCount: number;
   lowStock: { sku: string; productId: string; product: string; stock: number }[];
 }
+interface Returning { customers: number; returning: number }
 interface OrderCounts { byFulfilment: Record<Fulfilment, number>; deliveredUnpaid: number }
+interface ContentState { draftPages: number; liveBanners: number; banners: number }
+
+const rate = (r: Returning | undefined | null) => (r && r.customers ? (r.returning / r.customers) * 100 : null);
 
 const STEPS = Object.keys(FULFILMENTS) as Fulfilment[];
 const PERIODS = [{ value: 7, label: "7 days" }, { value: 14, label: "14 days" }] as const;
@@ -44,8 +53,11 @@ export default function DashboardPage() {
   const seesOrders = canView(me.permissions, "orders");
   const seesCustomers = canView(me.permissions, "customers");
   const seesCatalog = canView(me.permissions, "catalog");
+  const seesContent = canView(me.permissions, "content");
+  const editsContent = me.permissions.content === "edit";
   const [data, setData] = useState<Summary | null>(null);
   const [counts, setCounts] = useState<OrderCounts | null>(null);
+  const [content, setContent] = useState<ContentState | null>(null);
   const [customers, setCustomers] = useState<CustomerPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState<7 | 14>(7);
@@ -56,7 +68,16 @@ export default function DashboardPage() {
     // Extras: without them the rest of the dashboard still works.
     if (seesOrders) countOrders().then(setCounts).catch(() => undefined);
     if (seesCustomers) api<CustomerPage>("/customers?pageSize=5").then(setCustomers).catch(() => undefined);
-  }, [seesOrders, seesCustomers]);
+    if (seesContent) {
+      Promise.all([api<PageSummary[]>("/content/pages"), api<Banner[]>("/content/banners")])
+        .then(([pages, banners]) => setContent({
+          draftPages: pages.filter((p) => p.status === "draft").length,
+          liveBanners: banners.filter((b) => b.status === "live").length,
+          banners: banners.length,
+        }))
+        .catch(() => undefined);
+    }
+  }, [seesOrders, seesCustomers, seesContent]);
 
   if (error) return <Alert tone="error">Home couldn&apos;t load: {error}</Alert>;
   if (!data) return <DashboardSkeleton />;
@@ -67,16 +88,21 @@ export default function DashboardPage() {
   const before = days === 7 && sales && sales.length >= 14 ? sales.slice(-14, -7) : null;
   const sum = (list: typeof period, key: "revenue" | "orders" | "paidOrders") => list.reduce((n, d) => n + d[key], 0);
   const average = (list: typeof period) => (sum(list, "paidOrders") ? sum(list, "revenue") / sum(list, "paidOrders") : null);
-  const today = sales?.at(-1);
   const money = (value: number) => formatMoney(value, currency);
+  const ret = data.returningCustomers;
+  const returningNow = rate(days === 7 ? ret?.last7 : ret?.last14);
+  const returningBefore = days === 7 ? rate(ret?.previous7) : null;
 
-  const todo = [
-    ...(counts ? [
-      { href: "/orders?fulfilment=unfulfilled", count: counts.byFulfilment.unfulfilled, noun: ["order", "orders"], what: "to fulfil" },
-      { href: "/orders?payment=pending&fulfilment=delivered", count: counts.deliveredUnpaid, noun: ["order", "orders"], what: "delivered but not paid" },
-    ] : []),
-    ...(seesCatalog ? [{ href: "/catalog/inventory?stock=low&status=live", count: data.lowStockCount, noun: ["variant", "variants"], what: "low on stock" }] : []),
-  ];
+  // `what` is [one, many], so the verb agrees with the count.
+  const todo: { href: string; count: number; noun: [string, string]; what: [string, string] }[] = [];
+  if (counts) {
+    todo.push(
+      { href: "/orders?fulfilment=unfulfilled", count: counts.byFulfilment.unfulfilled, noun: ["order", "orders"], what: ["to fulfil", "to fulfil"] },
+      { href: "/orders?payment=pending&fulfilment=delivered", count: counts.deliveredUnpaid, noun: ["payment", "payments"], what: ["to collect on a delivered order", "to collect on delivered orders"] },
+    );
+  }
+  if (seesCatalog) todo.push({ href: "/catalog/inventory?stock=low&status=live", count: data.lowStockCount, noun: ["variant", "variants"], what: ["is low on stock", "are low on stock"] });
+  if (content) todo.push({ href: "/content", count: content.draftPages, noun: ["page", "pages"], what: ["is still a draft", "are still drafts"] });
   const orderTotal = counts ? STEPS.reduce((n, s) => n + counts.byFulfilment[s], 0) : 0;
   const firstName = me.user.name.split(/\s+/)[0];
   const hour = new Date().getHours();
@@ -86,37 +112,38 @@ export default function DashboardPage() {
     <>
       <h1 className="sr-only">Home</h1>
       <div className="flex flex-wrap items-center gap-1.5">
-        {sales && PERIODS.map((p) => (
-          <button
-            key={p.value}
-            type="button"
-            aria-pressed={days === p.value}
-            onClick={() => setDays(p.value)}
-            className={cn("h-7 rounded-control px-2.5 text-sm font-medium", days === p.value ? "bg-surface shadow-[0_0_0_1px_var(--button-border)]" : "hover:bg-line-soft")}
+        {sales && (
+          <Menu
+            className="min-w-36"
+            trigger={
+              <button type="button" aria-label={`Period: last ${days} days`} className="flex h-8 items-center gap-1.5 rounded-control bg-surface px-3 text-sm font-medium shadow-[0_0_0_1px_var(--button-border)] hover:bg-sunken">
+                Last {days} days
+                <ChevronDown className="size-3.5 text-muted" aria-hidden />
+              </button>
+            }
           >
-            Last {p.label}
-          </button>
-        ))}
-        <p className="ml-auto text-sm text-muted">
-          {greeting}, {firstName}.{" "}
-          {today ? <>Today so far: {today.orders} {today.orders === 1 ? "order" : "orders"}, {money(today.revenue)} received.</> : "Here is how the store is doing."}
-        </p>
+            {PERIODS.map((p) => (
+              <MenuItem key={p.value} onSelect={() => setDays(p.value)}>
+                <Check className={cn(days !== p.value && "invisible")} aria-hidden />
+                Last {p.label}
+              </MenuItem>
+            ))}
+          </Menu>
+        )}
+        <p className="ml-auto text-sm text-muted">{greeting}, {firstName}. Here is how the store is doing.</p>
       </div>
 
       {sales && (
         <section className="card p-3" aria-label="Sales">
           <dl className="flex flex-wrap gap-1">
-            <Figure label="Total sales" value={money(sum(period, "revenue"))} now={sum(period, "revenue")} before={before && sum(before, "revenue")} selected={measure === "revenue"} onSelect={() => setMeasure("revenue")} />
-            <Figure label="Orders" value={sum(period, "orders").toLocaleString("en")} now={sum(period, "orders")} before={before && sum(before, "orders")} selected={measure === "orders"} onSelect={() => setMeasure("orders")} />
-            <Figure label="Average paid order" value={average(period) === null ? "—" : formatPrice(String(average(period)), currency)} now={average(period)} before={before && average(before)} />
-            {customers ? (
-              <Figure label="Customers in total" value={customers.total.toLocaleString("en")} />
-            ) : (
-              <Figure label="Paid orders" value={sum(period, "paidOrders").toLocaleString("en")} now={sum(period, "paidOrders")} before={before && sum(before, "paidOrders")} />
+            <Figure label="Total sales" hint="Payments received, counted on the day an order was paid, before refunds." value={money(sum(period, "revenue"))} now={sum(period, "revenue")} before={before && sum(before, "revenue")} selected={measure === "revenue"} onSelect={() => setMeasure("revenue")} />
+            <Figure label="Orders" hint="Orders placed, without cancelled ones." value={sum(period, "orders").toLocaleString("en")} now={sum(period, "orders")} before={before && sum(before, "orders")} selected={measure === "orders"} onSelect={() => setMeasure("orders")} />
+            <Figure label="Average order value" hint="Total sales divided by the number of orders paid in the period." value={average(period) === null ? "—" : formatPrice(String(average(period)), currency)} now={average(period)} before={before && average(before)} />
+            {ret && (
+              <Figure label="Returning customer rate" hint="Of the customers who ordered in the period, the share who had ordered before it. Guest orders don't count." value={returningNow === null ? "—" : `${Math.round(returningNow)}%`} now={returningNow} before={returningBefore} />
             )}
           </dl>
           <div className="px-2 pb-1 pt-4">
-            <p className="mb-2 text-note text-muted">{measure === "revenue" ? "Revenue per day, counted on the day an order was paid, before refunds." : "Orders placed per day, without cancelled ones."}</p>
             <SalesChart
               data={period.map((d, i) => ({ date: d.date, value: d[measure], before: before?.[i]?.[measure] }))}
               label={measure === "revenue" ? "Revenue" : "Orders"}
@@ -135,12 +162,26 @@ export default function DashboardPage() {
               <li key={t.href}>
                 <Link href={t.href} className="flex min-h-11 items-center gap-2.5 px-3.5 hover:bg-sunken">
                   <span className={cn("font-semibold", !t.count && "font-medium text-muted")}>{t.count.toLocaleString("en")} {t.count === 1 ? t.noun[0] : t.noun[1]}</span>
-                  <span className="min-w-0 flex-1 truncate text-muted">{t.what}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted">{t.count === 1 ? t.what[0] : t.what[1]}</span>
                   <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
                 </Link>
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {editsContent && content && content.liveBanners === 0 && (
+        <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5" aria-labelledby="banner-prompt">
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 id="banner-prompt" className="text-section">{content.banners ? "Publish a homepage banner" : "Add a homepage banner"}</h2>
+            <p className="text-sm text-muted">
+              {content.banners ? "Your banners are all drafts, so shoppers" : "The homepage has no banner yet. Shoppers"} land straight on the product grid.
+            </p>
+          </div>
+          <Button variant="secondary" asChild>
+            <Link href={content.banners ? "/content" : "/content/banners/new"}>{content.banners ? "See banners" : "Add banner"}</Link>
+          </Button>
         </section>
       )}
 
@@ -236,11 +277,11 @@ export default function DashboardPage() {
 }
 
 /** A summary tile. The one that is charted is shaded; a tile that can be charted is a button. */
-function Figure({ label, value, now, before, selected, onSelect }: { label: string; value: string; now?: number | null; before?: number | null; selected?: boolean; onSelect?: () => void }) {
+function Figure({ label, hint, value, now, before, selected, onSelect }: { label: string; hint: string; value: string; now?: number | null; before?: number | null; selected?: boolean; onSelect?: () => void }) {
   const change = now != null && before ? Math.round(((now - before) / before) * 100) : null;
   const inner = (
     <>
-      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dt className="text-xs font-medium text-muted"><span title={hint} className="underline decoration-line-strong decoration-dotted underline-offset-4">{label}</span><span className="sr-only">. {hint}</span></dt>
       <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
         <span className="text-lg font-bold">{value}</span>
         {change !== null && (

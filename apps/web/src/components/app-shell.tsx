@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Eye, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Search, UserRound, X } from "lucide-react";
+import { Bell, ChevronDown, Eye, LogOut, Menu as MenuIcon, Search, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -13,8 +13,6 @@ import { StoreMark } from "./store-mark";
 import { Menu, MenuItem, MenuSeparator } from "./ui/menu";
 import { navTrail } from "./ui/page";
 
-const SIDEBAR_KEY = "backoffice.sidebar";
-
 const topIcon = "grid size-9 shrink-0 place-items-center rounded-control text-white/85 hover:bg-ink hover:text-white";
 
 /**
@@ -26,9 +24,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
   const [searching, setSearching] = useState(false);
-  // Large screens: the sidebar can shrink to its icons; the choice is remembered in this browser.
-  // The shell only renders once the session has loaded, so there is no server markup to disagree with.
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === "hidden");
 
   useEffect(() => setNavOpen(false), [pathname]);
   useEffect(() => {
@@ -44,11 +39,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function toggleSidebar() {
-    localStorage.setItem(SIDEBAR_KEY, collapsed ? "shown" : "hidden");
-    setCollapsed(!collapsed);
-  }
-
   // Settings sits at the foot of the sidebar; everything else is one list, in the plan's order.
   const visible = NAV_GROUPS.flatMap((g) => g.items).filter((i) => canView(me.permissions, i.key));
   const main = visible.filter((i) => i.key !== "settings");
@@ -61,9 +51,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-topbar px-2.5 text-white sm:gap-4 sm:px-3.5">
         <button type="button" className={cn(topIcon, "lg:hidden")} onClick={() => setNavOpen(true)} aria-label="Open menu" aria-expanded={navOpen} aria-controls="app-sidebar"><MenuIcon className="size-5" aria-hidden /></button>
-        <button type="button" className={cn(topIcon, "max-lg:hidden")} onClick={toggleSidebar} aria-label={collapsed ? "Open sidebar" : "Collapse sidebar"} title={collapsed ? "Open sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} aria-controls="app-sidebar">
-          {collapsed ? <PanelLeftOpen className="size-[18px]" aria-hidden /> : <PanelLeftClose className="size-[18px]" aria-hidden />}
-        </button>
         <Link href="/" className="flex shrink-0 items-center gap-[9px] rounded-control" aria-label={`${me.storeName}, home`}>
           <StoreMark />
           <span className="max-w-40 truncate text-base font-bold tracking-[0.02em] max-sm:hidden">{me.storeName}</span>
@@ -79,10 +66,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="truncate">Search</span>
           <kbd className="ml-auto rounded-[5px] bg-[#4a4a4a] px-1.5 py-px font-sans text-[11px] text-line max-sm:hidden">Ctrl K</kbd>
         </button>
+        <NotificationsMenu />
         <AccountMenu />
       </header>
 
-      <div className={cn("min-h-[calc(100vh-56px)] lg:grid", collapsed ? "lg:grid-cols-[60px_minmax(0,1fr)]" : "lg:grid-cols-[240px_minmax(0,1fr)]")}>
+      <div className="min-h-[calc(100vh-56px)] lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside
           id="app-sidebar"
           className={cn(
@@ -96,13 +84,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="min-w-0 truncate text-base font-bold tracking-[0.02em]">{me.storeName}</span>
             <button type="button" className={cn(topIcon, "ml-auto")} onClick={() => setNavOpen(false)} aria-label="Close menu"><X className="size-5" aria-hidden /></button>
           </div>
-          <nav className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 py-3", collapsed && "lg:px-2")} aria-label="Modules">
+          <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 py-3" aria-label="Modules">
             <ul className="space-y-0.5">
-              {main.map((item) => <NavEntry key={item.href} item={item} collapsed={collapsed} viewOnly={viewOnly(item)} />)}
+              {main.map((item) => <NavEntry key={item.href} item={item} viewOnly={viewOnly(item)} />)}
             </ul>
             {foot.length > 0 && (
               <ul className="mt-auto space-y-0.5 pt-4">
-                {foot.map((item) => <NavEntry key={item.href} item={item} collapsed={collapsed} viewOnly={viewOnly(item)} />)}
+                {foot.map((item) => <NavEntry key={item.href} item={item} viewOnly={viewOnly(item)} />)}
               </ul>
             )}
           </nav>
@@ -119,7 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 /** A sidebar link: 34 px, 18 px icon; the open one is white with a shadow. One with sub-items opens when you go there. */
-function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: boolean; collapsed: boolean }) {
+function NavEntry({ item, viewOnly }: { item: NavItem; viewOnly: boolean }) {
   const pathname = usePathname();
   const trail = navTrail(pathname);
   const active = trail.item === item;
@@ -127,7 +115,7 @@ function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: bool
   useEffect(() => setOpen(active), [active]);
   const child = active ? trail.child : undefined;
   // With its sub-items in view, only the open one is highlighted.
-  const childShown = Boolean(child && open && !collapsed);
+  const childShown = Boolean(child && open);
   const Icon = item.icon;
   const on = "bg-surface font-semibold text-ink shadow-nav-active";
 
@@ -136,24 +124,22 @@ function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: bool
       <div className="relative">
         <Link
           href={item.href}
-          title={collapsed ? item.label : undefined}
           aria-current={active && !child ? "page" : undefined}
           className={cn(
             "group flex h-[34px] items-center gap-2.5 rounded-control px-2.5 text-sm font-medium text-ink",
             item.children && "pr-9",
-            collapsed && "lg:justify-center lg:px-0",
             active && !childShown ? on : active ? "font-semibold" : "hover:bg-black/5",
           )}
         >
-          <Icon className="size-[18px] shrink-0" strokeWidth={active ? 2.25 : 1.9} aria-hidden />
-          <span className={cn("truncate", collapsed && "lg:sr-only")}>{item.label}</span>
-          {item.planned && <span className={cn("ml-auto shrink-0 rounded-control bg-line px-1.5 text-xs font-medium text-muted", collapsed && "lg:hidden")}>Planned</span>}
-          {viewOnly && !item.planned && <span title="You can look but not change" className={cn("ml-auto", collapsed && "lg:hidden")}><Eye className="size-3.5 text-muted" aria-hidden /><span className="sr-only">, view only</span></span>}
+          <Icon className="size-[18px] shrink-0 text-[#4a4a4a]" aria-hidden />
+          <span className="truncate">{item.label}</span>
+          {item.planned && <span className="ml-auto shrink-0 rounded-control bg-line px-1.5 text-xs font-medium text-muted">Planned</span>}
+          {viewOnly && !item.planned && <span title="You can look but not change" className="ml-auto"><Eye className="size-3.5 text-muted" aria-hidden /><span className="sr-only">, view only</span></span>}
         </Link>
         {item.children && (
           <button
             type="button"
-            className={cn("absolute right-1.5 top-[5px] grid size-6 place-items-center rounded-md text-muted hover:bg-black/5 hover:text-ink", collapsed && "lg:hidden")}
+            className="absolute right-1.5 top-[5px] grid size-6 place-items-center rounded-md text-muted hover:bg-black/5 hover:text-ink"
             onClick={() => setOpen(!open)}
             aria-expanded={open}
             aria-controls={`nav-${item.key}-${item.href}`}
@@ -164,7 +150,7 @@ function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: bool
         )}
       </div>
       {item.children && (
-        <ul id={`nav-${item.key}-${item.href}`} hidden={!open} className={cn("mt-0.5 space-y-0.5", collapsed && "lg:hidden")}>
+        <ul id={`nav-${item.key}-${item.href}`} hidden={!open} className="mt-0.5 space-y-0.5">
           {item.children.map((c) => (
             <li key={c.href}>
               <Link
@@ -180,6 +166,28 @@ function NavEntry({ item, viewOnly, collapsed }: { item: NavItem; viewOnly: bool
         </ul>
       )}
     </li>
+  );
+}
+
+/** The bell in the top bar. No notifications are sent yet, so it opens on an empty state. */
+function NotificationsMenu() {
+  return (
+    <Menu
+      className="w-80"
+      trigger={
+        <button type="button" aria-label="Notifications" title="Notifications" className={cn(topIcon, "bg-ink")}>
+          <Bell className="size-[18px]" aria-hidden />
+        </button>
+      }
+    >
+      <p className="px-2.5 pb-1.5 pt-1 font-semibold">Notifications</p>
+      <MenuSeparator />
+      <div className="flex flex-col items-center gap-1.5 px-4 py-8 text-center">
+        <Bell className="size-6 text-muted" aria-hidden />
+        <p className="font-medium">You're all caught up</p>
+        <p className="text-note text-muted">New notifications will show up here.</p>
+      </div>
+    </Menu>
   );
 }
 

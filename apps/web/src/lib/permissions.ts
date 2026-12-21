@@ -1,18 +1,18 @@
 import {
-  BarChart3,
-  CreditCard,
-  FileText,
-  House,
-  LifeBuoy,
-  Megaphone,
-  Package,
-  Settings,
-  ShoppingBag,
-  TicketPercent,
-  Truck,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+  ContentIcon,
+  CustomersIcon,
+  DiscountsIcon,
+  HomeIcon,
+  MarketingIcon,
+  OrdersIcon,
+  PaymentsIcon,
+  ProductsIcon,
+  ReportsIcon,
+  SettingsIcon,
+  ShippingIcon,
+  SupportIcon,
+  type NavIcon,
+} from "@/components/nav-icons";
 
 // Keep in sync with apps/api/src/common/permissions.ts
 /** A role id: built-in (OWNER, STORE_MANAGER, …) or a custom role created in Settings. Names come from the API. */
@@ -26,7 +26,7 @@ export interface NavItem {
   key: ModuleKey;
   label: string;
   href: string;
-  icon: LucideIcon;
+  icon: NavIcon;
   /** What this module will do, shown until the module is built. */
   summary?: string;
   phase?: string;
@@ -48,34 +48,34 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Overview",
     items: [
-      { key: "dashboard", label: "Home", href: "/", icon: House, summary: "", phase: "MVP" },
+      { key: "dashboard", label: "Home", href: "/", icon: HomeIcon, summary: "", phase: "MVP" },
     ],
   },
   {
     label: "E-commerce",
     items: [
-      { key: "orders", label: "Orders", href: "/orders", icon: ShoppingBag, summary: "Order list and detail, status changes, refunds, shipping labels, invoices and notes on the order.", phase: "MVP" },
-      { key: "catalog", label: "Products", href: "/catalog", icon: Package, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP", children: [
+      { key: "orders", label: "Orders", href: "/orders", icon: OrdersIcon, summary: "Order list and detail, status changes, refunds, shipping labels, invoices and notes on the order.", phase: "MVP" },
+      { key: "catalog", label: "Products", href: "/catalog", icon: ProductsIcon, summary: "Products, variants, prices, stock, categories, collections, images, SEO fields and CSV import and export.", phase: "MVP", children: [
         { label: "All products", href: "/catalog" },
         { label: "Categories", href: "/catalog/categories" },
         { label: "Inventory", href: "/catalog/inventory" },
       ] },
-      { key: "marketing", label: "Discounts", href: "/discounts", icon: TicketPercent, planned: "Discount codes with an amount, limits and an end date. Until then, staff can enter a discount amount on an order." },
-      { key: "orders", label: "Payments", href: "/payments", icon: CreditCard, planned: "Payments and refunds across all orders in one list. Until then, each order shows its own." },
-      { key: "orders", label: "Shipping", href: "/shipping", icon: Truck, planned: "Shipments, carriers, tracking numbers and labels across all orders. Until then, orders are marked as shipped one by one." },
+      { key: "marketing", label: "Discounts", href: "/discounts", icon: DiscountsIcon, planned: "Discount codes with an amount, limits and an end date. Until then, staff can enter a discount amount on an order." },
+      { key: "orders", label: "Payments", href: "/payments", icon: PaymentsIcon, planned: "Payments and refunds across all orders in one list. Until then, each order shows its own." },
+      { key: "orders", label: "Shipping", href: "/shipping", icon: ShippingIcon, planned: "Shipments, carriers, tracking numbers and labels across all orders. Until then, orders are marked as shipped one by one." },
     ],
   },
   {
     label: "CRM",
     items: [
-      { key: "customers", label: "Customers", href: "/customers", icon: Users, summary: "Customer profiles with order history, lifetime value, addresses, tags, internal notes, and GDPR export and delete.", phase: "MVP" },
-      { key: "support", label: "Support", href: "/support", icon: LifeBuoy, summary: "Notes on customers and orders first; a ticket inbox with canned replies and returns (RMA) follows.", phase: "MVP: notes, inbox in phase 2" },
+      { key: "customers", label: "Customers", href: "/customers", icon: CustomersIcon, summary: "Customer profiles with order history, lifetime value, addresses, tags, internal notes, and GDPR export and delete.", phase: "MVP" },
+      { key: "support", label: "Support", href: "/support", icon: SupportIcon, summary: "Notes on customers and orders first; a ticket inbox with canned replies and returns (RMA) follows.", phase: "MVP: notes, inbox in phase 2" },
     ],
   },
   {
     label: "Marketing",
     items: [
-      { key: "marketing", label: "Marketing", href: "/marketing", icon: Megaphone, summary: "Campaigns, affiliates and emails to customers about their orders; discount codes follow.", phase: "MVP", children: [
+      { key: "marketing", label: "Marketing", href: "/marketing", icon: MarketingIcon, summary: "Campaigns, affiliates and emails to customers about their orders; discount codes follow.", phase: "MVP", children: [
         { label: "Overview", href: "/marketing" },
         { label: "Campaigns", href: "/marketing/campaigns" },
         { label: "Affiliates", href: "/marketing/affiliates" },
@@ -88,7 +88,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "CMS",
     items: [
-      { key: "content", label: "Content", href: "/content", icon: FileText, summary: "Pages, homepage banners, blog posts and files.", phase: "MVP", children: [
+      { key: "content", label: "Content", href: "/content", icon: ContentIcon, summary: "Pages, homepage banners, blog posts and files.", phase: "MVP", children: [
         { label: "Pages and banners", href: "/content" },
         { label: "Blog posts", href: "/content/posts" },
         { label: "Files", href: "/content/media" },
@@ -98,12 +98,12 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "System",
     items: [
-      { key: "reports", label: "Reports", href: "/reports", icon: BarChart3, summary: "Sales by day and product first; customer cohorts and channel reports follow, all exportable to CSV.", phase: "MVP: basic sales", children: [
+      { key: "reports", label: "Reports", href: "/reports", icon: ReportsIcon, summary: "Sales by day and product first; customer cohorts and channel reports follow, all exportable to CSV.", phase: "MVP: basic sales", children: [
         { label: "Sales reports", href: "/reports", planned: "Sales by day and product, exportable to CSV." },
         { label: "Business analytics", href: "/reports/analytics", planned: "Trends over longer periods: sales, returning customers and best-selling products." },
         { label: "Google Analytics", href: "/reports/google-analytics" },
       ] },
-      { key: "settings", label: "Settings", href: "/settings", icon: Settings, summary: "", phase: "MVP", children: [
+      { key: "settings", label: "Settings", href: "/settings", icon: SettingsIcon, summary: "", phase: "MVP", children: [
         { label: "Store details", href: "/settings/store" },
         { label: "Staff", href: "/settings/staff" },
         { label: "Roles and permissions", href: "/settings/roles" },

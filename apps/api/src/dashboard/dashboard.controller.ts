@@ -21,7 +21,8 @@ export class DashboardController {
     const [seesCatalog, seesOrders, seesReports] = await Promise.all((["catalog", "orders", "reports"] as const).map((m) => can(me.user.role, m, "view")));
     // Drafts aren't for sale yet, so they don't count.
     const lowWhere = { ...lowStockWhere(), product: { status: "LIVE" as const } };
-    const [lowStockCount, lowStock, sales, recentOrders] = await Promise.all([
+    const seesSales = seesOrders || seesReports;
+    const [lowStockCount, lowStock, sales, recentOrders, returning] = await Promise.all([
       seesCatalog ? prisma.productVariant.count({ where: lowWhere }) : 0,
       seesCatalog
         ? prisma.productVariant.findMany({
@@ -31,14 +32,19 @@ export class DashboardController {
             select: { sku: true, stock: true, optionValues: true, product: { select: { id: true, title: true } } },
           })
         : [],
-      seesOrders || seesReports ? salesByDay(currency, timezone) : null,
+      seesSales ? salesByDay(currency, timezone) : null,
       seesOrders ? prisma.order.findMany({ orderBy: { number: "desc" }, take: 5, select: summarySelect }) : [],
+      seesSales
+        ? Promise.all([returningCustomers(timezone, 0, 7), returningCustomers(timezone, 7, 7), returningCustomers(timezone, 0, 14)])
+        : null,
     ]);
 
     return {
       currency,
       /** Oldest day first, the last is today. Null for roles that see neither orders nor reports. */
       salesByDay: sales,
+      /** Customers who ordered in the period, and how many of them had ordered before it. Null like salesByDay. */
+      returningCustomers: returning && { last7: returning[0], previous7: returning[1], last14: returning[2] },
       recentOrders: recentOrders.map(toSummary),
       lowStockCount,
       lowStock: lowStock.map((v) => ({
@@ -56,6 +62,30 @@ export class DashboardController {
       ],
     };
   }
+}
+
+/**
+ * `days` local days ending `endsDaysAgo` days before the end of today, in the store's time zone.
+ * `customers` placed an order in them, without cancelled ones and guests; `returning` of those had
+ * placed one before the period began.
+ */
+async function returningCustomers(timezone: string, endsDaysAgo: number, days: number) {
+  const [row] = await prisma.$queryRaw<{ customers: number; returning: number }[]>`
+    WITH span AS (
+      SELECT ((today - make_interval(days => ${endsDaysAgo + days - 1}::int)) AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC' AS starts,
+             ((today + make_interval(days => ${1 - endsDaysAgo}::int)) AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC' AS ends
+      FROM (SELECT date_trunc('day', now() AT TIME ZONE ${timezone}) AS today) AS t
+    ), buyers AS (
+      SELECT DISTINCT o."customerId" AS id FROM "order" o, span
+      WHERE o."customerId" IS NOT NULL AND o.fulfilment <> 'CANCELLED' AND o."createdAt" >= span.starts AND o."createdAt" < span.ends
+    )
+    SELECT COUNT(*)::int AS customers,
+           COUNT(*) FILTER (WHERE EXISTS (
+             SELECT 1 FROM "order" p, span
+             WHERE p."customerId" = buyers.id AND p.fulfilment <> 'CANCELLED' AND p."createdAt" < span.starts
+           ))::int AS returning
+    FROM buyers`;
+  return row ?? { customers: 0, returning: 0 };
 }
 
 /**

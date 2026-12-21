@@ -18,6 +18,8 @@ const day = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(`${is
  * Point at a day, or use the arrow keys, to read its values.
  */
 export function SalesChart({ data, label, format, whole }: { data: ChartPoint[]; label: string; format: (value: number) => string; whole?: boolean }) {
+  const first = data[0]?.date;
+  const final = data.at(-1)?.date;
   const [hover, setHover] = useState<number | null>(null);
   // Draw at the real pixel width so axis text stays the same size on every screen.
   const wrap = useRef<HTMLDivElement>(null);
@@ -86,7 +88,7 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
           ))}
           {data.map((d, i) =>
             (last - i) % labelEvery === 0 ? (
-              <text key={d.date} x={x(i)} y={H - 8} textAnchor={i === last ? "end" : i === 0 ? "start" : "middle"} className="fill-muted text-xs">{i === last ? "Today" : day(d.date, { day: "numeric", month: "short" })}</text>
+              <text key={d.date} x={x(i)} y={H - 8} textAnchor={i === last ? "end" : i === 0 ? "start" : "middle"} className="fill-muted text-xs">{day(d.date, { day: "numeric", month: "short" })}</text>
             ) : null,
           )}
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--color-line-strong)" />}
@@ -105,10 +107,10 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
           </div>
         )}
       </div>
-      {compared && (
+      {compared && first && final && (
         <ul className="mt-2 flex gap-4 text-xs text-muted">
-          <li className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-primary" aria-hidden />Last 7 days</li>
-          <li className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-dashed border-[#a8c7ef]" aria-hidden />7 days before</li>
+          <li className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-primary" aria-hidden />{range(first, final)}</li>
+          <li className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-dashed border-[#a8c7ef]" aria-hidden />{range(shift(first, -data.length), shift(final, -data.length))}</li>
         </ul>
       )}
       <details className="mt-1 text-note">
@@ -130,6 +132,20 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
       </details>
     </div>
   );
+}
+
+/** A YYYY-MM-DD date moved by whole days. */
+function shift(iso: string, days: number) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** "9–15 Dec", or "28 Nov – 4 Dec" across a month. */
+function range(from: string, to: string) {
+  return from.slice(0, 7) === to.slice(0, 7)
+    ? `${day(from, { day: "numeric" })}–${day(to, { day: "numeric", month: "short" })}`
+    : `${day(from, { day: "numeric", month: "short" })} – ${day(to, { day: "numeric", month: "short" })}`;
 }
 
 const compact = (value: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);

@@ -1,6 +1,6 @@
 "use client";
 
-import { Package, Search, ShoppingBag, Users, type LucideIcon } from "lucide-react";
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
@@ -10,9 +10,10 @@ import type { OrderSummary } from "@/lib/orders";
 import { ALL_NAV, canView } from "@/lib/permissions";
 import type { ListPage } from "@/lib/use-list";
 import { cn } from "@/lib/utils";
+import { CustomersIcon, OrdersIcon, ProductsIcon, type NavIcon } from "./nav-icons";
 import { useSession } from "./session-provider";
 
-interface Hit { href: string; title: string; detail?: string; icon: LucideIcon }
+interface Hit { href: string; title: string; detail?: string; icon: NavIcon }
 interface Found { query: string; groups: { label: string; hits: Hit[] }[]; failed: boolean }
 interface ProductHit { id: string; title: string; sku: string | null; variantCount: number }
 
@@ -42,11 +43,11 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
       const q = `pageSize=5&q=${encodeURIComponent(query)}`;
       const searches: { label: string; run: () => Promise<Hit[]> }[] = [];
       if (canView(me.permissions, "orders")) searches.push({ label: "Orders", run: async () =>
-        (await api<ListPage<OrderSummary>>(`/orders?${q}`)).items.map((o) => ({ href: `/orders/${o.id}`, title: `#${o.number} ${o.customerName}`, detail: formatPrice(o.total, o.currency), icon: ShoppingBag })) });
+        (await api<ListPage<OrderSummary>>(`/orders?${q}`)).items.map((o) => ({ href: `/orders/${o.id}`, title: `#${o.number} ${o.customerName}`, detail: formatPrice(o.total, o.currency), icon: OrdersIcon })) });
       if (canView(me.permissions, "customers")) searches.push({ label: "Customers", run: async () =>
-        (await api<ListPage<CustomerSummary>>(`/customers?${q}`)).items.map((c) => ({ href: `/customers/${c.id}`, title: c.name, detail: c.email ?? c.phone ?? undefined, icon: Users })) });
+        (await api<ListPage<CustomerSummary>>(`/customers?${q}`)).items.map((c) => ({ href: `/customers/${c.id}`, title: c.name, detail: c.email ?? c.phone ?? undefined, icon: CustomersIcon })) });
       if (canView(me.permissions, "catalog")) searches.push({ label: "Products", run: async () =>
-        (await api<ListPage<ProductHit>>(`/catalog/products?${q}`)).items.map((p) => ({ href: `/catalog/${p.id}`, title: p.title, detail: p.sku ?? `${p.variantCount} variants`, icon: Package })) });
+        (await api<ListPage<ProductHit>>(`/catalog/products?${q}`)).items.map((p) => ({ href: `/catalog/${p.id}`, title: p.title, detail: p.sku ?? `${p.variantCount} variants`, icon: ProductsIcon })) });
       const results = await Promise.allSettled(searches.map((s) => s.run()));
       // A slow answer to earlier text must not replace a newer one.
       if (!current) return;
