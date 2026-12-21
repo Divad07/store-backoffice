@@ -84,7 +84,7 @@ const race = await Promise.all([1, 2, 3, 4].map(() => owner("POST", "/orders", l
 ok(race.filter((x) => x.status === 201).length === 1 && race.filter((x) => x.json?.code === "OUT_OF_STOCK").length === 3 && (await stock(tee, 1)) === 0, "Four people selling the last one at once makes one order", race.map((x) => [x.status, x.json?.code]));
 const ben = race.find((x) => x.status === 201).json;
 ok(ben.customerId === null && ben.shippingAddress === null, "An order can be for someone new who picks it up", ben);
-const crossing = await Promise.all(Array.from({ length: 6 }, (_, i) => owner("POST", "/orders", { ...base, items: i % 2 ? [{ ...teeLine, quantity: 1 }, { ...mugLine, quantity: 1 }] : [{ ...mugLine, quantity: 1 }, { ...teeLine, quantity: 1 }] })));
+const crossing = await Promise.all(Array.from({ length: 6 }, (_, i) => owner("POST", "/orders", { ...base, channel: ["instagram", "phone", "phone"][i] ?? "online_store", items: i % 2 ? [{ ...teeLine, quantity: 1 }, { ...mugLine, quantity: 1 }] : [{ ...mugLine, quantity: 1 }, { ...teeLine, quantity: 1 }] })));
 ok(crossing.every((x) => x.status === 201) && (await stock(tee)) === 2, "Orders for the same products at once don't block each other", crossing.map((x) => x.status));
 
 r = await owner("PUT", `/catalog/products/${tee.id}`, tee);
@@ -166,6 +166,13 @@ r = await support("GET", "/dashboard/summary");
 const today = r.json?.salesByDay?.at(-1);
 ok(r.json?.salesByDay?.length === 14 && today.orders === 8 && today.paidOrders === 2 && Math.abs(today.revenue - 64.09) < 0.001, "The dashboard counts today's orders and revenue", today);
 ok(r.json?.recentOrders.length === 5 && r.json.recentOrders[0].id === pickup.id, "The dashboard shows the latest orders");
+const byChannel = await Promise.all(["online_store", "instagram", "phone", "in_person"].map(async (c) => (await support("GET", `/dashboard/summary?channel=${c}`)).json));
+const totalOf = (key) => byChannel.reduce((n, s) => n + s.salesByDay.at(-1)[key], 0);
+ok(byChannel.every((s) => s.salesByDay.length === 14) && totalOf("orders") === today.orders && totalOf("paidOrders") === today.paidOrders && Math.abs(totalOf("revenue") - today.revenue) < 0.001, "The channels add up to all sales", byChannel.map((s) => s.salesByDay.at(-1)));
+const [onlineToday, instagramToday, phoneToday, inPersonToday] = byChannel.map((s) => s.salesByDay.at(-1));
+ok(onlineToday.orders === 5 && phoneToday.orders === 2 && phoneToday.revenue === 0 && inPersonToday.orders === 0 && instagramToday.orders === 1 && instagramToday.paidOrders === 1 && Math.abs(instagramToday.revenue - 20.09) < 0.001, "Each channel counts only its own orders", byChannel.map((s) => s.salesByDay.at(-1)));
+ok(byChannel.every((s) => s.recentOrders[0].id === pickup.id), "A channel leaves the latest orders alone");
+ok((await support("GET", "/dashboard/summary?channel=fax")).status === 400, "An unknown channel is refused");
 r = await editor("GET", "/dashboard/summary");
 ok(r.status === 200 && r.json.salesByDay === null && r.json.recentOrders.length === 0, "The dashboard hides sales from roles without orders or reports", r);
 r = await marketer("GET", "/dashboard/summary");

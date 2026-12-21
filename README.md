@@ -119,10 +119,11 @@ time zone. All are off at first. Stock and the summary are checked every minute 
 
 The dashboard shell has all nine modules in the sidebar (filtered by role). The home screen
 compares revenue, orders and the average order with the 7 days before, and shows a revenue chart,
-latest orders and low stock. Days follow the store's time zone, and revenue counts on the day an order was marked as paid.
+latest orders and low stock. A channel menu narrows the sales figures and the chart to orders from one channel; the rest stays store-wide. Days follow the store's time zone, and revenue counts on the day an order was marked as paid.
 Roles without access to Orders or Reports don't see sales. The API's
 support tickets are sample data, so the dashboard leaves them out until Support exists. Each unbuilt module has a page saying what it will do and
-which phase it belongs to.
+which phase it belongs to. The number beside Orders in the sidebar is how many are waiting to be fulfilled; it is counted again on
+each screen change and after a change to an order.
 
 ### Look and feel
 

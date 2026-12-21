@@ -1,22 +1,31 @@
-import { Controller, Get } from "@nestjs/common";
+import { Controller, Get, Query } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
 import { CurrentStaff, RequirePermission, type StaffContext } from "../auth/auth.guard.js";
 import { lowStockWhere } from "../catalog/stock.js";
 import { can } from "../common/rbac.js";
-import { summarySelect, toSummary } from "../orders/orders.js";
+import { parse } from "../common/zod.js";
+import { channelSchema, summarySelect, toSummary } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
 
 const DAYS = 14;
 
+const summarySchema = z.object({ channel: channelSchema.optional() });
+type Channel = z.infer<typeof channelSchema>;
+/** Only orders `o` from this channel; without one, all of them. */
+const from = (channel?: Channel) => (channel ? Prisma.sql`AND o.channel = ${channel}::"OrderChannel"` : Prisma.empty);
+
 /**
  * Dashboard summary. Sales come from orders and low stock from the catalog, each only for roles
- * that may see them. Support isn't built yet, so its tickets are clearly-flagged SAMPLE data.
+ * that may see them. `channel` narrows the sales and returning customers, nothing else. Support isn't built yet, so its tickets are clearly-flagged SAMPLE data.
  */
 @Controller("dashboard")
 export class DashboardController {
   @Get("summary")
   @RequirePermission("dashboard", "view")
-  async summary(@CurrentStaff() me: StaffContext) {
+  async summary(@CurrentStaff() me: StaffContext, @Query() query: unknown) {
+    const { channel } = parse(summarySchema, query);
     const { currency, timezone } = await getStoreSettings();
     const [seesCatalog, seesOrders, seesReports] = await Promise.all((["catalog", "orders", "reports"] as const).map((m) => can(me.user.role, m, "view")));
     // Drafts aren't for sale yet, so they don't count.
@@ -32,10 +41,10 @@ export class DashboardController {
             select: { sku: true, stock: true, optionValues: true, product: { select: { id: true, title: true } } },
           })
         : [],
-      seesSales ? salesByDay(currency, timezone) : null,
+      seesSales ? salesByDay(currency, timezone, channel) : null,
       seesOrders ? prisma.order.findMany({ orderBy: { number: "desc" }, take: 5, select: summarySelect }) : [],
       seesSales
-        ? Promise.all([returningCustomers(timezone, 0, 7), returningCustomers(timezone, 7, 7), returningCustomers(timezone, 0, 14)])
+        ? Promise.all([returningCustomers(timezone, 0, 7, channel), returningCustomers(timezone, 7, 7, channel), returningCustomers(timezone, 0, 14, channel)])
         : null,
     ]);
 
@@ -67,9 +76,9 @@ export class DashboardController {
 /**
  * `days` local days ending `endsDaysAgo` days before the end of today, in the store's time zone.
  * `customers` placed an order in them, without cancelled ones and guests; `returning` of those had
- * placed one before the period began.
+ * placed one before the period began, on any channel.
  */
-async function returningCustomers(timezone: string, endsDaysAgo: number, days: number) {
+async function returningCustomers(timezone: string, endsDaysAgo: number, days: number, channel?: Channel) {
   const [row] = await prisma.$queryRaw<{ customers: number; returning: number }[]>`
     WITH span AS (
       SELECT ((today - make_interval(days => ${endsDaysAgo + days - 1}::int)) AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC' AS starts,
@@ -77,7 +86,7 @@ async function returningCustomers(timezone: string, endsDaysAgo: number, days: n
       FROM (SELECT date_trunc('day', now() AT TIME ZONE ${timezone}) AS today) AS t
     ), buyers AS (
       SELECT DISTINCT o."customerId" AS id FROM "order" o, span
-      WHERE o."customerId" IS NOT NULL AND o.fulfilment <> 'CANCELLED' AND o."createdAt" >= span.starts AND o."createdAt" < span.ends
+      WHERE o."customerId" IS NOT NULL AND o.fulfilment <> 'CANCELLED' AND o."createdAt" >= span.starts AND o."createdAt" < span.ends ${from(channel)}
     )
     SELECT COUNT(*)::int AS customers,
            COUNT(*) FILTER (WHERE EXISTS (
@@ -92,7 +101,7 @@ async function returningCustomers(timezone: string, endsDaysAgo: number, days: n
  * The last 14 days in the store's time zone. `orders` were placed that day, without cancelled ones;
  * `revenue` and `paidOrders` are payments recorded that day, before refunds.
  */
-export function salesByDay(currency: string, timezone: string) {
+export function salesByDay(currency: string, timezone: string, channel?: Channel) {
   // Columns hold UTC without a zone, so the start of each local day is turned into UTC to compare.
   return prisma.$queryRaw<{ date: string; orders: number; paidOrders: number; revenue: number }[]>`
     WITH days AS (
@@ -103,8 +112,8 @@ export function salesByDay(currency: string, timezone: string) {
             FROM generate_series(0, ${DAYS - 1}::int) AS n) AS local
     )
     SELECT to_char(day, 'YYYY-MM-DD') AS date,
-           (SELECT COUNT(*)::int FROM "order" o WHERE o."createdAt" >= starts AND o."createdAt" < ends AND o.fulfilment <> 'CANCELLED') AS orders,
-           (SELECT COUNT(*)::int FROM "order" o WHERE o."paidAt" >= starts AND o."paidAt" < ends AND o.currency = ${currency}) AS "paidOrders",
-           (SELECT COALESCE(SUM(o.total), 0)::float8 FROM "order" o WHERE o."paidAt" >= starts AND o."paidAt" < ends AND o.currency = ${currency}) AS revenue
+           (SELECT COUNT(*)::int FROM "order" o WHERE o."createdAt" >= starts AND o."createdAt" < ends AND o.fulfilment <> 'CANCELLED' ${from(channel)}) AS orders,
+           (SELECT COUNT(*)::int FROM "order" o WHERE o."paidAt" >= starts AND o."paidAt" < ends AND o.currency = ${currency} ${from(channel)}) AS "paidOrders",
+           (SELECT COALESCE(SUM(o.total), 0)::float8 FROM "order" o WHERE o."paidAt" >= starts AND o."paidAt" < ends AND o.currency = ${currency} ${from(channel)}) AS revenue
     FROM days ORDER BY day`;
 }

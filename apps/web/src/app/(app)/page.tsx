@@ -2,10 +2,11 @@
 
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SalesChart } from "@/components/sales-chart";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/feedback";
 import { Alert } from "@/components/ui/form";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/page";
@@ -14,7 +15,7 @@ import { api } from "@/lib/api";
 import { formatPrice } from "@/lib/catalog";
 import type { Banner, PageSummary } from "@/lib/content";
 import type { CustomerPage } from "@/lib/customers";
-import { FULFILMENTS, type Fulfilment, type OrderSummary } from "@/lib/orders";
+import { CHANNELS, FULFILMENTS, type Channel, type Fulfilment, type OrderSummary } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import type { ListPage } from "@/lib/use-list";
 import { cn, formatMoney, timeAgo } from "@/lib/utils";
@@ -33,12 +34,17 @@ interface Summary {
 }
 interface Returning { customers: number; returning: number }
 interface OrderCounts { byFulfilment: Record<Fulfilment, number>; deliveredUnpaid: number }
+interface Option<T> { value: T; label: string }
 interface ContentState { draftPages: number; liveBanners: number; banners: number }
 
 const rate = (r: Returning | undefined | null) => (r && r.customers ? (r.returning / r.customers) * 100 : null);
 
 const STEPS = Object.keys(FULFILMENTS) as Fulfilment[];
-const PERIODS = [{ value: 7, label: "7 days" }, { value: 14, label: "14 days" }] as const;
+const PERIODS: Option<7 | 14>[] = [{ value: 7, label: "Last 7 days" }, { value: 14, label: "Last 14 days" }];
+const CHANNEL_OPTIONS: Option<Channel | "all">[] = [
+  { value: "all", label: "All channels" },
+  ...(Object.keys(CHANNELS) as Channel[]).map((value) => ({ value, label: CHANNELS[value] })),
+];
 const textLink = "text-note font-medium text-primary hover:underline";
 
 /** The list's own totals, so every number is the one you see after clicking it. */
@@ -50,6 +56,7 @@ async function countOrders(): Promise<OrderCounts> {
 
 export default function DashboardPage() {
   const { me } = useSession();
+  const toast = useToast();
   const seesOrders = canView(me.permissions, "orders");
   const seesCustomers = canView(me.permissions, "customers");
   const seesCatalog = canView(me.permissions, "catalog");
@@ -61,6 +68,9 @@ export default function DashboardPage() {
   const [customers, setCustomers] = useState<CustomerPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState<7 | 14>(7);
+  const [channel, setChannel] = useState<Channel | "all">("all");
+  const [loadingSales, setLoadingSales] = useState(false);
+  const lastPick = useRef(0);
   const [measure, setMeasure] = useState<"revenue" | "orders">("revenue");
 
   useEffect(() => {
@@ -78,6 +88,22 @@ export default function DashboardPage() {
         .catch(() => undefined);
     }
   }, [seesOrders, seesCustomers, seesContent]);
+
+  /** The button changes once the numbers have, so the two always agree. Only the last pick counts. */
+  async function pickChannel(next: Channel | "all") {
+    const pick = ++lastPick.current;
+    setLoadingSales(true);
+    try {
+      const summary = await api<Summary>(`/dashboard/summary${next === "all" ? "" : `?channel=${next}`}`);
+      if (pick !== lastPick.current) return;
+      setData(summary);
+      setChannel(next);
+    } catch (e) {
+      if (pick === lastPick.current) toast((e as Error).message, "error");
+    } finally {
+      if (pick === lastPick.current) setLoadingSales(false);
+    }
+  }
 
   if (error) return <Alert tone="error">Home couldn&apos;t load: {error}</Alert>;
   if (!data) return <DashboardSkeleton />;
@@ -113,28 +139,16 @@ export default function DashboardPage() {
       <h1 className="sr-only">Home</h1>
       <div className="flex flex-wrap items-center gap-1.5">
         {sales && (
-          <Menu
-            className="min-w-36"
-            trigger={
-              <button type="button" aria-label={`Period: last ${days} days`} className="flex h-8 items-center gap-1.5 rounded-control bg-surface px-3 text-sm font-medium shadow-[0_0_0_1px_var(--button-border)] hover:bg-sunken">
-                Last {days} days
-                <ChevronDown className="size-3.5 text-muted" aria-hidden />
-              </button>
-            }
-          >
-            {PERIODS.map((p) => (
-              <MenuItem key={p.value} onSelect={() => setDays(p.value)}>
-                <Check className={cn(days !== p.value && "invisible")} aria-hidden />
-                Last {p.label}
-              </MenuItem>
-            ))}
-          </Menu>
+          <>
+            <Picker name="Period" value={days} options={PERIODS} onPick={setDays} />
+            <Picker name="Sales channel" value={channel} options={CHANNEL_OPTIONS} onPick={(c) => void pickChannel(c)} />
+          </>
         )}
         <p className="ml-auto text-sm text-muted">{greeting}, {firstName}. Here is how the store is doing.</p>
       </div>
 
       {sales && (
-        <section className="card p-3" aria-label="Sales">
+        <section className={cn("card p-3 transition-opacity", loadingSales && "opacity-60")} aria-label="Sales" aria-busy={loadingSales}>
           <dl className="flex flex-wrap gap-1">
             <Figure label="Total sales" hint="Payments received, counted on the day an order was paid, before refunds." value={money(sum(period, "revenue"))} now={sum(period, "revenue")} before={before && sum(before, "revenue")} selected={measure === "revenue"} onSelect={() => setMeasure("revenue")} />
             <Figure label="Orders" hint="Orders placed, without cancelled ones." value={sum(period, "orders").toLocaleString("en")} now={sum(period, "orders")} before={before && sum(before, "orders")} selected={measure === "orders"} onSelect={() => setMeasure("orders")} />
@@ -273,6 +287,29 @@ export default function DashboardPage() {
         </Panel>
       )}
     </>
+  );
+}
+
+/** A button that shows the choice and opens a menu to change it. */
+function Picker<T extends string | number>({ name, value, options, onPick }: { name: string; value: T; options: Option<T>[]; onPick: (value: T) => void }) {
+  const label = options.find((o) => o.value === value)?.label;
+  return (
+    <Menu
+      className="min-w-36"
+      trigger={
+        <button type="button" aria-label={`${name}: ${label}`} className="flex h-8 items-center gap-1.5 rounded-control bg-surface px-3 text-sm font-medium shadow-[0_0_0_1px_var(--button-border)] hover:bg-sunken">
+          {label}
+          <ChevronDown className="size-3.5 text-muted" aria-hidden />
+        </button>
+      }
+    >
+      {options.map((o) => (
+        <MenuItem key={o.value} onSelect={() => onPick(o.value)}>
+          <Check className={cn(value !== o.value && "invisible")} aria-hidden />
+          {o.label}
+        </MenuItem>
+      ))}
+    </Menu>
   );
 }
 
