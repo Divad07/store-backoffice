@@ -19,7 +19,7 @@ const topIcon = "grid size-9 shrink-0 place-items-center rounded-control text-wh
 
 /**
  * Top bar 56 px, #1A1A1A: logo, search (max 560, centred) and the account.
- * Sidebar 240 px, #EBEBEB. Content up to 1000 px wide, centred, padded 24 / 28 / 40.
+ * Sidebar 240 px, #EBEBEB. Content up to 1800 px wide, centred, padded 24 / 28 (40 from 1280 px) / 40.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { me } = useSession();
@@ -109,8 +109,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
         {navOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setNavOpen(false)} aria-hidden />}
 
-        <main id="main" tabIndex={-1} className="min-w-0 px-4 pb-10 pt-6 outline-none [--page-x:1rem] sm:px-7">
-          <div className="mx-auto flex max-w-[1000px] flex-col gap-4 has-[.page-wide]:max-w-[1400px]">{children}</div>
+        <main id="main" tabIndex={-1} className="min-w-0 px-4 pb-10 pt-6 outline-none [--page-x:1rem] sm:px-7 xl:px-10">
+          <div className="mx-auto flex max-w-[1800px] flex-col gap-4">{children}</div>
         </main>
       </div>
       {searching && <GlobalSearch onClose={() => setSearching(false)} />}

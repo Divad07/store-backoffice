@@ -147,7 +147,7 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
   const publishable = Boolean(form && saved && !(saved.published && same(form, saved.published)));
 
   return (
-    <div className="page-wide flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={saved?.name ?? "Email template"}
         badges={

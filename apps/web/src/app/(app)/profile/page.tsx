@@ -58,7 +58,7 @@ export default function ProfilePage() {
   const others = sessions?.filter((s) => s.id !== me.session.id).length ?? 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Your account" description={`${me.user.name}, ${me.user.email}`} badges={<Badge>{me.user.roleLabel}</Badge>} />
 
       {problem && <Alert tone="error">{problem}</Alert>}

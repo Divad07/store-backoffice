@@ -46,7 +46,7 @@ export function CampaignView({ id }: { id: string }) {
   if (missing) return <PageMessage title="This campaign doesn't exist any more" href="/marketing/campaigns" link="Back to campaigns" />;
   if (!campaign || !options) {
     return (
-      <div className="page-wide flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Campaign" />
         {error ? <Alert tone="error">{error}</Alert> : <RecordSkeleton label="Loading campaign" />}
       </div>

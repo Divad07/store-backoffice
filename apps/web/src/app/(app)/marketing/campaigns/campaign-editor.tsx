@@ -119,7 +119,7 @@ export function CampaignEditor({ campaign, options, onChange }: { campaign: Camp
   const problems = preview?.problems ?? [];
 
   return (
-    <div className="page-wide flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={campaign.name}
         badges={<><Badge dot>Draft</Badge>{!canEdit && <Badge>View only</Badge>}</>}

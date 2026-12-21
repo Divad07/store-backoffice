@@ -127,7 +127,8 @@ open tickets; they are counted again on each screen change and after a change to
 ### Look and feel
 
 The screens follow the *AST admin redesign* (brand board plus components and specs): a dark 56 px top bar,
-a light grey 240 px sidebar, and content up to 1000 px wide in white cards on a light grey page. The spec's colour,
+a light grey 240 px sidebar, and content in white cards on a light grey page. Unlike the design, which stops at 1000 px, every page is up to 1800 px wide,
+so it fills a large screen. The spec's colour,
 type, radius and shadow values are CSS variables at the top of [globals.css](apps/web/src/app/globals.css), and the Tailwind
 names the screens use (`bg-canvas`, `text-muted`, `card`, `list-card`, `record-grid`…) point at them; components never use raw hex values.
 Order badges follow the spec: payment and fulfilment are separate badges, and settled states (Paid, Delivered, Refunded) are grey.

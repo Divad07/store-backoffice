@@ -100,7 +100,7 @@ export default function CategoriesPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Categories and collections" description="How products are grouped in the store." />
       {error && <Alert tone="error">{error}</Alert>}
       {section("category", "Categories", "What a product is, like Clothing or Tees. Categories can sit inside each other.")}
