@@ -199,7 +199,7 @@ The screen and the import share one set of rules, in [products.ts](apps/api/src/
 
 - **Three numbers.** *Available* is the variant's `stock`: what can still be sold. *To ship* is in orders that haven't left yet.
   *On shelf* is both together, so it is what someone counting should find.
-- **Changing stock.** Add (received, other), remove (damaged, lost, other) or enter a count, with an optional note. A count is of
+- **Changing stock.** Each variant has its own page, where one Save covers the stock and its low-stock level. Add (received, other), remove (damaged, lost, other) or enter a count, with an optional note. A count is of
   everything on the shelf; what waits to ship is taken off. It is refused if the number on the shelf changed in the meantime.
 - **History.** Every change is a row in `stock_movement`, written in the same transaction as the stock: orders placed, cancelled and
   returned, imports, adjustments, and the stock a variant started with. Rows stay in the database when a product is deleted, but no

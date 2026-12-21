@@ -2,6 +2,7 @@
 
 import { ImageIcon } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
@@ -16,7 +17,6 @@ import { REASONS, signed, type InventoryItem } from "@/lib/inventory";
 import { canView } from "@/lib/permissions";
 import { useList } from "@/lib/use-list";
 import { cn, timeAgo } from "@/lib/utils";
-import { StockDrawer } from "./stock-drawer";
 
 const FILTERS = ["q", "status", "stock", "group"] as const;
 
@@ -26,7 +26,8 @@ const VIEWS: View[] = [
   { label: "Out of stock", filters: { stock: "out" } },
 ];
 
-const columns = (open: (v: InventoryItem) => void): Column<InventoryItem>[] => [
+/** `list` is the address of this list, so the stock page can lead back to the same filters. */
+const columns = (list: string): Column<InventoryItem>[] => [
   {
     label: "Product",
     main: true,
@@ -37,7 +38,7 @@ const columns = (open: (v: InventoryItem) => void): Column<InventoryItem>[] => [
           {v.imageId ? <img src={imageUrl(v.imageId)} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint" aria-hidden />}
         </span>
         <span className="min-w-0 flex-1">
-          <button type="button" onClick={() => open(v)} className={cn(rowLink, "w-full text-left")}>{[v.title, v.optionValues.join(" / ")].filter(Boolean).join(", ")}</button>
+          <Link href={`/catalog/inventory/${v.id}${list && `?list=${encodeURIComponent(list)}`}`} className={rowLink}>{[v.title, v.optionValues.join(" / ")].filter(Boolean).join(", ")}</Link>
           <span className="block truncate text-note text-muted">{v.sku}{v.status === "draft" && " · Draft"}</span>
         </span>
       </div>
@@ -62,7 +63,7 @@ const columns = (open: (v: InventoryItem) => void): Column<InventoryItem>[] => [
     cell: (v) => (
       <span className="inline-flex items-center gap-2">
         {v.low && <Badge dot tone={v.available === 0 ? "bad" : "warn"}>{v.available === 0 ? "Out" : "Low"}</Badge>}
-        <span className="min-w-8 font-medium">{v.available.toLocaleString("en")}</span>
+        <span className={cn("min-w-8 font-medium", v.low && "text-danger")}>{v.available.toLocaleString("en")}</span>
       </span>
     ),
   },
@@ -75,8 +76,8 @@ export function InventoryList() {
   const list = useList<InventoryItem>({ path: "/catalog/inventory", endpoint: "/catalog/inventory", filters: FILTERS, enabled: allowed });
   const { value, go, error } = list;
   const [groups, setGroups] = useState<Group[]>([]);
-  const [open, setOpen] = useState<InventoryItem | null>(null);
-  const cols = useMemo(() => columns(setOpen), []);
+  const address = useSearchParams().toString();
+  const cols = useMemo(() => columns(address), [address]);
 
   useEffect(() => {
     if (allowed) api<Group[]>("/catalog/groups").then(setGroups).catch(() => undefined);
@@ -125,8 +126,6 @@ export function InventoryList() {
           </EmptyState>
         }
       />
-
-      {open && <StockDrawer key={open.id} start={open} canEdit={canEdit} seesOrders={canView(me.permissions, "orders")} onClose={() => setOpen(null)} onChanged={list.reload} />}
     </div>
   );
 }

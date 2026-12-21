@@ -64,9 +64,9 @@ export function Badge({ tone = "neutral", dot, className, children }: { tone?: B
 }
 
 /** The row of numbers above a list: label 12/550, value 16/700, split by hairlines. A figure with `onClick` filters the list. */
-export function SummaryStrip({ label, items }: { label: string; items: { label: string; value: React.ReactNode; onClick?: () => void; current?: boolean }[] }) {
+export function SummaryStrip({ label, className, items }: { label: string; className?: string; items: { label: string; value: React.ReactNode; onClick?: () => void; current?: boolean }[] }) {
   return (
-    <section aria-label={label} className="card flex flex-wrap overflow-hidden">
+    <section aria-label={label} className={cn("card flex flex-wrap overflow-hidden", className)}>
       {items.map((i) => {
         const inner = (
           <>
