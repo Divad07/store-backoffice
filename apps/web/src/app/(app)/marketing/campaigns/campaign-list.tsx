@@ -2,7 +2,6 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
@@ -17,7 +16,6 @@ import { canView } from "@/lib/permissions";
 import { useList } from "@/lib/use-list";
 import { formatDateTime } from "@/lib/utils";
 import { MarketingHeading } from "../marketing-heading";
-import { NewCampaign } from "./new-campaign";
 
 const FILTERS = ["q", "status"] as const;
 
@@ -47,13 +45,11 @@ const columns = (tracking: boolean): Column<CampaignSummary>[] => [
 
 export function CampaignList() {
   const { me } = useSession();
-  const router = useRouter();
   const allowed = canView(me.permissions, "marketing");
   const canEdit = me.permissions.marketing === "edit";
   const list = useList<CampaignSummary>({ path: "/marketing/campaigns", endpoint: "/marketing/campaigns", filters: FILTERS, enabled: allowed });
   const { value, go, error } = list;
   const [options, setOptions] = useState<CampaignOptions | null>(null);
-  const [adding, setAdding] = useState(false);
 
   // The list works without them.
   useEffect(() => {
@@ -64,7 +60,7 @@ export function CampaignList() {
 
   return (
     <div className="flex flex-col gap-4">
-      <MarketingHeading title="Campaigns" actions={canEdit && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New campaign</Button>} />
+      <MarketingHeading title="Campaigns" actions={canEdit && <Button asChild><Link href="/marketing/campaigns/new"><Plus aria-hidden />New campaign</Link></Button>} />
       {error != null && <Alert tone="error">{campaignError(error, "The campaigns couldn't load. Try again.")}</Alert>}
       {options && (
         <Alert>
@@ -88,12 +84,11 @@ export function CampaignList() {
           </Select>
         }
         empty={
-          <EmptyState title="No campaigns yet" action={canEdit && <Button type="button" variant="secondary" onClick={() => setAdding(true)}>Write the first campaign</Button>}>
+          <EmptyState title="No campaigns yet" action={canEdit && <Button asChild variant="secondary"><Link href="/marketing/campaigns/new">Write the first campaign</Link></Button>}>
             News and offers by email, to customers who agreed to receive them.
           </EmptyState>
         }
       />
-      {adding && <NewCampaign onClose={() => setAdding(false)} onCreated={(id) => router.push(`/marketing/campaigns/${id}`)} />}
     </div>
   );
 }

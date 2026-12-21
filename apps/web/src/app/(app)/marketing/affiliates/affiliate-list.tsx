@@ -2,13 +2,11 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, rowLink, type Column } from "@/components/ui/data-table";
-import { useToast } from "@/components/ui/feedback";
 import { Alert, Select } from "@/components/ui/form";
 import { EmptyState } from "@/components/ui/page";
 import { Badge } from "@/components/ui/panel";
@@ -19,7 +17,6 @@ import { canView } from "@/lib/permissions";
 import { useList } from "@/lib/use-list";
 import { formatDate } from "@/lib/utils";
 import { Figure, MarketingHeading } from "../marketing-heading";
-import { AffiliateDialog } from "./affiliate-dialog";
 
 const FILTERS = ["q", "status"] as const;
 const HIGH_FIRST = { first: "desc", asc: "lowest first", desc: "highest first" } as const;
@@ -47,14 +44,11 @@ const columns = (currency: string): Column<AffiliateSummary>[] => [
 
 export function AffiliateList() {
   const { me } = useSession();
-  const router = useRouter();
-  const toast = useToast();
   const allowed = canView(me.permissions, "marketing");
   const canEdit = me.permissions.marketing === "edit";
   const list = useList<AffiliateSummary>({ path: "/marketing/affiliates", endpoint: "/marketing/affiliates", filters: FILTERS, enabled: allowed });
   const { value, go, error } = list;
   const [stats, setStats] = useState<AffiliateStats | null>(null);
-  const [adding, setAdding] = useState(false);
 
   // The list works without the totals.
   useEffect(() => {
@@ -66,7 +60,7 @@ export function AffiliateList() {
 
   return (
     <div className="flex flex-col gap-4">
-      <MarketingHeading title="Affiliates" actions={canEdit && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New affiliate</Button>} />
+      <MarketingHeading title="Affiliates" actions={canEdit && <Button asChild><Link href="/marketing/affiliates/new"><Plus aria-hidden />New affiliate</Link></Button>} />
       {error != null && <Alert tone="error">{affiliateError(error, "The affiliates couldn't load. Try again.")}</Alert>}
       {stats && (
         <dl className="grid grid-cols-2 card lg:grid-cols-4 lg:divide-x lg:divide-line">
@@ -90,12 +84,11 @@ export function AffiliateList() {
           </Select>
         }
         empty={
-          <EmptyState title="No affiliates yet" action={canEdit && <Button type="button" variant="secondary" onClick={() => setAdding(true)}>Add the first affiliate</Button>}>
+          <EmptyState title="No affiliates yet" action={canEdit && <Button asChild variant="secondary"><Link href="/marketing/affiliates/new">Add the first affiliate</Link></Button>}>
             Partners who recommend your store. They get their own code, and earn commission when staff enter it on an order.
           </EmptyState>
         }
       />
-      {adding && <AffiliateDialog onClose={() => setAdding(false)} onSaved={(a) => { toast("Affiliate added."); router.push(`/marketing/affiliates/${a.id}`); }} />}
     </div>
   );
 }
