@@ -57,7 +57,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
     if (!customer) return;
     const yes = await confirm({
       title: `Delete ${customer.name}?`,
-      text: "Their contact details, addresses, tags and notes are erased. Their orders stay for your accounts, without their name or contact details. This can't be undone.",
+      text: "Their contact details, addresses, tags, notes and support tickets are erased. Their orders stay for your accounts, without their name or contact details. This can't be undone.",
       confirm: "Delete customer",
       cancel: "Keep them",
       danger: true,

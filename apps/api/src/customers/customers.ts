@@ -90,7 +90,7 @@ export async function findCustomer(tx: Prisma.TransactionClient, id: string): Pr
 const toAddress = ({ id, recipient, line1, line2, city, region, postalCode, country }: FullCustomer["addresses"][number]) =>
   ({ id, recipient, line1, line2, city, region, postalCode, country });
 
-export const toNote = (n: FullCustomer["notes"][number]) => ({ id: n.id, text: n.text, author: n.author?.name ?? null, createdAt: n.createdAt });
+export const toNote = (n: Pick<FullCustomer["notes"][number], "id" | "text" | "author" | "createdAt">) => ({ id: n.id, text: n.text, author: n.author?.name ?? null, createdAt: n.createdAt });
 
 export const toDetail = (c: FullCustomer) => ({
   id: c.id,
@@ -113,9 +113,8 @@ export const toDetail = (c: FullCustomer) => ({
 /**
  * Everything the store holds about one person, for a GDPR access request. Notes are about the
  * customer, so they are included; who wrote them is staff data, so it isn't.
- * When tickets are added, add them here too.
  */
-export const toPersonalData = (c: FullCustomer, orders: object[], emails: object[], store: string) => ({
+export const toPersonalData = (c: FullCustomer, orders: object[], emails: object[], tickets: object[], store: string) => ({
   store,
   exportedAt: new Date(),
   customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags, note: c.note, subscribedAt: c.subscribedAt, createdAt: c.createdAt, updatedAt: c.updatedAt },
@@ -124,6 +123,7 @@ export const toPersonalData = (c: FullCustomer, orders: object[], emails: object
   consent: c.consents.map(({ subscribed, reason, note, createdAt }) => ({ subscribed, reason, note, createdAt })),
   orders,
   emails,
+  tickets,
 });
 
 /** Every tag in use, with how many customers have it. */

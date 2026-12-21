@@ -56,6 +56,8 @@ model User {
 
   customerNotes     CustomerNote[]
   orderNotes        OrderNote[]
+  tickets           Ticket[]
+  ticketNotes       TicketNote[]
   orderRefunds      OrderRefund[]
   stockChanges      StockMovement[]
   emailVersions     EmailTemplateVersion[]
@@ -547,6 +549,7 @@ model Customer {
   orders    Order[]
   consents  MarketingConsent[]
   emails    EmailMessage[]
+  tickets   Ticket[]
 
   @@index([createdAt])
   @@index([name])
@@ -709,6 +712,7 @@ model Order {
   emails         EmailMessage[]
   stockMovements StockMovement[]
   affiliateSale  AffiliateSale?
+  tickets        Ticket[]
 
   @@index([customerId])
   @@index([email])
@@ -766,6 +770,58 @@ model OrderNote {
   @@index([orderId, createdAt])
   @@index([authorId])
   @@map("order_note")
+}
+
+// ---------- Support ----------
+
+enum TicketStatus {
+  OPEN
+  CLOSED
+}
+
+// Something a customer asked, added by staff. It says things about them, so it is part of their data export and is deleted with them.
+model Ticket {
+  id          String       @id @default(cuid())
+  // What people call it: T-101. Starts at 101, see the migration.
+  number      Int          @unique @default(autoincrement())
+  subject     String
+  message     String
+  status      TicketStatus @default(OPEN)
+  customerId  String
+  customer    Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  // The order it is about, one of the customer's.
+  orderId     String?
+  order       Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  // Null while it is open, also after it was reopened.
+  closedAt    DateTime?
+  createdAt   DateTime     @default(now())
+  // Also used to refuse a change to a ticket someone else just changed.
+  updatedAt   DateTime     @updatedAt
+
+  notes TicketNote[]
+
+  @@index([status, number])
+  @@index([customerId])
+  @@index([orderId])
+  @@index([createdById])
+  @@map("ticket")
+}
+
+// Staff only, like the notes on orders and customers.
+model TicketNote {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([authorId])
+  @@map("ticket_note")
 }
 
 // ---------- Marketing: emails to customers ----------

@@ -29,6 +29,7 @@ import { RolesController } from "./roles/roles.controller.js";
 import { StaffController } from "./staff/staff.controller.js";
 import { StaffNotifications } from "./store/staff-notifications.js";
 import { StoreController } from "./store/store.controller.js";
+import { TicketsController } from "./support/tickets.controller.js";
 
 @Controller("health")
 class HealthController {
@@ -41,7 +42,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, SavedViewsController, TemplatesController, EmailsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
+  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, TicketsController, SavedViewsController, TemplatesController, EmailsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
   // Every route requires a signed-in, active staff member unless marked @Public().
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, EmailQueue, StaffNotifications],
 })

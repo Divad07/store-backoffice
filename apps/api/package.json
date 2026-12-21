@@ -18,6 +18,7 @@
     "test:e2e:content": "node scripts/e2e-content.mjs",
     "test:e2e:customers": "node scripts/e2e-customers.mjs",
     "test:e2e:orders": "node scripts/e2e-orders.mjs",
+    "test:e2e:support": "node scripts/e2e-support.mjs",
     "test:e2e:inventory": "node scripts/e2e-inventory.mjs",
     "test:e2e:emails": "node scripts/e2e-emails.mjs",
     "test:e2e:affiliates": "node scripts/e2e-affiliates.mjs",

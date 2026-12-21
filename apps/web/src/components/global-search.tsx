@@ -8,16 +8,17 @@ import { formatPrice } from "@/lib/catalog";
 import type { CustomerSummary } from "@/lib/customers";
 import type { OrderSummary } from "@/lib/orders";
 import { ALL_NAV, canView } from "@/lib/permissions";
+import { ticketName, type TicketSummary } from "@/lib/tickets";
 import type { ListPage } from "@/lib/use-list";
 import { cn } from "@/lib/utils";
-import { CustomersIcon, OrdersIcon, ProductsIcon, type NavIcon } from "./nav-icons";
+import { CustomersIcon, OrdersIcon, ProductsIcon, SupportIcon, type NavIcon } from "./nav-icons";
 import { useSession } from "./session-provider";
 
 interface Hit { href: string; title: string; detail?: string; icon: NavIcon }
 interface Found { query: string; groups: { label: string; hits: Hit[] }[]; failed: boolean }
 interface ProductHit { id: string; title: string; sku: string | null; variantCount: number }
 
-/** Finds orders, customers and products with the same searches as their lists, and screens by name. Only asks for what the role may see. */
+/** Finds orders, customers, products and tickets with the same searches as their lists, and screens by name. Only asks for what the role may see. */
 export function GlobalSearch({ onClose }: { onClose: () => void }) {
   const { me } = useSession();
   const router = useRouter();
@@ -48,6 +49,8 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
         (await api<ListPage<CustomerSummary>>(`/customers?${q}`)).items.map((c) => ({ href: `/customers/${c.id}`, title: c.name, detail: c.email ?? c.phone ?? undefined, icon: CustomersIcon })) });
       if (canView(me.permissions, "catalog")) searches.push({ label: "Products", run: async () =>
         (await api<ListPage<ProductHit>>(`/catalog/products?${q}`)).items.map((p) => ({ href: `/catalog/${p.id}`, title: p.title, detail: p.sku ?? `${p.variantCount} variants`, icon: ProductsIcon })) });
+      if (canView(me.permissions, "support")) searches.push({ label: "Tickets", run: async () =>
+        (await api<ListPage<TicketSummary>>(`/support/tickets?${q}`)).items.map((t) => ({ href: `/support/${t.id}`, title: `${ticketName(t)} ${t.subject}`, detail: t.customer.name, icon: SupportIcon })) });
       const results = await Promise.allSettled(searches.map((s) => s.run()));
       // A slow answer to earlier text must not replace a newer one.
       if (!current) return;

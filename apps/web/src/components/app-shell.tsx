@@ -4,10 +4,9 @@ import { Bell, ChevronDown, Eye, LogOut, Menu as MenuIcon, Search, UserRound, X 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ORDERS_CHANGED } from "@/lib/api";
+import { api, WORK_CHANGED } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import type { OrderSummary } from "@/lib/orders";
-import { CHANNEL_NAV, NAV_GROUPS, canView, type NavItem } from "@/lib/permissions";
+import { CHANNEL_NAV, NAV_GROUPS, canView, type ModuleKey, type NavItem, type Permissions } from "@/lib/permissions";
 import type { ListPage } from "@/lib/use-list";
 import { cn } from "@/lib/utils";
 import { GlobalSearch } from "./global-search";
@@ -27,7 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
   const [searching, setSearching] = useState(false);
-  const toFulfil = useOrdersToFulfil(canView(me.permissions, "orders"), pathname);
+  const waiting = useWaiting(me.permissions, pathname);
 
   useEffect(() => setNavOpen(false), [pathname]);
   useEffect(() => {
@@ -91,7 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 py-3" aria-label="Modules">
             <ul className="space-y-0.5">
-              {main.map((item) => <NavEntry key={item.href} item={item} viewOnly={viewOnly(item)} count={item.key === "orders" ? toFulfil : 0} />)}
+              {main.map((item) => <NavEntry key={item.href} item={item} viewOnly={viewOnly(item)} waiting={waiting[item.key]} />)}
             </ul>
             {channels.length > 0 && (
               <>
@@ -120,28 +119,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Orders waiting to be fulfilled, as on Home. Counted again on every screen change and after a change to an order;
- * not on a timer, which would keep an unattended session from timing out.
+ * What is waiting on the team, for the numbers in the sidebar: orders to fulfil and open tickets. Counted again on
+ * every screen change and after a change to one of them; not on a timer, which would keep an unattended session from timing out.
  */
-function useOrdersToFulfil(enabled: boolean, pathname: string) {
-  const [count, setCount] = useState(0);
+function useWaiting(permissions: Permissions, pathname: string): Partial<Record<ModuleKey, Waiting>> {
+  const [counts, setCounts] = useState({ orders: 0, support: 0 });
+  const seesOrders = canView(permissions, "orders");
+  const seesSupport = canView(permissions, "support");
   useEffect(() => {
-    if (!enabled) return;
     let last = 0;
     const load = () => {
       const request = ++last;
-      // An extra: when it fails, the number stays as it was.
-      api<ListPage<OrderSummary>>("/orders?pageSize=1&fulfilment=unfulfilled").then((p) => { if (request === last) setCount(p.total); }).catch(() => undefined);
+      const count = (key: keyof typeof counts, path: string) =>
+        // An extra: when it fails, the number stays as it was.
+        api<ListPage<unknown>>(path).then((p) => { if (request === last) setCounts((c) => ({ ...c, [key]: p.total })); }).catch(() => undefined);
+      if (seesOrders) void count("orders", "/orders?pageSize=1&fulfilment=unfulfilled");
+      if (seesSupport) void count("support", "/support/tickets?pageSize=1&status=open");
     };
     load();
-    window.addEventListener(ORDERS_CHANGED, load);
-    return () => { last = -1; window.removeEventListener(ORDERS_CHANGED, load); };
-  }, [enabled, pathname]);
-  return enabled ? count : 0;
+    window.addEventListener(WORK_CHANGED, load);
+    return () => { last = -1; window.removeEventListener(WORK_CHANGED, load); };
+  }, [seesOrders, seesSupport, pathname]);
+  return {
+    ...(seesOrders && counts.orders > 0 && { orders: { count: counts.orders, what: "to fulfil", title: "Orders to fulfil" } }),
+    ...(seesSupport && counts.support > 0 && { support: { count: counts.support, what: "open", title: "Open tickets" } }),
+  };
 }
+interface Waiting { count: number; what: string; title: string }
 
 /** A sidebar link: 34 px, 18 px icon; the open one is white with a shadow. One with sub-items opens when you go there. */
-function NavEntry({ item, viewOnly, count = 0 }: { item: NavItem; viewOnly: boolean; count?: number }) {
+function NavEntry({ item, viewOnly, waiting }: { item: NavItem; viewOnly: boolean; waiting?: Waiting }) {
   const pathname = usePathname();
   const trail = navTrail(pathname);
   const active = trail.item === item;
@@ -169,8 +176,8 @@ function NavEntry({ item, viewOnly, count = 0 }: { item: NavItem; viewOnly: bool
           <Icon className="size-[18px] shrink-0 text-[#4a4a4a]" aria-hidden />
           <span className="truncate">{item.label}</span>
           {item.planned && <span className="ml-auto shrink-0 rounded-control bg-line px-1.5 text-xs font-medium text-muted">Planned</span>}
-          {count > 0 && <span title="Orders to fulfil" className="ml-auto shrink-0 rounded-full bg-line px-2 text-xs font-semibold text-ink">{count.toLocaleString("en")}<span className="sr-only"> to fulfil</span></span>}
-          {viewOnly && !item.planned && <span title="You can look but not change" className={cn(!count && "ml-auto")}><Eye className="size-3.5 text-muted" aria-hidden /><span className="sr-only">, view only</span></span>}
+          {waiting && <span title={waiting.title} className="ml-auto shrink-0 rounded-control bg-line px-[7px] text-xs font-semibold text-ink">{waiting.count.toLocaleString("en")}<span className="sr-only"> {waiting.what}</span></span>}
+          {viewOnly && !item.planned && <span title="You can look but not change" className={cn(!waiting && "ml-auto")}><Eye className="size-3.5 text-muted" aria-hidden /><span className="sr-only">, view only</span></span>}
         </Link>
         {children && (
           <button

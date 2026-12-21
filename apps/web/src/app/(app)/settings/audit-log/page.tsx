@@ -106,6 +106,12 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   ORDER_NOTE_DELETED: { label: "Order note deleted", tone: "warn" },
   ORDER_EMAIL_RESENT: { label: "Order email sent again", tone: "neutral" },
   ORDER_EMAIL_SENT: { label: "Order email sent by staff", tone: "neutral" },
+  TICKET_CREATED: { label: "Ticket created", tone: "neutral" },
+  TICKET_UPDATED: { label: "Ticket changed", tone: "neutral" },
+  TICKET_CLOSED: { label: "Ticket closed", tone: "neutral" },
+  TICKET_REOPENED: { label: "Ticket reopened", tone: "neutral" },
+  TICKET_NOTE_ADDED: { label: "Ticket note added", tone: "neutral" },
+  TICKET_NOTE_DELETED: { label: "Ticket note deleted", tone: "warn" },
   EMAIL_TEMPLATE_CREATED: { label: "Email template created", tone: "neutral" },
   EMAIL_TEMPLATE_RENAMED: { label: "Email template renamed", tone: "neutral" },
   EMAIL_TEMPLATE_DELETED: { label: "Email template deleted", tone: "warn" },
@@ -234,6 +240,7 @@ export default function AuditLogPage() {
 function RecordDetail({ entry }: { entry: Entry }) {
   if (entry.action.startsWith("CUSTOMER_")) return <CustomerDetail entry={entry} />;
   if (entry.action.startsWith("ORDER_")) return <OrderDetail entry={entry} />;
+  if (entry.action.startsWith("TICKET_")) return <p className="mt-1 text-note"><Link href={`/support/${entry.targetId}`} className="font-medium text-primary hover:underline">Open ticket T-{String(entry.metadata?.number)}</Link></p>;
   if (entry.action === "WEBSITE_SETTINGS_CHANGED") {
     const [from, to] = (entry.metadata?.changed as { googleAnalyticsId?: (string | null)[] } | undefined)?.googleAnalyticsId ?? [];
     return <p className="mt-1 max-w-[320px] break-words text-note text-muted">Google Analytics: {from ?? "off"} → {to ?? "off"}</p>;

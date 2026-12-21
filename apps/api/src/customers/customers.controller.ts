@@ -11,6 +11,7 @@ import { emailsForExport, eraseCampaignEmails } from "../marketing/emails.js";
 import { digitsOf, erasePersonalDetails, ordersForExport, ordersOf, returningCustomers, spendingOf } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreName, getStoreSettings } from "../store/store-settings.js";
+import { ticketsForExport } from "../support/tickets.js";
 import { consentSchema, subscribe, unsubscribe } from "./consent.js";
 import {
   changedFields, customerNoteSchema, customerSchema, findCustomer, knownSpelling, MAX_TAGS, mergeTags, noteSchema, phoneSearch, rethrowEmail, saveCustomer, saveNote, tagsSchema, toDetail, toNote, toPersonalData, usedTags,
@@ -238,7 +239,7 @@ export class CustomersController {
   }
 
   /**
-   * GDPR erasure: the customer, their addresses and notes are gone for good.
+   * GDPR erasure: the customer, their addresses, notes and support tickets are gone for good.
    * Their orders stay for the accounts, without the link and the personal details.
    */
   @Delete(":id")
@@ -260,7 +261,7 @@ export class CustomersController {
   @RequirePermission("customers", "edit")
   async export(@Param("id") id: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
     const customer = await findCustomer(prisma, id);
-    const data = toPersonalData(customer, await ordersForExport(customer), await emailsForExport(id, ordersOf(customer)), await getStoreName());
+    const data = toPersonalData(customer, await ordersForExport(customer), await emailsForExport(id, ordersOf(customer)), await ticketsForExport(id), await getStoreName());
     await audit({ action: "CUSTOMER_EXPORTED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id });
     return new StreamableFile(Buffer.from(JSON.stringify(data, null, 2), "utf8"), {
       type: "application/json; charset=utf-8",

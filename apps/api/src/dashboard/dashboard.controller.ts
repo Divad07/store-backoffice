@@ -18,7 +18,7 @@ const from = (channel?: Channel) => (channel ? Prisma.sql`AND o.channel = ${chan
 
 /**
  * Dashboard summary. Sales come from orders and low stock from the catalog, each only for roles
- * that may see them. `channel` narrows the sales and returning customers, nothing else. Support isn't built yet, so its tickets are clearly-flagged SAMPLE data.
+ * that may see them. `channel` narrows the sales and returning customers, nothing else.
  */
 @Controller("dashboard")
 export class DashboardController {
@@ -62,13 +62,6 @@ export class DashboardController {
         product: [v.product.title, v.optionValues.join(" / ")].filter(Boolean).join(", "),
         stock: v.stock,
       })),
-      // Sample data until Support is built.
-      openTicketCount: 7,
-      openTickets: [
-        { id: "T-311", subject: "Where is my order #10471?", customer: "Ben Ortiz", age: "2h" },
-        { id: "T-310", subject: "Wrong size received", customer: "Hana Kim", age: "5h" },
-        { id: "T-308", subject: "Discount code not applied", customer: "Sofia Rossi", age: "1d" },
-      ],
     };
   }
 }

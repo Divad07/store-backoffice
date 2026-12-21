@@ -21,7 +21,6 @@ import type { ListPage } from "@/lib/use-list";
 import { cn, formatMoney, timeAgo } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./orders/order-badges";
 
-/** The API also sends support tickets, but those are samples until Support is built, so they aren't shown. */
 interface Summary {
   currency: string;
   /** Oldest day first, the last is today. Null for roles that see neither orders nor reports. */

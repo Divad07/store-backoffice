@@ -120,10 +120,9 @@ time zone. All are off at first. Stock and the summary are checked every minute 
 The dashboard shell has all nine modules in the sidebar (filtered by role). The home screen
 compares revenue, orders and the average order with the 7 days before, and shows a revenue chart,
 latest orders and low stock. A channel menu narrows the sales figures and the chart to orders from one channel; the rest stays store-wide. Days follow the store's time zone, and revenue counts on the day an order was marked as paid.
-Roles without access to Orders or Reports don't see sales. The API's
-support tickets are sample data, so the dashboard leaves them out until Support exists. Each unbuilt module has a page saying what it will do and
-which phase it belongs to. The number beside Orders in the sidebar is how many are waiting to be fulfilled; it is counted again on
-each screen change and after a change to an order.
+Roles without access to Orders or Reports don't see sales. Each unbuilt module has a page saying what it will do and
+which phase it belongs to. The numbers beside Orders and Support in the sidebar are the orders waiting to be fulfilled and the
+open tickets; they are counted again on each screen change and after a change to one of them.
 
 ### Look and feel
 
@@ -140,7 +139,7 @@ The sidebar is one list, `NAV_GROUPS` in [permissions.ts](apps/web/src/lib/permi
 The groups below only order the list: the sidebar shows no group headings, and Settings sits at its foot as a single link (`ownMenu`); its screens are listed on the Settings page.
 The sales channels are a second list, `CHANNEL_NAV`, with a heading of their own.
 Screens listed under a module need the same access as that module. Screens marked *planned* are in the menu but **not built
-yet**: they open a page that says what they will do, and have no API or data. Support is one too, without the label.
+yet**: they open a page that says what they will do, and have no API or data.
 
 | Group | Module | Working screens | Planned screens |
 |---|---|---|---|
@@ -149,7 +148,7 @@ yet**: they open a page that says what they will do, and have no API or data. Su
 | E-commerce | Products | All products, Categories, Inventory | |
 | Sales channels | Own menu items | Online store, Instagram (need Catalog access) | |
 | CRM | Customers | Customers | |
-| CRM | Support | | Support (whole module) |
+| CRM | Support | Tickets | |
 | Marketing | Marketing | Overview, Campaigns, Affiliates, Email templates, Email log | Promotions |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
 | System | Reports | Google Analytics (sample numbers only) | Sales reports, Business analytics |
@@ -274,6 +273,14 @@ The customer page shows the last order, the amount spent (paid, after refunds) a
 goes by how recent, how many and how large the orders are; the rules are at `rfmGroup` in [orders.ts](apps/api/src/orders/orders.ts).
 Changes of the email subscription are on the timeline, and *More actions* records them. There is no SMS marketing, so SMS always shows as
 not subscribed. *Send email* opens the staff member's own email app. Customers are added by staff: there is no store sign-up yet.
+
+### Support
+
+What customers ask, under *Support*. Staff add a ticket by hand after a call, an email or a message: a subject, what was asked, the
+customer (who has to be in Customers) and, if it is about one, an order of theirs. A ticket is open until someone closes it, and can be reopened.
+Notes are for staff only: **nothing is sent to the customer from here**, the email address opens the staff member's own mail app.
+Tickets are part of a customer's data export and are deleted with the customer. Numbers start at T-101. Customer emails don't become
+tickets by themselves yet.
 
 ## What's built: orders
 
@@ -426,9 +433,10 @@ apps/
     src/catalog/               Products, variants, images, categories, inventory, CSV import and export
     src/content/               Pages, banners, blog posts and the media library
     src/customers/             Customers, addresses, tags, notes, marketing consent, GDPR export and delete
+    src/support/               Support tickets and their notes
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
     src/marketing/             Emails: templates, queue, log, Resend webhook; campaigns; affiliates and their commission
-    src/dashboard/             Dashboard summary (real sales and low stock, sample support tickets)
+    src/dashboard/             Dashboard summary (sales and low stock)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
   web/                         Next.js dashboard
@@ -513,6 +521,15 @@ checks today's numbers on the dashboard:
 ```bash
 cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:orders
+```
+
+### Running the end-to-end support test
+
+Like the catalog test, against a **throwaway** stack with no customers, orders, products or tickets:
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:support
 ```
 
 ### Running the end-to-end inventory test

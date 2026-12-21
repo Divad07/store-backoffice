@@ -67,7 +67,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "CRM",
     items: [
       { key: "customers", label: "Customers", href: "/customers", icon: CustomersIcon, summary: "Customer profiles with order history, lifetime value, addresses, tags, internal notes, and GDPR export and delete.", phase: "MVP" },
-      { key: "support", label: "Support", href: "/support", icon: SupportIcon, summary: "Notes on customers and orders first; a ticket inbox with canned replies and returns (RMA) follows.", phase: "MVP: notes, inbox in phase 2" },
+      { key: "support", label: "Support", href: "/support", icon: SupportIcon, summary: "What customers ask, as tickets that stay open until they are sorted out; an inbox with canned replies and returns (RMA) follows.", phase: "MVP: tickets, inbox in phase 2" },
     ],
   },
   {
