@@ -26,6 +26,7 @@ import { TemplatesController } from "./marketing/templates.controller.js";
 import { OrdersController } from "./orders/orders.controller.js";
 import { SavedViewsController } from "./saved-views/saved-views.controller.js";
 import { prisma } from "./prisma/prisma.js";
+import { ReportsController } from "./reports/reports.controller.js";
 import { RolesController } from "./roles/roles.controller.js";
 import { StaffController } from "./staff/staff.controller.js";
 import { StaffNotifications } from "./store/staff-notifications.js";
@@ -43,7 +44,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, TicketsController, SavedViewsController, TemplatesController, EmailsController, DiscountsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
+  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, TicketsController, ReportsController, SavedViewsController, TemplatesController, EmailsController, DiscountsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
   // Every route requires a signed-in, active staff member unless marked @Public().
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, EmailQueue, StaffNotifications],
 })

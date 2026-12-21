@@ -6,7 +6,8 @@ const RISKY = /^'*[=+\-@]/;
 export function toCsv(rows: (string | number | null)[][]): string {
   const cell = (value: string | number | null) => {
     let text = value === null ? "" : String(value);
-    if (RISKY.test(text)) text = `'${text}`;
+    // A real number, such as -5, is no formula.
+    if (typeof value !== "number" && RISKY.test(text)) text = `'${text}`;
     return /[",;\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
   };
   // The byte order mark makes Excel read the file as UTF-8.

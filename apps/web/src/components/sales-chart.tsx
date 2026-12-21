@@ -15,9 +15,10 @@ const day = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(`${is
 
 /**
  * One measure per day as a line, with the week before as a dashed line behind it when there is one.
+ * `table` is false when the screen has its own table of the days.
  * Point at a day, or use the arrow keys, to read its values.
  */
-export function SalesChart({ data, label, format, whole }: { data: ChartPoint[]; label: string; format: (value: number) => string; whole?: boolean }) {
+export function SalesChart({ data, label, format, whole, table = true }: { data: ChartPoint[]; label: string; format: (value: number) => string; whole?: boolean; table?: boolean }) {
   const first = data[0]?.date;
   const final = data.at(-1)?.date;
   const [hover, setHover] = useState<number | null>(null);
@@ -69,7 +70,7 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
           tabIndex={0}
           className="block max-w-full touch-pan-y select-none rounded"
           role="img"
-          aria-label={`${label}, last ${data.length} days. The table below has the numbers.`}
+          aria-label={`${label} per day, ${data.length} ${data.length === 1 ? "day" : "days"}. The table below has the numbers.`}
           onPointerMove={onMove}
           onPointerLeave={() => setHover(null)}
           onBlur={() => setHover(null)}
@@ -113,7 +114,7 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
           <li className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-dashed border-[#a8c7ef]" aria-hidden />{range(shift(first, -data.length), shift(final, -data.length))}</li>
         </ul>
       )}
-      <details className="mt-1 text-note">
+      {table && <details className="mt-1 text-note">
         <summary className="inline-block rounded text-muted hover:text-ink">Show as a table</summary>
         <div className="mt-2 max-h-64 overflow-y-auto border-t border-line-soft">
           <table className="w-full">
@@ -129,7 +130,7 @@ export function SalesChart({ data, label, format, whole }: { data: ChartPoint[];
             </tbody>
           </table>
         </div>
-      </details>
+      </details>}
     </div>
   );
 }

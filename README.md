@@ -152,8 +152,14 @@ yet**: they open a page that says what they will do, and have no API or data.
 | CRM | Support | Tickets | |
 | Marketing | Marketing | Overview, Discounts, Campaigns, Affiliates, Emails (tabs: Email templates, Email log) | |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
-| System | Reports | Google Analytics (sample numbers only) | Sales reports, Business analytics |
+| System | Reports | Sales reports, Google Analytics (sample numbers only) | Business analytics |
 | System | Settings | General, Users and permissions, Roles, Taxes and duties, Locations, Notifications, Audit log; the other screens only explain how things work | |
+
+*Reports → Sales reports* shows sales by day and by product for up to 366 days, for all channels or one, and exports either as CSV.
+The rules are at the top of [sales.ts](apps/api/src/reports/sales.ts): days follow the store's time zone, a sale counts on the day the
+order was marked as paid (as on Home) and a refund on the day it was recorded. *Total sales* is products plus shipping less discounts,
+tax included; *net sales* is that less refunds. Sales by product are price times quantity, because discounts, shipping and refunds belong to
+a whole order. Orders in a currency other than the store's are left out, and the screen says how many.
 
 *Reports → Google Analytics* shows **made-up numbers** from [sample-data.ts](apps/web/src/app/(app)/reports/google-analytics/sample-data.ts), and says so.
 Nothing comes from Google until the store has a website and the API reads Google's Data API.
@@ -453,6 +459,7 @@ apps/
     src/support/               Support tickets and their notes
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
     src/marketing/             Emails: templates, queue, log, Resend webhook; campaigns; discount codes; affiliates and their commission
+    src/reports/               Sales reports and their CSV export
     src/dashboard/             Dashboard summary (sales and low stock)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
@@ -549,6 +556,16 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:support
 ```
 
+### Running the end-to-end reports test
+
+Against a **throwaway** database with no orders or products, with `REQUIRE_2FA=false` and `SEED_STAFF=true`. It also needs the API's
+`DATABASE_URL`, to move payment dates back:
+
+```bash
+cd apps/api
+API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:reports
+```
+
 ### Running the end-to-end inventory test
 
 Like the catalog test, against a **throwaway** stack with no orders or products:
@@ -611,8 +628,7 @@ use strong secrets, and back up the `db-data` and `media-data` volumes daily.
 ## Next steps (from the roadmap)
 
 1. Stripe payments, shipping labels and invoices for orders.
-2. Basic sales reports.
-3. More content: navigation menus, scheduled publishing for pages and banners.
+2. More content: navigation menus, scheduled publishing for pages and banners.
 
 The other planned screens in [the menu](#the-menu) have no place in this order yet.
 
