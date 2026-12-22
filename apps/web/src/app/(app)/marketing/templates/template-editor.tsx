@@ -12,7 +12,7 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { PageHeader, PageMessage, RecordSkeleton } from "@/components/ui/page";
 import { Badge, Panel, PanelHeader } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
-import { emailError, toAffiliate, TRIGGERS, type Preview, type Template, type TemplateText, type Trigger } from "@/lib/emails";
+import { emailError, SUPPORT_REPLY, toAffiliate, TRIGGERS, type Preview, type Template, type TemplateText, type Trigger } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { cn, formatDateTime } from "@/lib/utils";
@@ -28,6 +28,8 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
   const allowed = canView(me.permissions, "marketing");
   const canEdit = me.permissions.marketing === "edit";
   const isLayout = templateKey === "layout";
+  // Like the layout, always on.
+  const alwaysOn = isLayout || templateKey === SUPPORT_REPLY;
   const path = `/marketing/templates/${templateKey}`;
   const router = useRouter();
   const confirm = useConfirm();
@@ -92,7 +94,7 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
         toast(`Test email sent to ${to}.`);
       } else {
         show(await api<Template>(`${path}/${action}`, { method: action === "draft" ? "PUT" : "POST", json }));
-        const off = !isLayout && !saved.enabled;
+        const off = !alwaysOn && !saved.enabled;
         toast(
           action === "draft" ? (saved.published ? "Draft saved. Customers still get the published version." : "Draft saved. Publish it when it's ready.")
           : action === "publish" ? (off ? "Published. This email is off: switch it on to use it." : "Published. New emails use this version.")
@@ -152,15 +154,15 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
         title={saved?.name ?? "Email template"}
         badges={
           <>
-            {saved && !isLayout && <Badge dot tone={saved.enabled ? "good" : "neutral"}>{saved.enabled ? "On" : "Off"}</Badge>}
+            {saved && !alwaysOn && <Badge dot tone={saved.enabled ? "good" : "neutral"}>{saved.enabled ? "On" : "Off"}</Badge>}
             {saved?.draft && <Badge tone="warn">Unpublished draft</Badge>}
             {!canEdit && <Badge>View only</Badge>}
           </>
         }
-        description={isLayout ? "The header, footer and colours around every email." : saved && `${TRIGGERS[saved.trigger as Trigger]}.`}
+        description={isLayout ? "The header, footer and colours around every email." : saved?.trigger === SUPPORT_REPLY ? "Around every reply staff send from a support ticket. {{reply}} is where the reply goes." : saved && `${TRIGGERS[saved.trigger as Trigger]}.`}
         actions={saved && canEdit && !isLayout && name === null && (
           <>
-            {(saved.published || saved.enabled) && <Button type="button" variant="secondary" loading={busy === "switch"} disabled={busy !== null} onClick={toggle}>{saved.enabled ? "Switch off" : "Switch on"}</Button>}
+            {!alwaysOn && (saved.published || saved.enabled) && <Button type="button" variant="secondary" loading={busy === "switch"} disabled={busy !== null} onClick={toggle}>{saved.enabled ? "Switch off" : "Switch on"}</Button>}
             <Menu trigger={<Button type="button" variant="secondary" size="icon" disabled={busy !== null} aria-label="More actions"><MoreHorizontal aria-hidden /></Button>}>
               <MenuItem onSelect={() => setName(saved.name)}><Pencil aria-hidden />Rename</MenuItem>
               {!saved.original && <MenuItem danger onSelect={remove}><Trash2 aria-hidden />Delete template</MenuItem>}
@@ -194,7 +196,7 @@ export function TemplateEditor({ templateKey }: { templateKey: string }) {
             </div>
 
             <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-20">
-              <PreviewPanel before="publishing" sample={toAffiliate(saved.trigger) ? "affiliate" : "order"} preview={preview} error={previewError} problems={problems} />
+              <PreviewPanel before="publishing" sample={toAffiliate(saved.trigger) ? "affiliate" : saved.trigger === SUPPORT_REPLY ? "reply" : "order"} preview={preview} error={previewError} problems={problems} />
             </div>
           </div>
 

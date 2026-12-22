@@ -16,15 +16,18 @@ import { TICKET_STATUSES, ticketName, type TicketStats, type TicketStatus, type 
 import { useList } from "@/lib/use-list";
 import { formatWhen } from "@/lib/utils";
 
-const FILTERS = ["q", "status"] as const;
+const FILTERS = ["q", "status", "reply"] as const;
 
 const VIEWS: View[] = [
   { label: "All", filters: {} },
+  { label: "Needs reply", filters: { status: "open", reply: "needed" } },
   { label: "Open", filters: { status: "open" } },
   { label: "Closed", filters: { status: "closed" } },
 ];
 
 export const TicketBadge = ({ value }: { value: TicketStatus }) => <Badge tone={TICKET_STATUSES[value].tone} dot>{TICKET_STATUSES[value].label}</Badge>;
+/** The customer spoke last. */
+export const NeedsReplyBadge = () => <Badge tone="warn">Needs reply</Badge>;
 
 const COLUMNS: Column<TicketSummary>[] = [
   {
@@ -61,7 +64,7 @@ const COLUMNS: Column<TicketSummary>[] = [
   {
     label: "Status",
     sort: { by: "status", first: "asc", asc: "open first", desc: "closed first" },
-    cell: (t) => <TicketBadge value={t.status} />,
+    cell: (t) => <span className="flex flex-wrap gap-1"><TicketBadge value={t.status} />{t.status === "open" && t.needsReply && <NeedsReplyBadge />}</span>,
   },
 ];
 
@@ -86,13 +89,19 @@ export function TicketList() {
       <PageHeader
         title="Support"
         description={!canEdit && "You can look at tickets but not change them."}
-        actions={canEdit && <Button asChild><Link href="/support/new">Create ticket</Link></Button>}
+        actions={
+          <>
+            <Button asChild variant="secondary"><Link href="/support/inbox">Open inbox</Link></Button>
+            {canEdit && <Button asChild><Link href="/support/new">Create ticket</Link></Button>}
+          </>
+        }
       />
 
       <SummaryStrip
         label="Tickets at a glance"
         items={[
-          { label: "Open", value: shown(stats?.open), current: value("status") === "open" && !value("q"), onClick: () => go({ q: "", status: "open" }) },
+          { label: "Needs reply", value: shown(stats?.needsReply), current: value("status") === "open" && value("reply") === "needed" && !value("q"), onClick: () => go({ q: "", status: "open", reply: "needed" }) },
+          { label: "Open", value: shown(stats?.open), current: value("status") === "open" && !value("reply") && !value("q"), onClick: () => go({ q: "", status: "open", reply: "" }) },
           { label: "Opened, last 7 days", value: shown(stats?.last7Days.opened) },
           { label: "Closed, last 7 days", value: shown(stats?.last7Days.closed) },
         ]}

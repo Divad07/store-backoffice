@@ -1,7 +1,7 @@
 import { ApiError } from "./api";
 
-/** What sends an email: a step of the order, staff from the order page, or something about an affiliate. */
-export type Trigger = "order_placed" | "order_paid" | "order_shipped" | "order_delivered" | "order_returned" | "order_refunded" | "order_cancelled" | "manual" | "affiliate_welcome" | "affiliate_sale" | "affiliate_payout";
+/** What sends an email: a step of the order, staff from the order page, something about an affiliate, or a reply to a support ticket. */
+export type Trigger = "order_placed" | "order_paid" | "order_shipped" | "order_delivered" | "order_returned" | "order_refunded" | "order_cancelled" | "manual" | "affiliate_welcome" | "affiliate_sale" | "affiliate_payout" | "support_reply";
 export type EmailStatus = "queued" | "failed" | "sent" | "delivered" | "opened" | "clicked" | "bounced" | "complained";
 type Tone = "info" | "good" | "warn" | "bad" | "neutral";
 
@@ -17,7 +17,10 @@ export const TRIGGERS: Record<Trigger, string> = {
   affiliate_welcome: "When an affiliate is added",
   affiliate_sale: "When an order is placed with an affiliate's code",
   affiliate_payout: "When a payout to an affiliate is recorded",
+  support_reply: "When staff reply to a support ticket",
 };
+/** Only one, always on: staff write each reply on the ticket. It can't be chosen for a new template. */
+export const SUPPORT_REPLY = "support_reply";
 /** These go to the affiliate, not to a customer. */
 export const toAffiliate = (trigger: string) => trigger.startsWith("affiliate_");
 
@@ -72,6 +75,8 @@ export interface EmailSummary {
   affiliateId: string | null;
   /** Set when it was part of a campaign. */
   campaignId: string | null;
+  /** Set when it was a reply to a support ticket, and the person may see it. */
+  ticketId: string | null;
   toEmail: string | null;
   subject: string;
   status: EmailStatus;

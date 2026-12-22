@@ -14,16 +14,16 @@ import { startDueCampaigns, unsubscribeHeaders } from "./campaigns.js";
 // ---------- Reading ----------
 
 export const summaryFields = {
-  id: true, kind: true, orderId: true, affiliateId: true, campaignId: true, toEmail: true, subject: true, status: true, resent: true, lastError: true, template: { select: { name: true } },
+  id: true, kind: true, orderId: true, affiliateId: true, campaignId: true, ticketId: true, toEmail: true, subject: true, status: true, resent: true, lastError: true, template: { select: { name: true } },
   createdAt: true, sentAt: true, deliveredAt: true, openedAt: true, clickedAt: true, bouncedAt: true, complainedAt: true, unsubscribedAt: true,
 } satisfies Prisma.EmailMessageSelect;
 type Summary = Prisma.EmailMessageGetPayload<{ select: typeof summaryFields }>;
 
 /** Being sent takes a second, so on screen it is still waiting. */
-const shownStatus = (s: EmailStatus) => (s === "SENDING" ? "queued" : (s.toLowerCase() as Lowercase<Exclude<EmailStatus, "SENDING">>));
+export const shownStatus = (s: EmailStatus) => (s === "SENDING" ? "queued" : (s.toLowerCase() as Lowercase<Exclude<EmailStatus, "SENDING">>));
 
 export const emailSummary = (e: Summary) => ({
-  id: e.id, kind: e.kind, name: e.template.name, orderId: e.orderId, affiliateId: e.affiliateId, campaignId: e.campaignId, toEmail: e.toEmail, subject: e.subject, status: shownStatus(e.status), resent: e.resent, lastError: e.lastError,
+  id: e.id, kind: e.kind, name: e.template.name, orderId: e.orderId, affiliateId: e.affiliateId, campaignId: e.campaignId, ticketId: e.ticketId, toEmail: e.toEmail, subject: e.subject, status: shownStatus(e.status), resent: e.resent, lastError: e.lastError,
   createdAt: e.createdAt, sentAt: e.sentAt, deliveredAt: e.deliveredAt, openedAt: e.openedAt, clickedAt: e.clickedAt, bouncedAt: e.bouncedAt, complainedAt: e.complainedAt, unsubscribedAt: e.unsubscribedAt,
 });
 
@@ -56,13 +56,16 @@ export function emailsForExport(customerId: string, orders: Prisma.OrderWhereInp
   });
 }
 
-/** GDPR erasure: the dates stay for the statistics; who got it and what it said goes. What wasn't sent yet never will be. */
+/**
+ * GDPR erasure: the dates stay for the statistics; who got it and what it said goes. What wasn't sent yet never will be.
+ * The link to a support ticket goes too: the ticket is deleted with the customer, and Postgres can't set two links of one row to null in that one step.
+ */
 async function erase(tx: Prisma.TransactionClient, where: Prisma.EmailMessageWhereInput) {
   await tx.emailMessage.deleteMany({ where: { ...where, status: "QUEUED" } });
-  await tx.emailMessage.updateMany({ where, data: { toEmail: null, subject: "", html: null, text: null, lastError: null, providerId: null } });
+  await tx.emailMessage.updateMany({ where, data: { toEmail: null, subject: "", html: null, text: null, lastError: null, providerId: null, ticketId: null } });
 }
 export const eraseEmails = (tx: Prisma.TransactionClient, orderIds: string[]) => erase(tx, { orderId: { in: orderIds } });
-/** The campaigns a customer got. */
+/** The campaigns and support replies a customer got. */
 export const eraseCampaignEmails = (tx: Prisma.TransactionClient, customerId: string) => erase(tx, { customerId });
 /** The same when an affiliate is deleted. */
 export const eraseAffiliateEmails = (tx: Prisma.TransactionClient, affiliateId: string) => erase(tx, { affiliateId });

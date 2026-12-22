@@ -119,6 +119,15 @@ export const ORIGINALS = {
     subject: "Your order #{{order_number}} was cancelled",
     html: body(heading("Your order was cancelled"), HELLO, p("Order #{{order_number}} was cancelled and won't be sent."), "{{order_items}}", p("Didn't expect this? Please contact us and we will help.")),
   },
+  support_reply: {
+    subject: "Re: {{ticket_subject}} [{{ticket_number}}]",
+    html: body(
+      HELLO,
+      "{{reply}}",
+      p("Kind regards,<br>{{staff_name}}<br>{{store_name}}"),
+      `{{#store_email}}\n<p style="margin:24px 0 0;font-size:13px;color:#5a6672;">Reply to this email if you have more questions. Your ticket number is {{ticket_number}}.</p>\n{{/store_email}}`,
+    ),
+  },
   affiliate_welcome: {
     subject: "Welcome to the {{store_name}} affiliate program",
     html: body(

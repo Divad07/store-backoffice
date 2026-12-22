@@ -10,18 +10,19 @@ import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/feedback";
 import { Alert } from "@/components/ui/form";
 import { PageHeader, PageMessage, RecordSkeleton } from "@/components/ui/page";
-import { Badge, Panel, PanelHeader, Rail, RailSection } from "@/components/ui/panel";
+import { Badge, Rail, RailSection } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { orderError } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
 import { ticketName, type Ticket } from "@/lib/tickets";
 import { formatPlaced } from "@/lib/utils";
+import { Conversation } from "./conversation";
 import { OrderField, problemsOf, TicketFields, type TicketDraft, type TicketProblems } from "./ticket-fields";
-import { TicketBadge } from "./ticket-list";
+import { NeedsReplyBadge, TicketBadge } from "./ticket-list";
 
 const link = "text-primary underline hover:text-primary-strong";
 
-/** One ticket: what was asked, what staff did about it, and who to answer. */
+/** One ticket: what was asked, the conversation since, what staff did about it, and who to answer. */
 export function TicketDetail({ ticketId }: { ticketId: string }) {
   const { me } = useSession();
   const toast = useToast();
@@ -77,7 +78,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
     <>
       <PageHeader
         title={ticket?.subject ?? "Ticket"}
-        badges={ticket && <><TicketBadge value={ticket.status} />{!canEdit && <Badge>View only</Badge>}</>}
+        badges={ticket && <><TicketBadge value={ticket.status} />{ticket.status === "open" && ticket.needsReply && <NeedsReplyBadge />}{!canEdit && <Badge>View only</Badge>}</>}
         description={ticket && `${ticketName(ticket)}, ${formatPlaced(ticket.createdAt)}`}
         actions={ticket && canEdit && (
           <>
@@ -96,10 +97,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
       ) : (
         <div className="record-grid">
           <div className="flex min-w-0 flex-col gap-4">
-            <Panel>
-              <PanelHeader title="Question" />
-              <p className="whitespace-pre-wrap break-words p-4 pt-3 text-sm">{ticket.message}</p>
-            </Panel>
+            <Conversation ticket={ticket} canEdit={canEdit} onChange={(next) => { setTicket(next); setError(null); }} />
             <Activity path={`/support/tickets/${ticket.id}/notes`} initial={ticket.notes} events={events} canEdit={canEdit} />
           </div>
 

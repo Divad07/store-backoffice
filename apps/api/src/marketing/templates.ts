@@ -27,7 +27,16 @@ export type Trigger = (typeof TRIGGERS)[number];
 export const LAYOUT = "layout";
 /** What campaign emails count as in the log and the statistics. Not a template: each campaign has its own text, see campaigns.ts. */
 export const CAMPAIGN = "campaign";
-export type Kind = Trigger | typeof LAYOUT | typeof CAMPAIGN;
+/** Takes a staff reply on a support ticket to the customer. Both its key and its trigger: there is only one, and it is always on. */
+export const SUPPORT_REPLY = "support_reply";
+export type Kind = Trigger | typeof SUPPORT_REPLY | typeof LAYOUT | typeof CAMPAIGN;
+/** Kinds that can be turned into an email with render(). */
+export type Renderable = Trigger | typeof SUPPORT_REPLY | typeof CAMPAIGN;
+/** Where a kind goes in lists: the steps that send them, support replies, campaigns, the layout. */
+export function placeOf(kind: string): number {
+  const step = (TRIGGERS as readonly string[]).indexOf(kind);
+  return step >= 0 ? step : TRIGGERS.length + [SUPPORT_REPLY, CAMPAIGN, LAYOUT].indexOf(kind) + 1;
+}
 
 export interface TemplateText { subject: string; html: string }
 export type Values = Record<string, string>;
@@ -78,6 +87,16 @@ const EXTRA_FIELDS: Partial<Record<Kind, Field[]>> = {
 export function fieldsOf(kind: Kind): Field[] {
   if (kind === LAYOUT) return [{ key: "content", label: "The email itself", html: true }, { key: "subject", label: "Subject" }, ...STORE_FIELDS];
   if (kind === CAMPAIGN) return [{ key: "customer_name", label: "Customer name" }, ...STORE_FIELDS];
+  if (kind === SUPPORT_REPLY) {
+    return [
+      { key: "reply", label: "The reply staff wrote", html: true },
+      { key: "customer_name", label: "Customer name" },
+      { key: "ticket_number", label: "Ticket number" },
+      { key: "ticket_subject", label: "Ticket subject" },
+      { key: "staff_name", label: "Who replied" },
+      ...STORE_FIELDS,
+    ];
+  }
   return [...(isAffiliateStep(kind) ? AFFILIATE_FIELDS : ORDER_FIELDS), ...(EXTRA_FIELDS[kind] ?? []), ...STORE_FIELDS];
 }
 
@@ -129,6 +148,7 @@ export function findProblems(kind: Kind, { subject, html }: TemplateText): strin
   if (kind === LAYOUT) {
     if ([...html.matchAll(FIELD)].filter((m) => m[1] === "content").length !== 1) problems.add("The layout needs {{content}} exactly once: that is where each email goes.");
   } else {
+    if (kind === SUPPORT_REPLY && ![...html.matchAll(FIELD)].some((m) => m[1] === "reply")) problems.add("Support replies need {{reply}}: that is where the reply goes.");
     if (!subject.trim()) problems.add("Enter a subject.");
     check(subject, "the subject");
     if (/<(html|head|body)\b/i.test(html)) problems.add("Leave out <html>, <head> and <body>: the shared layout adds them.");
@@ -218,11 +238,13 @@ function toText(html: string): string {
 }
 
 /** Put the values in the template, the template in the layout, and clean the result. Library images are still media:<id>. `footer` is HTML that goes under the template. */
-export function render(kind: Trigger | typeof CAMPAIGN, template: TemplateText, layout: string, values: Values, onRemoved?: (what: string) => void, footer = "") {
+export function render(kind: Renderable, template: TemplateText, layout: string, values: Values, onRemoved?: (what: string) => void, footer = "") {
   const subject = fill(template.subject, values, null).replace(/\s+/g, " ").trim();
   const htmlFields = fieldsOf(kind).flatMap((f) => (f.html ? [f.key] : []));
+  // The visual editor puts a field on a line of its own in a paragraph; a table or paragraphs can't go inside one.
+  const body = htmlFields.reduce((t, key) => t.replace(new RegExp(`<p\\b[^>]*>\\s*(\\{\\{\\s*${key}\\s*\\}\\})\\s*</p>`, "g"), "$1"), template.html);
   // Cleaned on its own first: a stray </td> in an email must not break the layout around it.
-  const content = clean(fill(template.html, values, htmlFields), onRemoved) + footer;
+  const content = clean(fill(body, values, htmlFields), onRemoved) + footer;
   const html = `<!doctype html>\n${clean(fill(layout, { ...values, subject, content }, ["content"]), onRemoved)}`;
   return { subject, html, text: toText(html) };
 }

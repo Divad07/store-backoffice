@@ -14,7 +14,8 @@ import { getStoreSettings } from "../store/store-settings.js";
 import { blankFor, originalOf, ORIGINALS } from "./defaults.js";
 import { sampleValues } from "./order-emails.js";
 import { sampleAffiliateValues } from "./affiliate-emails.js";
-import { CAMPAIGN, fieldsOf, findProblems, imageIds, isAffiliateStep, LAYOUT, layoutHtml, publishedText, render, textSchema, TRIGGERS, withImages, type Kind, type TemplateText, type Trigger } from "./templates.js";
+import { sampleReplyValues } from "../support/replies.js";
+import { CAMPAIGN, fieldsOf, findProblems, imageIds, isAffiliateStep, LAYOUT, layoutHtml, placeOf, publishedText, render, SUPPORT_REPLY, textSchema, TRIGGERS, withImages, type Kind, type TemplateText } from "./templates.js";
 
 /** The version the person was editing. */
 const versionSchema = z.object({ editedAt: z.iso.datetime() });
@@ -57,9 +58,8 @@ export class TemplatesController {
       include: { versions: { orderBy: { number: "desc" }, take: 1, select: { number: true, createdAt: true, createdBy: { select: { name: true } } } } },
     });
     // In the order of the steps that send them, the layout last.
-    const place = (trigger: string) => (trigger === LAYOUT ? TRIGGERS.length : TRIGGERS.indexOf(trigger as Trigger));
     return rows
-      .sort((a, b) => place(a.trigger) - place(b.trigger))
+      .sort((a, b) => placeOf(a.trigger) - placeOf(b.trigger))
       .map((t) => {
         const latest = t.versions[0];
         return {
@@ -184,13 +184,14 @@ export class TemplatesController {
     const template = await findTemplate(prisma, key);
     const { enabled } = parse(z.object({ enabled: z.boolean() }), body);
     if (key === LAYOUT) throw new BadRequestException({ code: "NOT_POSSIBLE", message: "The layout is always used." });
+    if (template.trigger === SUPPORT_REPLY) throw new BadRequestException({ code: "NOT_POSSIBLE", message: "Support replies are always sent: staff write them on the ticket." });
     if (enabled && !(await publishedText(prisma, key))) throw new ConflictException({ code: "NOT_PUBLISHED", message: "Publish this email before switching it on." });
     const { count } = await prisma.emailTemplate.updateMany({ where: { key, enabled: !enabled, deletedAt: null }, data: { enabled } });
     if (count) await audit({ action: enabled ? "EMAIL_SWITCHED_ON" : "EMAIL_SWITCHED_OFF", actorId: me.user.id, ...clientInfo(req.headers), targetId: key, metadata: { template: key, name: template.name } });
     return { enabled };
   }
 
-  /** The text on screen, filled with a made-up order or affiliate. */
+  /** The text on screen, filled with a made-up order, affiliate or support reply. */
   @Post(":key/preview")
   @HttpCode(200)
   @RequirePermission("marketing", "view")
@@ -231,7 +232,7 @@ export class TemplatesController {
 
   private async sample(kind: TemplateKind, text: TemplateText, onRemoved?: (what: string) => void) {
     const store = await getStoreSettings();
-    const values = isAffiliateStep(kind) ? sampleAffiliateValues(store) : sampleValues(store);
+    const values = isAffiliateStep(kind) ? sampleAffiliateValues(store) : kind === SUPPORT_REPLY ? sampleReplyValues(store) : sampleValues(store);
     // The layout is shown around a typical email.
     if (kind === LAYOUT) return render("order_placed", (await publishedText(prisma, "order_placed")) ?? ORIGINALS.order_placed, text.html, values, onRemoved);
     return render(kind, text, await layoutHtml(prisma), values, onRemoved);

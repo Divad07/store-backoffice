@@ -10,7 +10,7 @@ import { Alert, Switch } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/page";
 import { Badge, PanelHeader } from "@/components/ui/panel";
 import { api } from "@/lib/api";
-import { emailError, toAffiliate, TRIGGERS, type TemplateSummary, type Trigger } from "@/lib/emails";
+import { emailError, SUPPORT_REPLY, toAffiliate, TRIGGERS, type TemplateSummary, type Trigger } from "@/lib/emails";
 import { canView } from "@/lib/permissions";
 import { formatDate } from "@/lib/utils";
 import { EmailTabs, MarketingHeading } from "../marketing-heading";
@@ -42,8 +42,9 @@ export function TemplateList() {
   }
 
   const layout = items?.find((t) => t.key === "layout");
+  const supportReply = items?.find((t) => t.trigger === SUPPORT_REPLY);
   const groups = [
-    { title: "Sent automatically", description: "Once you switch one on, it is sent by itself to customers with an email address.", emails: items?.filter((t) => t.key !== "layout" && t.trigger !== "manual" && !toAffiliate(t.trigger)) ?? [] },
+    { title: "Sent automatically", description: "Once you switch one on, it is sent by itself to customers with an email address.", emails: items?.filter((t) => t.key !== "layout" && t.trigger !== "manual" && t.trigger !== SUPPORT_REPLY && !toAffiliate(t.trigger)) ?? [] },
     { title: "Sent by staff", description: "Once you switch one on, staff can choose it on an order's page and send it to that customer.", emails: items?.filter((t) => t.trigger === "manual") ?? [] },
     { title: "To affiliates", description: "Once you switch one on, it is sent by itself to the affiliate it is about.", emails: items?.filter((t) => toAffiliate(t.trigger)) ?? [] },
   ];
@@ -79,6 +80,17 @@ export function TemplateList() {
                 </ul>
               </section>
             ))}
+
+            {supportReply && (
+              <section className="border-t border-line">
+                <PanelHeader title="Support replies" description="Always on. Staff write each reply on the ticket; this is the greeting, sign-off and subject around it." />
+                <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-4 py-3 text-sm">
+                  <Link href={`/marketing/templates/${supportReply.key}`} className="font-medium hover:underline">{supportReply.name}</Link>
+                  {supportReply.hasDraft && <Badge tone="warn">Unpublished draft</Badge>}
+                  <span className="text-note text-muted">{inUse(supportReply)}</span>
+                </div>
+              </section>
+            )}
 
             {layout && (
               <section className="border-t border-line">

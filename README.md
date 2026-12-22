@@ -149,7 +149,7 @@ yet**: they open a page that says what they will do, and have no API or data.
 | E-commerce | Products | All products, Categories, Inventory | |
 | Sales channels | Own menu items | Online store, Instagram (need Catalog access) | |
 | CRM | Customers | Customers | |
-| CRM | Support | Tickets | |
+| CRM | Support | Inbox, All tickets, Canned replies | |
 | Marketing | Marketing | Overview, Discounts, Campaigns, Affiliates, Emails (tabs: Email templates, Email log) | |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
 | System | Reports | Sales reports, Business analytics, Google Analytics (sample numbers only) | |
@@ -292,9 +292,21 @@ not subscribed. *Send email* opens the staff member's own email app. Customers a
 
 What customers ask, under *Support*. Staff add a ticket by hand after a call, an email or a message: a subject, what was asked, the
 customer (who has to be in Customers) and, if it is about one, an order of theirs. A ticket is open until someone closes it, and can be reopened.
-Notes are for staff only: **nothing is sent to the customer from here**, the email address opens the staff member's own mail app.
-Tickets are part of a customer's data export and are deleted with the customer. Numbers start at T-101. Customer emails don't become
-tickets by themselves yet.
+
+Each ticket has a **conversation**. A staff reply is emailed to the customer through the same queue as order emails, wrapped in the
+*Support reply* template (Marketing → Emails; always on, its text can be changed), and shows whether it was delivered. Replies go out
+with the store's contact email as reply-to, so set one under Settings → General. What the customer says back, by email, phone or chat,
+is **written down by staff** as a customer message: customer emails don't reach the back office by themselves. A reply to a customer
+without an email address is saved, not sent. A ticket **needs a reply** while the customer spoke last; *Support → Inbox* lists those
+first, longest waiting at the top, with the conversation and a reply box beside them. *Send and close* replies and closes in one step,
+and a customer message on a closed ticket reopens it. Only messages that were never emailed can be deleted.
+
+**Canned replies** (*Support → Canned replies*) are answers staff give often. Fields such as `{{first_name}}` and `{{order_number}}`
+are filled in from the ticket when one is put in the reply box, so staff see the finished text before sending; a reply with a field
+left to fill in is refused.
+
+Notes stay staff only. Tickets, their conversations and the replies emailed are part of a customer's data export and are deleted with
+the customer. Numbers start at T-101.
 
 ## What's built: orders
 
@@ -463,7 +475,7 @@ apps/
     src/catalog/               Products, variants, images, categories, inventory, CSV import and export
     src/content/               Pages, banners, blog posts and the media library
     src/customers/             Customers, addresses, tags, notes, marketing consent, GDPR export and delete
-    src/support/               Support tickets and their notes
+    src/support/               Support tickets, notes, the conversation and canned replies
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
     src/marketing/             Emails: templates, queue, log, Resend webhook; campaigns; discount codes; affiliates and their commission
     src/reports/               Sales reports and their CSV export

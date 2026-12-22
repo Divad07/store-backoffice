@@ -8,7 +8,7 @@ import { config } from "../config.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import { emailSummary, summaryFields } from "./emails.js";
-import { CAMPAIGN, LAYOUT, TRIGGERS, type Trigger } from "./templates.js";
+import { LAYOUT, placeOf } from "./templates.js";
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -26,15 +26,14 @@ const statsSchema = z.object({ days: z.coerce.number().int().refine((n) => [7, 3
 
 /** "ana@example.com" → "a***@example.com" */
 const masked = (email: string | null) => email && email.replace(/^(.).*(?=@)/, "$1***");
-/** An email to an affiliate says nothing about a customer. A campaign says who is a customer, the others who bought something. */
+/** An email to an affiliate says nothing about a customer. A campaign says who is a customer, a support reply what they asked, the others who bought something. */
 async function accessOf(role: string) {
-  const [orders, customers] = await Promise.all([can(role, "orders", "view"), can(role, "customers", "view")]);
-  return { orders, customers, sees: (e: { affiliateId: string | null; campaignId: string | null }) => Boolean(e.affiliateId) || (e.campaignId ? customers : orders) };
+  const [orders, customers, support] = await Promise.all([can(role, "orders", "view"), can(role, "customers", "view"), can(role, "support", "view")]);
+  const sees = (e: { affiliateId: string | null; campaignId: string | null; ticketId: string | null }) => Boolean(e.affiliateId) || (e.campaignId ? customers : e.ticketId ? support : orders);
+  return { orders, customers, support, sees };
 }
 /** For roles that may not know: how an email went, but not who got it or what it said. */
-const withoutBuyer = <T extends ReturnType<typeof emailSummary>>(e: T) => ({ ...e, toEmail: masked(e.toEmail), subject: "", orderId: null, lastError: null });
-
-const place = (trigger: Trigger | typeof CAMPAIGN) => (trigger === CAMPAIGN ? TRIGGERS.length : TRIGGERS.indexOf(trigger));
+const withoutBuyer = <T extends ReturnType<typeof emailSummary>>(e: T) => ({ ...e, toEmail: masked(e.toEmail), subject: "", orderId: null, ticketId: null, lastError: null });
 
 /** The log of emails to customers, and the numbers. */
 @Controller("marketing/emails")
@@ -57,7 +56,14 @@ export class EmailsController {
               {
                 AND: [
                   { OR: [{ toEmail: { contains: q, mode: "insensitive" } }, { subject: { contains: q, mode: "insensitive" } }] },
-                  { OR: [{ affiliateId: { not: null } }, ...(access.customers ? [{ campaignId: { not: null } }] : []), ...(access.orders ? [{ campaignId: null }] : [])] },
+                  {
+                    OR: [
+                      { affiliateId: { not: null } },
+                      ...(access.customers ? [{ campaignId: { not: null } }] : []),
+                      ...(access.support ? [{ ticketId: { not: null } }] : []),
+                      ...(access.orders ? [{ campaignId: null, ticketId: null }] : []),
+                    ],
+                  },
                 ],
               },
             ],
@@ -99,7 +105,7 @@ export class EmailsController {
                COUNT(e.id) FILTER (WHERE e.status IN ('FAILED', 'BOUNCED'))::int AS problems
         FROM days LEFT JOIN email_message e ON e."createdAt" >= starts AND e."createdAt" < ends
         GROUP BY day ORDER BY day`,
-      prisma.$queryRaw<{ kind: string; name: string; trigger: Trigger | typeof CAMPAIGN; deleted: boolean; waiting: number; sent: number; delivered: number; opened: number; clicked: number; bounced: number; complained: number; failed: number }[]>`
+      prisma.$queryRaw<{ kind: string; name: string; trigger: string; deleted: boolean; waiting: number; sent: number; delivered: number; opened: number; clicked: number; bounced: number; complained: number; failed: number }[]>`
         SELECT t.key AS kind, t.name, t.trigger, t."deletedAt" IS NOT NULL AS deleted,
                COUNT(*) FILTER (WHERE status IN ('QUEUED', 'SENDING'))::int AS waiting,
                COUNT("sentAt")::int AS sent,
@@ -120,7 +126,7 @@ export class EmailsController {
       mail: { driver: config.MAIL_DRIVER, tracking: Boolean(config.RESEND_WEBHOOK_SECRET) },
       byDay,
       /** One row per template, in the order of the steps that send them, then one for all campaigns. Deleted ones only if they were sent in this period. */
-      byKind: byKind.sort((a, b) => place(a.trigger) - place(b.trigger)),
+      byKind: byKind.sort((a, b) => placeOf(a.trigger) - placeOf(b.trigger)),
     };
   }
 

@@ -58,6 +58,8 @@ model User {
   orderNotes        OrderNote[]
   tickets           Ticket[]
   ticketNotes       TicketNote[]
+  ticketMessages    TicketMessage[]
+  cannedReplies     CannedReply[]
   orderRefunds      OrderRefund[]
   stockChanges      StockMovement[]
   emailVersions     EmailTemplateVersion[]
@@ -784,28 +786,35 @@ enum TicketStatus {
 
 // Something a customer asked, added by staff. It says things about them, so it is part of their data export and is deleted with them.
 model Ticket {
-  id          String       @id @default(cuid())
+  id            String       @id @default(cuid())
   // What people call it: T-101. Starts at 101, see the migration.
-  number      Int          @unique @default(autoincrement())
-  subject     String
-  message     String
-  status      TicketStatus @default(OPEN)
-  customerId  String
-  customer    Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  number        Int          @unique @default(autoincrement())
+  subject       String
+  message       String
+  status        TicketStatus @default(OPEN)
+  customerId    String
+  customer      Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
   // The order it is about, one of the customer's.
-  orderId     String?
-  order       Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  createdById String?
-  createdBy   User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  orderId       String?
+  order         Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdById   String?
+  createdBy     User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
   // Null while it is open, also after it was reopened.
-  closedAt    DateTime?
-  createdAt   DateTime     @default(now())
+  closedAt      DateTime?
+  // The customer spoke last and nobody answered yet. Messages change these two without touching updatedAt,
+  // so a reply never clashes with someone editing the ticket.
+  needsReply    Boolean      @default(true)
+  lastMessageAt DateTime     @default(now())
+  createdAt     DateTime     @default(now())
   // Also used to refuse a change to a ticket someone else just changed.
-  updatedAt   DateTime     @updatedAt
+  updatedAt     DateTime     @updatedAt
 
-  notes TicketNote[]
+  notes    TicketNote[]
+  messages TicketMessage[]
+  emails   EmailMessage[]
 
   @@index([status, number])
+  @@index([status, needsReply, lastMessageAt])
   @@index([customerId])
   @@index([orderId])
   @@index([createdById])
@@ -825,6 +834,46 @@ model TicketNote {
   @@index([ticketId, createdAt])
   @@index([authorId])
   @@map("ticket_note")
+}
+
+enum TicketMessageFrom {
+  CUSTOMER
+  STAFF
+}
+
+// The conversation after the first question (that is Ticket.message). Unlike notes, the customer sees the staff ones.
+model TicketMessage {
+  id        String            @id @default(cuid())
+  ticketId  String
+  ticket    Ticket            @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  from      TicketMessageFrom
+  text      String
+  // Who wrote a reply, or who wrote down what the customer said.
+  authorId  String?
+  author    User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  // The email that took a reply to the customer. Null for what the customer said, and for replies given another way.
+  emailId   String?           @unique
+  email     EmailMessage?     @relation(fields: [emailId], references: [id], onDelete: SetNull)
+  createdAt DateTime          @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([authorId])
+  @@map("ticket_message")
+}
+
+// Answers staff give often. {{first_name}} and the like are filled in when one is put in a reply, before it is sent.
+model CannedReply {
+  id          String   @id @default(cuid())
+  title       String
+  text        String
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  // Also used to refuse a save over someone else's newer one.
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdById])
+  @@map("canned_reply")
 }
 
 // ---------- Marketing: emails to customers ----------
@@ -887,37 +936,42 @@ enum EmailStatus {
 // Emails to customers: the queue, and afterwards the log. Sign-in codes, password resets and
 // staff invites are never stored here.
 model EmailMessage {
-  id               String        @id @default(cuid())
+  id               String         @id @default(cuid())
   // The template's key
   kind             String
-  template         EmailTemplate @relation(fields: [kind], references: [key], onDelete: Restrict)
+  template         EmailTemplate  @relation(fields: [kind], references: [key], onDelete: Restrict)
   orderId          String?
-  order            Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  order            Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
   // Set instead of the order when it went to an affiliate.
   affiliateId      String?
-  affiliate        Affiliate?    @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
-  // These three are for campaign emails only.
+  affiliate        Affiliate?     @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
+  // For campaign emails.
   campaignId       String?
-  campaign         Campaign?     @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  campaign         Campaign?      @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  // For campaign emails and support replies: erased together with this customer.
   customerId       String?
-  customer         Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  // In the unsubscribe link of this email.
-  unsubscribeToken String?       @unique
+  customer         Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  // Set for a reply to a support ticket.
+  ticketId         String?
+  ticket           Ticket?        @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  ticketMessage    TicketMessage?
+  // In the unsubscribe link of this email; campaign emails only.
+  unsubscribeToken String?        @unique
   // The address and the content are erased together with the customer.
   toEmail          String?
   subject          String
   html             String?
   text             String?
-  status           EmailStatus   @default(QUEUED)
-  attempts         Int           @default(0)
+  status           EmailStatus    @default(QUEUED)
+  attempts         Int            @default(0)
   // When to try (again). While sending: when to assume the server stopped halfway.
-  nextAttemptAt    DateTime      @default(now())
+  nextAttemptAt    DateTime       @default(now())
   lastError        String?
   // The email's id at Resend.
-  providerId       String?       @unique
+  providerId       String?        @unique
   // Sent again by hand.
-  resent           Boolean       @default(false)
-  createdAt        DateTime      @default(now())
+  resent           Boolean        @default(false)
+  createdAt        DateTime       @default(now())
   sentAt           DateTime?
   deliveredAt      DateTime?
   openedAt         DateTime?
@@ -933,6 +987,7 @@ model EmailMessage {
   @@index([affiliateId])
   @@index([campaignId])
   @@index([customerId])
+  @@index([ticketId])
   @@index([createdAt])
   @@map("email_message")
 }

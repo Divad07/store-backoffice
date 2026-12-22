@@ -10,7 +10,7 @@ import { Alert, Field, Input, Select } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page";
 import { Panel } from "@/components/ui/panel";
 import { api } from "@/lib/api";
-import { emailError, toAffiliate, TRIGGERS, type Template, type TemplateSummary, type Trigger } from "@/lib/emails";
+import { emailError, SUPPORT_REPLY, toAffiliate, TRIGGERS, type Template, type TemplateSummary, type Trigger } from "@/lib/emails";
 
 export function NewTemplate() {
   const { me } = useSession();
@@ -24,7 +24,7 @@ export function NewTemplate() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (canEdit) api<TemplateSummary[]>("/marketing/templates").then((all) => setTemplates(all.filter((t) => t.trigger !== "layout"))).catch((e) => setError(emailError(e, "The emails to copy couldn't load.")));
+    if (canEdit) api<TemplateSummary[]>("/marketing/templates").then((all) => setTemplates(all.filter((t) => t.trigger !== "layout" && t.trigger !== SUPPORT_REPLY))).catch((e) => setError(emailError(e, "The emails to copy couldn't load.")));
   }, [canEdit]);
 
   if (!canEdit) return <ModulePlaceholder moduleKey="marketing" />;
@@ -56,7 +56,7 @@ export function NewTemplate() {
           <Field label="When to send it" htmlFor="trigger" required hint="You can't change this later, because the fields you can use depend on it.">
             <Select id="trigger" value={trigger} required onChange={(e) => setTrigger(e.target.value as Trigger)}>
               <option value="">Choose</option>
-              <optgroup label="To the customer">{Object.entries(TRIGGERS).map(([key, label]) => !toAffiliate(key) && <option key={key} value={key}>{label}</option>)}</optgroup>
+              <optgroup label="To the customer">{Object.entries(TRIGGERS).map(([key, label]) => !toAffiliate(key) && key !== SUPPORT_REPLY && <option key={key} value={key}>{label}</option>)}</optgroup>
               <optgroup label="To the affiliate">{Object.entries(TRIGGERS).map(([key, label]) => toAffiliate(key) && <option key={key} value={key}>{label}</option>)}</optgroup>
             </Select>
           </Field>

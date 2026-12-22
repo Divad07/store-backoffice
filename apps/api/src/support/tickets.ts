@@ -1,9 +1,10 @@
-/** Support tickets: what a customer asked, the order it is about, and the notes staff add until it is closed. */
+/** Support tickets: what a customer asked, the order it is about, the conversation, and the notes staff add until it is closed. */
 import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { Prisma, type TicketStatus } from "@prisma/client";
 import { z } from "zod";
 import { can } from "../common/rbac.js";
 import { findCustomer, toNote } from "../customers/customers.js";
+import { shownStatus } from "../marketing/emails.js";
 import { ordersOf } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
 
@@ -25,18 +26,30 @@ export const ticketName = (number: number) => `T-${number}`;
 export const ticketNumber = (q: string) => (/^(t-?|#)?\d{1,9}$/i.test(q) ? Number(q.replace(/\D/g, "")) : null);
 
 export const summarySelect = {
-  id: true, number: true, subject: true, status: true, createdAt: true,
+  id: true, number: true, subject: true, status: true, needsReply: true, lastMessageAt: true, createdAt: true,
   customer: { select: { id: true, name: true } },
   order: { select: { id: true, number: true } },
+  // For the line under the subject in the inbox: the last thing said, or the question when nothing was said since.
+  message: true,
+  messages: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { from: true, text: true } },
 } satisfies Prisma.TicketSelect;
 type Summary = Prisma.TicketGetPayload<{ select: typeof summarySelect }>;
-export const toSummary = (t: Summary) => ({ ...t, status: t.status.toLowerCase() });
+const PREVIEW = 160;
+export const toSummary = ({ message, messages, ...t }: Summary) => {
+  const last = messages[0];
+  const text = (last?.text ?? message).replace(/\s+/g, " ").trim();
+  return { ...t, status: t.status.toLowerCase(), last: { from: last?.from.toLowerCase() ?? "customer", text: text.length > PREVIEW ? `${text.slice(0, PREVIEW - 1)}…` : text } };
+};
 
 const include = {
   customer: { select: { id: true, name: true, email: true, phone: true } },
   order: { select: { id: true, number: true } },
   createdBy: { select: { name: true } },
   notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { author: { select: { name: true } } } },
+  messages: {
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    include: { author: { select: { name: true } }, email: { select: { toEmail: true, status: true, lastError: true } } },
+  },
 } satisfies Prisma.TicketInclude;
 export type FullTicket = Prisma.TicketGetPayload<{ include: typeof include }>;
 
@@ -56,6 +69,18 @@ export const toDetail = (t: FullTicket) => ({
   order: t.order,
   createdBy: t.createdBy?.name ?? null,
   notes: t.notes.map(toNote),
+  /** Oldest first, after the question. */
+  messages: t.messages.map((m) => ({
+    id: m.id,
+    from: m.from.toLowerCase(),
+    text: m.text,
+    author: m.author?.name ?? null,
+    /** Null when it wasn't emailed. */
+    email: m.email && { to: m.email.toEmail, status: shownStatus(m.email.status), error: m.email.lastError },
+    createdAt: m.createdAt,
+  })),
+  needsReply: t.needsReply,
+  lastMessageAt: t.lastMessageAt,
   closedAt: t.closedAt,
   createdAt: t.createdAt,
   updatedAt: t.updatedAt,
@@ -103,5 +128,6 @@ export async function ticketsForExport(customerId: string) {
   return tickets.map((t) => ({
     number: ticketName(t.number), subject: t.subject, message: t.message, status: t.status.toLowerCase(), order: t.order?.number ?? null,
     createdAt: t.createdAt, closedAt: t.closedAt, notes: t.notes.map(({ text, createdAt }) => ({ text, createdAt })),
+    conversation: t.messages.map((m) => ({ from: m.from === "STAFF" ? "store" : "customer", text: m.text, createdAt: m.createdAt })),
   }));
 }

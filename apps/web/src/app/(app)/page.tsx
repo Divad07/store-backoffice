@@ -17,6 +17,7 @@ import type { Banner, PageSummary } from "@/lib/content";
 import type { CustomerPage } from "@/lib/customers";
 import { CHANNELS, FULFILMENTS, type Channel, type Fulfilment, type OrderSummary } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
+import type { TicketStats } from "@/lib/tickets";
 import type { ListPage } from "@/lib/use-list";
 import { cn, formatMoney, timeAgo } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./orders/order-badges";
@@ -61,6 +62,8 @@ export default function DashboardPage() {
   const seesCatalog = canView(me.permissions, "catalog");
   const seesContent = canView(me.permissions, "content");
   const editsContent = me.permissions.content === "edit";
+  const seesSupport = canView(me.permissions, "support");
+  const [tickets, setTickets] = useState<TicketStats | null>(null);
   const [data, setData] = useState<Summary | null>(null);
   const [counts, setCounts] = useState<OrderCounts | null>(null);
   const [content, setContent] = useState<ContentState | null>(null);
@@ -77,6 +80,7 @@ export default function DashboardPage() {
     // Extras: without them the rest of the dashboard still works.
     if (seesOrders) countOrders().then(setCounts).catch(() => undefined);
     if (seesCustomers) api<CustomerPage>("/customers?pageSize=5").then(setCustomers).catch(() => undefined);
+    if (seesSupport) api<TicketStats>("/support/tickets/stats").then(setTickets).catch(() => undefined);
     if (seesContent) {
       Promise.all([api<PageSummary[]>("/content/pages"), api<Banner[]>("/content/banners")])
         .then(([pages, banners]) => setContent({
@@ -86,7 +90,7 @@ export default function DashboardPage() {
         }))
         .catch(() => undefined);
     }
-  }, [seesOrders, seesCustomers, seesContent]);
+  }, [seesOrders, seesCustomers, seesContent, seesSupport]);
 
   /** The button changes once the numbers have, so the two always agree. Only the last pick counts. */
   async function pickChannel(next: Channel | "all") {
@@ -127,6 +131,7 @@ export default function DashboardPage() {
     );
   }
   if (seesCatalog) todo.push({ href: "/catalog/inventory?stock=low&status=live", count: data.lowStockCount, noun: ["variant", "variants"], what: ["is low on stock", "are low on stock"] });
+  if (tickets) todo.push({ href: "/support/inbox", count: tickets.needsReply, noun: ["ticket", "tickets"], what: ["needs a reply", "need a reply"] });
   if (content) todo.push({ href: "/content", count: content.draftPages, noun: ["page", "pages"], what: ["is still a draft", "are still drafts"] });
   const orderTotal = counts ? STEPS.reduce((n, s) => n + counts.byFulfilment[s], 0) : 0;
   const firstName = me.user.name.split(/\s+/)[0];

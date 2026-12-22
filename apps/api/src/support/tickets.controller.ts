@@ -8,6 +8,7 @@ import { parse } from "../common/zod.js";
 import { noteSchema, toNote } from "../customers/customers.js";
 import { prisma } from "../prisma/prisma.js";
 import { getStoreSettings } from "../store/store-settings.js";
+import { addMessage, messageSchema, removeMessage } from "./replies.js";
 import { createTicket, editTicket, findTicket, newTicketSchema, setStatus, summarySelect, ticketNumber, ticketSchema, toDetail, toSummary, versionSchema } from "./tickets.js";
 
 const listSchema = z.object({
@@ -15,7 +16,9 @@ const listSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   q: z.string().trim().max(200).optional(),
   status: z.enum(["open", "closed"]).optional(),
-  sort: z.enum(["status", "number", "customer"]).default("status"),
+  /** "needed" = the customer spoke last, "sent" = waiting for the customer. */
+  reply: z.enum(["needed", "sent"]).optional(),
+  sort: z.enum(["status", "number", "customer", "activity"]).default("status"),
   // Left out = the usual direction for that column.
   dir: z.enum(["asc", "desc"]).optional(),
 });
@@ -25,6 +28,8 @@ const ORDER: Record<z.output<typeof listSchema>["sort"], (dir: Direction) => Pri
   status: (dir = "asc") => [{ status: dir }, { number: "desc" }],
   number: (dir = "desc") => [{ number: dir }],
   customer: (dir = "asc") => [{ customer: { name: dir } }, { number: "desc" }],
+  // The one waiting longest first.
+  activity: (dir = "asc") => [{ lastMessageAt: dir }, { number: dir }],
 };
 
 @Controller("support/tickets")
@@ -33,10 +38,11 @@ export class TicketsController {
   @Get()
   @RequirePermission("support", "view")
   async list(@Query() query: unknown) {
-    const { page, pageSize, q, status, sort, dir } = parse(listSchema, query);
+    const { page, pageSize, q, status, reply, sort, dir } = parse(listSchema, query);
     const number = q ? ticketNumber(q) : null;
     const where: Prisma.TicketWhereInput = {
       ...(status ? { status: status === "open" ? "OPEN" : "CLOSED" } : {}),
+      ...(reply ? { needsReply: reply === "needed" } : {}),
       ...(q
         ? {
             OR: [
@@ -60,13 +66,14 @@ export class TicketsController {
   @RequirePermission("support", "view")
   async stats() {
     const { timezone } = await getStoreSettings();
-    const [row] = await prisma.$queryRaw<{ open: number; opened: number; closed: number }[]>`
+    const [row] = await prisma.$queryRaw<{ open: number; needsReply: number; opened: number; closed: number }[]>`
       WITH week AS (SELECT ((date_trunc('day', now() AT TIME ZONE ${timezone}) - interval '6 days') AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC' AS starts)
       SELECT COUNT(*) FILTER (WHERE status = 'OPEN')::int AS open,
+             COUNT(*) FILTER (WHERE status = 'OPEN' AND "needsReply")::int AS "needsReply",
              COUNT(*) FILTER (WHERE "createdAt" >= starts)::int AS opened,
              COUNT(*) FILTER (WHERE "closedAt" >= starts)::int AS closed
       FROM ticket, week`;
-    return { open: row?.open ?? 0, last7Days: { opened: row?.opened ?? 0, closed: row?.closed ?? 0 } };
+    return { open: row?.open ?? 0, needsReply: row?.needsReply ?? 0, last7Days: { opened: row?.opened ?? 0, closed: row?.closed ?? 0 } };
   }
 
   @Get(":id")
@@ -110,6 +117,29 @@ export class TicketsController {
     return toDetail(ticket);
   }
 
+  /**
+   * A reply to the customer (emailed unless `send` is false), or what the customer said. Like notes, it never clashes with
+   * someone editing the ticket, except with `close`, which needs the version the person was looking at.
+   */
+  @Post(":id/messages")
+  @RequirePermission("support", "edit")
+  async addMessage(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const input = parse(messageSchema, body);
+    const before = await findTicket(id);
+    const { ticket, emailed } = await addMessage(before, input, me.user);
+    if (input.from === "customer") await this.log("TICKET_CUSTOMER_MESSAGE_ADDED", ticket, me, req, before.status === "CLOSED" ? { reopened: true } : {});
+    else await this.log("TICKET_REPLIED", ticket, me, req, { emailed, ...(input.close ? { closed: true } : {}) });
+    return toDetail(ticket);
+  }
+
+  @Delete(":id/messages/:messageId")
+  @RequirePermission("support", "edit")
+  async removeMessage(@Param("id") id: string, @Param("messageId") messageId: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+    const ticket = await removeMessage(await findTicket(id), messageId);
+    await this.log("TICKET_MESSAGE_DELETED", ticket, me, req);
+    return toDetail(ticket);
+  }
+
   /** Notes are saved on their own, so adding one never clashes with someone editing the ticket. */
   @Post(":id/notes")
   @RequirePermission("support", "edit")
@@ -132,7 +162,7 @@ export class TicketsController {
   }
 
   /** Only the number: what was asked can say something about a person who is erased later. */
-  private log(action: AuditAction, ticket: { id: string; number: number }, me: StaffContext, req: Request) {
-    return audit({ action, actorId: me.user.id, ...clientInfo(req.headers), targetId: ticket.id, metadata: { number: ticket.number } });
+  private log(action: AuditAction, ticket: { id: string; number: number }, me: StaffContext, req: Request, extra: Record<string, boolean> = {}) {
+    return audit({ action, actorId: me.user.id, ...clientInfo(req.headers), targetId: ticket.id, metadata: { number: ticket.number, ...extra } });
   }
 }
