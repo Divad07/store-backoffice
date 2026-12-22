@@ -176,6 +176,10 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             {canEdit && order.fulfilment === "unfulfilled" && <Button type="button" variant="secondary" disabled={busy} onClick={() => edit("contents")}>Edit</Button>}
             <Menu trigger={<Button type="button" variant="secondary" disabled={busy}>More actions</Button>}>
               <MenuItem asChild><a href={`/print/packing-slips?ids=${order.id}`} target="_blank" rel="noopener">Print packing slip</a></MenuItem>
+              <MenuItem asChild><a href={`/print/invoices?ids=${order.id}`} target="_blank" rel="noopener">Print invoice</a></MenuItem>
+              {order.shippingAddress && order.fulfilment !== "cancelled" && (
+                <MenuItem asChild><a href={`/print/shipping-labels?ids=${order.id}`} target="_blank" rel="noopener">Print shipping label</a></MenuItem>
+              )}
               {canEdit && <MenuItem onSelect={() => void setArchived(!order.archivedAt)}>{order.archivedAt ? "Unarchive" : "Archive"}</MenuItem>}
               {rareSteps.length > 0 && <MenuSeparator />}
               {rareSteps.map((a) => <MenuItem key={a.action} danger={a.action === "cancelled"} onSelect={() => { setError(null); setOpen(a.action); }}>{a.label}</MenuItem>)}

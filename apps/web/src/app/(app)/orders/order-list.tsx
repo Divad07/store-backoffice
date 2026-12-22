@@ -25,6 +25,9 @@ import { FulfilmentBadge, PaymentBadge } from "./order-badges";
 
 const FILTERS = ["q", "payment", "fulfilment", "channel", "status", "tag"] as const;
 
+/** What can be printed for the chosen orders, each on its own page under /print. */
+const PRINTS = [["packing-slips", "Packing slips"], ["invoices", "Invoices"], ["shipping-labels", "Shipping labels"]] as const;
+
 const VIEWS: View[] = [
   { label: "All", filters: {} },
   { label: "Unfulfilled", filters: { fulfilment: "unfulfilled" } },
@@ -260,9 +263,13 @@ export function OrderList() {
                   Mark as fulfilled
                 </Button>
               )}
-              <Button variant="secondary" size="sm" asChild>
-                <a href={`/print/packing-slips?ids=${items.map((o) => o.id).join(",")}`} target="_blank" rel="noopener">Print packing slips</a>
-              </Button>
+              <Menu trigger={<Button type="button" variant="secondary" size="sm">Print<ChevronDown aria-hidden /></Button>}>
+                {PRINTS.map(([path, label]) => (
+                  <MenuItem key={path} asChild>
+                    <a href={`/print/${path}?ids=${items.map((o) => o.id).join(",")}`} target="_blank" rel="noopener">{label}</a>
+                  </MenuItem>
+                ))}
+              </Menu>
               {canEdit && <Button type="button" variant="secondary" size="sm" disabled={busy !== null} onClick={() => setTagging({ items, done })}>Add tags</Button>}
               {canEdit && (
                 <Button type="button" variant="secondary" size="sm" loading={busy === "archive"} disabled={busy !== null} onClick={() => setArchived(items, done, !allArchived)}>

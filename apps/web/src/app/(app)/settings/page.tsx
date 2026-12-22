@@ -55,7 +55,7 @@ export default function GeneralSettingsPage() {
               <Field label="Store phone" htmlFor="phone" optional>
                 <Input id="phone" type="tel" maxLength={40} value={form.phone} onChange={set("phone")} placeholder="+63 2 8123 4567" />
               </Field>
-              <Field label="Legal business name" htmlFor="legalName" optional hint="Printed on packing slips.">
+              <Field label="Legal business name" htmlFor="legalName" optional hint="Printed on packing slips, invoices and shipping labels.">
                 <Input id="legalName" maxLength={120} value={form.legalName} onChange={set("legalName")} placeholder="As registered" />
               </Field>
             </div>

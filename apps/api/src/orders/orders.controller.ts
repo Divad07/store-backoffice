@@ -66,6 +66,30 @@ const EXPORT_LIMIT = 10_000;
 const idsSchema = z.array(z.string()).min(1, "Choose at least one order").max(250, "Choose up to 250 orders at a time");
 const CHANNEL_NAMES: Record<(typeof CHANNELS)[number], string> = { ONLINE_STORE: "Online store", INSTAGRAM: "Instagram", PHONE: "Phone", IN_PERSON: "In person" };
 
+/** The orders a print page asks for: comma-separated ids. */
+const printIds = (raw: unknown) => parse(idsSchema, typeof raw === "string" ? raw.split(",").filter(Boolean) : raw);
+
+/** Rows in the order the ids were given; ids that match nothing are left out. */
+function inIdOrder<T extends { id: string }>(ids: string[], rows: T[]): T[] {
+  const byId = new Map(rows.map((o) => [o.id, o]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** The store as printed pages show it: name, return address and how to reach it. */
+async function printStore() {
+  const store = await getStoreSettings();
+  return {
+    name: store.name,
+    address: [store.legalName, store.addressLine1, store.addressLine2, [store.postalCode, store.city].filter(Boolean).join(" "), store.region].filter(Boolean),
+    /** ISO code; the screen writes out the name. */
+    country: store.country,
+    email: store.contactEmail,
+    phone: store.phone,
+    /** E.g. "Main warehouse". */
+    shipsFrom: store.shipsFrom,
+  };
+}
+
 /** The list's search and filters, shared by the list and its export. */
 function listQuery(query: Record<string, unknown>) {
   const upper = (v: unknown) => (typeof v === "string" ? v.toUpperCase() : v);
@@ -166,9 +190,9 @@ export class OrdersController {
   @Get("packing-slips")
   @RequirePermission("orders", "view")
   async packingSlips(@Query("ids") raw: unknown) {
-    const ids = parse(idsSchema, typeof raw === "string" ? raw.split(",").filter(Boolean) : raw);
+    const ids = printIds(raw);
     const [store, rows] = await Promise.all([
-      getStoreSettings(),
+      printStore(),
       prisma.order.findMany({
         where: { id: { in: ids } },
         select: {
@@ -177,20 +201,88 @@ export class OrdersController {
         },
       }),
     ]);
-    const byId = new Map(rows.map((o) => [o.id, o]));
-    return {
-      store: {
-        name: store.name,
-        address: [store.legalName, store.addressLine1, store.addressLine2, [store.postalCode, store.city].filter(Boolean).join(" "), store.region].filter(Boolean),
-        /** ISO code; the screen writes out the name. */
-        country: store.country,
-        email: store.contactEmail,
-        phone: store.phone,
-      },
-      orders: ids.flatMap((id) => {
-        const o = byId.get(id);
-        return o ? [{ ...o, channel: CHANNEL_NAMES[o.channel] }] : [];
+    return { store, orders: inIdOrder(ids, rows).map((o) => ({ ...o, channel: CHANNEL_NAMES[o.channel] })) };
+  }
+
+  /**
+   * What invoices print: the store, who is billed, every line with its price, the totals with the
+   * tax already in them, and what was paid and refunded. The invoice number is the order number.
+   */
+  @Get("invoices")
+  @RequirePermission("orders", "view")
+  async invoices(@Query("ids") raw: unknown) {
+    const ids = printIds(raw);
+    const [store, rows] = await Promise.all([
+      printStore(),
+      prisma.order.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true, number: true, createdAt: true, customerName: true, email: true, phone: true, shippingAddress: true, billingAddress: true, shippingMethod: true, channel: true,
+          currency: true, subtotal: true, shippingCost: true, discount: true, total: true, taxName: true, taxRate: true, taxAmount: true, refundedTotal: true,
+          payment: true, paymentMethod: true, paidAt: true, fulfilment: true,
+          items: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { title: true, sku: true, optionValues: true, unitPrice: true, quantity: true } },
+          refunds: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { amount: true, reason: true, createdAt: true } },
+          affiliateSale: { select: { affiliate: { select: { code: true } } } },
+          discountUse: { select: { code: true } },
+        },
       }),
+    ]);
+    return {
+      store,
+      orders: inIdOrder(ids, rows).map((o) => {
+        const money = (v: Prisma.Decimal) => moneyText(v, digitsOf(o.currency));
+        return {
+          id: o.id, number: o.number, createdAt: o.createdAt, channel: CHANNEL_NAMES[o.channel],
+          customerName: o.customerName, email: o.email, phone: o.phone,
+          shippingAddress: o.shippingAddress,
+          /** Null = same as the shipping address, or nothing to print when that is null too. */
+          billingAddress: o.billingAddress ?? o.shippingAddress,
+          shippingMethod: o.shippingMethod,
+          currency: o.currency,
+          items: o.items.map((i) => ({ title: i.title, sku: i.sku, optionValues: i.optionValues, quantity: i.quantity, unitPrice: money(i.unitPrice), lineTotal: money(i.unitPrice.times(i.quantity)) })),
+          subtotal: money(o.subtotal),
+          shippingCost: money(o.shippingCost),
+          discount: money(o.discount),
+          /** The codes that gave the discount, if any. */
+          discountCodes: [o.affiliateSale?.affiliate?.code, o.discountUse?.code].filter((c): c is string => Boolean(c)),
+          /** Already in the total. */
+          tax: o.taxName && o.taxRate && o.taxAmount ? { name: o.taxName, rate: o.taxRate.toString(), amount: money(o.taxAmount) } : null,
+          total: money(o.total),
+          payment: o.payment.toLowerCase(),
+          paymentMethod: o.paymentMethod,
+          paidAt: o.paidAt,
+          cancelled: o.fulfilment === "CANCELLED",
+          refunds: o.refunds.map((r) => ({ amount: money(r.amount), reason: r.reason, createdAt: r.createdAt })),
+          refundedTotal: money(o.refundedTotal),
+        };
+      }),
+    };
+  }
+
+  /**
+   * What shipping labels print: where the parcel comes from and goes to, and how it travels. Orders
+   * that are picked up or cancelled have nothing to ship; their numbers come back in `skipped`.
+   */
+  @Get("shipping-labels")
+  @RequirePermission("orders", "view")
+  async shippingLabels(@Query("ids") raw: unknown) {
+    const ids = printIds(raw);
+    const [store, rows] = await Promise.all([
+      printStore(),
+      prisma.order.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true, number: true, createdAt: true, customerName: true, phone: true, shippingAddress: true, shippingMethod: true, carrier: true, trackingNumber: true, fulfilment: true,
+          items: { select: { quantity: true } },
+        },
+      }),
+    ]);
+    const ordered = inIdOrder(ids, rows);
+    const ships = (o: (typeof rows)[number]) => o.shippingAddress !== null && o.fulfilment !== "CANCELLED";
+    return {
+      store,
+      orders: ordered.filter(ships).map(({ items, fulfilment: _, ...o }) => ({ ...o, units: items.reduce((n, i) => n + i.quantity, 0) })),
+      skipped: ordered.filter((o) => !ships(o)).map((o) => o.number),
     };
   }
 

@@ -1,21 +1,11 @@
 "use client";
 
-import { Printer } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useSession } from "@/components/session-provider";
-import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/form";
-import { Skeleton } from "@/components/ui/page";
-import { api } from "@/lib/api";
-import { countryName } from "@/lib/countries";
 import type { Address } from "@/lib/customers";
-import { orderError } from "@/lib/orders";
-import { canView } from "@/lib/permissions";
 import { formatDate } from "@/lib/utils";
+import { A4_SHEET, addressLines, Lines, PrintToolbar, storeLines, usePrintData, type PrintStore } from "../print-kit";
 
 interface Slips {
-  store: { name: string; address: string[]; country: string | null; email: string | null; phone: string | null };
+  store: PrintStore;
   orders: {
     id: string;
     number: number;
@@ -31,36 +21,13 @@ interface Slips {
 
 /** One A4 page per order: who it goes to and what goes in the box, without prices. */
 export function PackingSlips() {
-  const { me } = useSession();
-  const ids = useSearchParams().get("ids") ?? "";
-  const [data, setData] = useState<Slips | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const allowed = canView(me.permissions, "orders");
-
-  useEffect(() => {
-    if (!allowed || !ids) return;
-    api<Slips>(`/orders/packing-slips?ids=${encodeURIComponent(ids)}`)
-      .then((d) => {
-        setData(d);
-        // Open the print dialog once the slips are on the page.
-        requestAnimationFrame(() => window.print());
-      })
-      .catch((e) => setError(orderError(e, "The packing slips couldn't load. Try again.")));
-  }, [ids, allowed]);
-
-  const shell = (children: React.ReactNode) => <main className="mx-auto max-w-[210mm] p-6">{children}</main>;
-  if (!allowed) return shell(<Alert tone="error">You don&apos;t have access to orders.</Alert>);
-  if (!ids) return shell(<Alert tone="error">No orders were chosen. Pick some in the orders list and print again.</Alert>);
-  if (error) return shell(<Alert tone="error">{error}</Alert>);
-  if (!data) return shell(<div className="space-y-3" role="status" aria-label="Loading packing slips"><Skeleton className="h-8 w-56" /><Skeleton className="h-96" /></div>);
+  const { data, screen } = usePrintData<Slips>("/orders/packing-slips", "packing slips");
+  if (!data) return screen;
 
   const { store } = data;
   return (
     <>
-      <div className="flex items-center gap-3 border-b border-line-soft bg-surface px-6 py-3 print:hidden">
-        <p className="text-sm text-muted">{data.orders.length} {data.orders.length === 1 ? "packing slip" : "packing slips"}</p>
-        <Button type="button" className="ml-auto" onClick={() => window.print()}><Printer aria-hidden />Print</Button>
-      </div>
+      <PrintToolbar>{data.orders.length} {data.orders.length === 1 ? "packing slip" : "packing slips"}</PrintToolbar>
       <div className="bg-canvas py-6 print:bg-white print:py-0">
         {data.orders.map((o) => {
           const a = o.shippingAddress;
@@ -68,15 +35,13 @@ export function PackingSlips() {
           return (
             <article
               key={o.id}
-              className="mx-auto mb-6 min-h-[297mm] w-[210mm] max-w-full break-after-page bg-white p-[16mm] text-[13px] text-ink shadow-overlay last:mb-0 last:break-after-auto print:mb-0 print:min-h-0 print:shadow-none"
+              className={A4_SHEET}
               aria-label={`Packing slip for order ${o.number}`}
             >
               <header className="flex items-start justify-between gap-6 border-b border-ink pb-4">
                 <div>
                   <p className="text-lg font-bold">{store.name}</p>
-                  <address className="mt-1 not-italic leading-relaxed text-muted">
-                    {[...store.address, store.country && countryName(store.country), store.email, store.phone].filter(Boolean).map((line, i) => <span key={i} className="block">{line}</span>)}
-                  </address>
+                  <Lines className="mt-1 text-muted" lines={storeLines(store)} />
                 </div>
                 <div className="text-right">
                   <p className="text-lg font-bold">Order #{o.number}</p>
@@ -87,12 +52,7 @@ export function PackingSlips() {
               <section className="grid grid-cols-2 gap-6 py-5">
                 <div>
                   <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{a ? "Ship to" : "Pickup by"}</h2>
-                  <address className="not-italic leading-relaxed">
-                    {(a
-                      ? [a.recipient ?? o.customerName, a.line1, a.line2, [a.postalCode, a.city].filter(Boolean).join(" "), a.region, countryName(a.country)]
-                      : [o.customerName]
-                    ).filter(Boolean).map((line, i) => <span key={i} className="block">{line}</span>)}
-                  </address>
+                  <Lines lines={a ? addressLines(a, o.customerName) : [o.customerName]} />
                 </div>
                 <div>
                   <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Contact</h2>

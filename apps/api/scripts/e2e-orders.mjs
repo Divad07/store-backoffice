@@ -127,6 +127,28 @@ pickup = (await step(owner, pickup, "delivered")).json;
 pickup = (await step(owner, pickup, "returned", { restock: false })).json;
 ok(pickup.fulfilment === "returned" && (await stock(tee, 1)) === 0, "Damaged returns can stay out of stock", pickup);
 
+// --- Printing ---
+const printIds = [order.id, ben.id, pickup.id].join(",");
+r = await support("GET", `/orders/invoices?ids=${printIds}`);
+const [invoice, benInvoice, pickupInvoice] = r.json?.orders ?? [];
+ok(r.status === 200 && r.json.orders.length === 3 && invoice.number === 1001 && benInvoice.number === ben.number, "Invoices come back in the order asked for", r);
+ok(invoice.subtotal === "40.28" && invoice.shippingCost === "5.00" && invoice.discount === "1.28" && invoice.total === "44.00" && invoice.items.length === 2, "An invoice carries the order's totals", invoice);
+ok(invoice.items[0].unitPrice === "19.99" && invoice.items[0].quantity === 2 && invoice.items[0].lineTotal === "39.98", "Each invoice line has its price and amount", invoice?.items);
+ok(invoice.billingAddress?.city === "Manila" && invoice.paymentMethod === "Bank transfer" && invoice.paidAt, "Without a billing address, the invoice bills the shipping address", invoice);
+ok(invoice.payment === "refunded" && invoice.refunds.map((x) => x.amount).join() === "10.00,34.00" && invoice.refundedTotal === "44.00", "Refunds are on the invoice, oldest first", invoice?.refunds);
+ok(benInvoice.cancelled === true && benInvoice.billingAddress === null && pickupInvoice.cancelled === false, "A cancelled order's invoice says so", benInvoice);
+ok(!("note" in invoice) && !("notes" in invoice), "Staff notes stay off invoices", Object.keys(invoice ?? {}));
+
+r = await support("GET", `/orders/shipping-labels?ids=${printIds}`);
+ok(r.status === 200 && r.json.orders.length === 1 && r.json.orders[0].number === 1001, "Only orders that ship get a label", r);
+ok(r.json?.skipped.join() === [ben.number, pickup.number].join(), "Picked-up and cancelled orders are listed as skipped", r.json?.skipped);
+const label = r.json?.orders[0];
+ok(label?.carrier === "LBC" && label.trackingNumber === "T-1" && label.units === 5 && label.shippingAddress.line1 === "12 Mabini St", "A label has the address, carrier, tracking number and parcel size", label);
+ok(typeof r.json?.store.name === "string" && Array.isArray(r.json.store.address), "Labels carry the store's return address", r.json?.store);
+
+ok((await support("GET", "/orders/invoices")).status === 400 && (await support("GET", "/orders/shipping-labels?ids=")).status === 400, "Printing needs at least one order");
+ok((await support("GET", "/orders/invoices?ids=nope")).json?.orders.length === 0, "Unknown orders print nothing");
+
 // --- Finding ---
 const find = async (query) => (await support("GET", `/orders?${query}`)).json;
 ok((await find("q=%231001")).items[0].number === 1001 && (await find("q=1001")).total === 1, "Orders are found by number");
@@ -180,7 +202,8 @@ ok(r.json?.salesByDay?.length === 14 && r.json.recentOrders.length === 0, "A rol
 
 // --- Permissions ---
 const version = { updatedAt: order.updatedAt };
-const calls = [["GET", "/orders"], ["GET", "/orders/products"], ["GET", `/orders/${order.id}`], ["GET", `/orders/by-customer/${ana.id}`], ["POST", "/orders", base], ["POST", `/orders/${order.id}/notes`, { text: "No" }],
+const calls = [["GET", "/orders"], ["GET", "/orders/products"], ["GET", `/orders/${order.id}`], ["GET", `/orders/by-customer/${ana.id}`], ["POST", "/orders", base],
+  ...["packing-slips", "invoices", "shipping-labels"].map((p) => ["GET", `/orders/${p}?ids=${order.id}`]), ["POST", `/orders/${order.id}/notes`, { text: "No" }],
   ...["paid", "shipped", "delivered", "returned", "refunds", "cancelled"].map((s) => ["POST", `/orders/${order.id}/${s}`, version])];
 const statuses = async (who) => (await Promise.all(calls.map((c) => who(...c)))).map((x) => x.status);
 ok((await statuses(editor)).every((s) => s === 403) && (await statuses(marketer)).every((s) => s === 403), "Roles without access to orders get nothing");
