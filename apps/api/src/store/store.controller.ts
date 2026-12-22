@@ -37,6 +37,7 @@ const schema = z
       .refine((v) => v === null || (/^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) <= 100), "Enter the tax rate as a percentage from 0 to 100, with up to 2 decimals")
       // "17.00" is the same rate as "17"; 0 is no tax.
       .transform((v) => (v && Number(v) ? String(Number(v)) : null)),
+    taxId: optional(40).refine((v) => v === null || /^[A-Za-z0-9][A-Za-z0-9 ./-]*$/.test(v), "Use letters, digits, spaces and - . / only"),
   })
   .strict()
   .transform((s) => ({ ...s, taxName: s.taxRate ? s.taxName ?? "Tax" : null }));

@@ -69,6 +69,7 @@ export function Invoices() {
                 <div>
                   <p className="text-lg font-bold">{store.name}</p>
                   <Lines className="mt-1 text-muted" lines={storeLines(store)} />
+                  {store.taxId && <p className="mt-1">Tax ID: <span className="font-semibold">{store.taxId}</span></p>}
                 </div>
                 <div className="text-right">
                   <p className="text-2xl font-bold tracking-tight">Invoice</p>

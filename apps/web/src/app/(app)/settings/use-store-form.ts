@@ -22,10 +22,11 @@ export interface StoreSettings {
   shipsFrom: string | null;
   taxName: string | null;
   taxRate: string | null;
+  taxId: string | null;
   updatedAt: string;
 }
 type Form = Record<Exclude<keyof StoreSettings, "updatedAt">, string>;
-const FIELDS: (keyof Form)[] = ["name", "legalName", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate"];
+const FIELDS: (keyof Form)[] = ["name", "legalName", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate", "taxId"];
 
 const toForm = (s: StoreSettings): Form => Object.fromEntries(FIELDS.map((f) => [f, s[f] ?? ""])) as Form;
 

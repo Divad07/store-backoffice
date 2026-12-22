@@ -87,6 +87,8 @@ async function printStore() {
     phone: store.phone,
     /** E.g. "Main warehouse". */
     shipsFrom: store.shipsFrom,
+    /** The tax registration number; invoices print it. */
+    taxId: store.taxId,
   };
 }
 

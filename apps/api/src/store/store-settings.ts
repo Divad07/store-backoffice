@@ -24,11 +24,13 @@ export interface StoreSettings {
   taxName: string | null;
   /** In %, e.g. "17" or "8.25". */
   taxRate: string | null;
+  /** The tax registration number, e.g. a VAT, GST or TIN number. */
+  taxId: string | null;
   updatedAt: Date;
 }
 
 export const STORE_FIELDS = [
-  "name", "legalName", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate",
+  "name", "legalName", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate", "taxId",
 ] as const;
 export type StoreField = (typeof STORE_FIELDS)[number];
 

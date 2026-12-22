@@ -14,8 +14,9 @@ export default function TaxesPage() {
   return (
     <>
       <PageHeader title="Taxes and duties" />
-      <StoreForm store={store} rows={2}>
+      <StoreForm store={store} rows={3}>
         {form && (
+          <>
           <Panel>
             <PanelHeader title="Tax in your prices" description="Shown on orders. A new rate only applies to orders placed from then on." />
             <div className="grid gap-4 p-4 pt-3 sm:grid-cols-2">
@@ -27,6 +28,16 @@ export default function TaxesPage() {
               </Field>
             </div>
           </Panel>
+
+          <Panel>
+            <PanelHeader title="Tax registration" description="Printed on every invoice, including ones you print again for older orders." />
+            <div className="grid gap-4 p-4 pt-3 sm:grid-cols-2">
+              <Field label="Tax ID" htmlFor="taxId" optional hint="Your VAT, GST or TIN number, as registered.">
+                <Input id="taxId" maxLength={40} value={form.taxId} onChange={set("taxId")} placeholder="123-456-789-000" autoComplete="off" spellCheck={false} />
+              </Field>
+            </div>
+          </Panel>
+          </>
         )}
       </StoreForm>
     </>

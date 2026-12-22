@@ -229,6 +229,8 @@ model StoreSettings {
   // Tax that is already in the prices, e.g. "VAT" and 17 (percent). Null = orders show no tax.
   taxName       String?
   taxRate       Decimal? @db.Decimal(5, 2)
+  // The tax registration number, e.g. a VAT, GST or TIN number. Printed on invoices.
+  taxId         String?
   // Local date (YYYY-MM-DD) of the last daily summary to staff.
   summarySentOn String?
   updatedAt     DateTime @updatedAt

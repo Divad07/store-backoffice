@@ -266,6 +266,13 @@ ok(!/reyes|mabini|ana@/i.test(log), "The audit log doesn't say who bought");
   let x = await owner("PUT", "/store-settings", { ...settings, taxName: "VAT", taxRate: "17.00", shipsFrom: "Main warehouse" });
   ok(x.json?.settings.taxRate === "17" && (await support("GET", "/me")).json.shipsFrom === "Main warehouse", "The store has a tax rate and a place orders ship from", x);
   ok((await owner("PUT", "/store-settings", { ...settings, taxName: "VAT", taxRate: "17", shipsFrom: "Main warehouse" })).json?.changed.length === 0, "Saving the same settings changes nothing");
+  const taxed = { ...settings, taxName: "VAT", taxRate: "17", shipsFrom: "Main warehouse" };
+  ok((await owner("PUT", "/store-settings", { ...taxed, taxId: "123<456>" })).status === 400 && (await owner("PUT", "/store-settings", { ...taxed, taxId: "1".repeat(41) })).status === 400, "An odd or overlong tax ID is refused");
+  x = await owner("PUT", "/store-settings", { ...taxed, taxId: "  VAT-123 456/789  " });
+  ok(x.json?.settings.taxId === "VAT-123 456/789" && x.json.changed.join() === "taxId", "The store can have a tax ID", x);
+  ok((await support("GET", `/orders/invoices?ids=${order.id}`)).json?.store.taxId === "VAT-123 456/789", "Invoices carry the store's tax ID");
+  x = await owner("PUT", "/store-settings", { ...taxed, taxId: "" });
+  ok(x.json?.settings.taxId === null, "An emptied tax ID is removed", x);
 
   const pen = (await product("Pen", "live", [{ sku: "PEN", optionValues: [], price: "10", stock: 5 }])).json;
   const ink = (await product("Ink", "live", [{ sku: "INK", optionValues: [], price: "4", stock: 5 }])).json;
