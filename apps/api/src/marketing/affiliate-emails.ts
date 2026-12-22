@@ -1,12 +1,12 @@
 /** Emails to affiliates: welcome, new sale, payout. They never say who bought. */
 import type { Affiliate, AffiliatePayout, Prisma } from "@prisma/client";
 import type { FullOrder } from "../orders/orders.js";
-import type { StoreSettings } from "../store/store-settings.js";
+import { moneyFormat, type StoreContext } from "../store/store-settings.js";
 import { layoutHtml, publishedText, render, storeValues, withImages, type AffiliateStep, type Values } from "./templates.js";
 
-const money = (amount: string, currency: string) => new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(amount));
+const money = (amount: string, currency: string, store: StoreContext) => moneyFormat(currency, store.locale)(amount);
 
-const affiliateValues = (a: Affiliate, store: StoreSettings): Values => ({
+const affiliateValues = (a: Affiliate, store: StoreContext): Values => ({
   ...storeValues(store),
   affiliate_name: a.name,
   affiliate_code: a.code ?? "",
@@ -16,15 +16,15 @@ const affiliateValues = (a: Affiliate, store: StoreSettings): Values => ({
 });
 
 /** A made-up affiliate, for previews and test emails. Holds the fields of all three. */
-export const sampleAffiliateValues = (store: StoreSettings): Values => ({
+export const sampleAffiliateValues = (store: StoreContext): Values => ({
   ...storeValues(store),
   affiliate_name: "Maria Santos",
   affiliate_code: "MARIA10",
   commission_rate: "10%",
   customer_discount: "5%",
   order_number: "1001",
-  commission: money("7.5", store.currency),
-  payout_amount: money("120", store.currency),
+  commission: money("7.5", store.currency, store),
+  payout_amount: money("120", store.currency, store),
   payout_method: "Bank transfer",
 });
 
@@ -42,16 +42,16 @@ async function queue(tx: Prisma.TransactionClient, step: AffiliateStep, affiliat
   }
 }
 
-export const queueWelcomeEmail = (tx: Prisma.TransactionClient, affiliate: Affiliate, store: StoreSettings) =>
+export const queueWelcomeEmail = (tx: Prisma.TransactionClient, affiliate: Affiliate, store: StoreContext) =>
   queue(tx, "affiliate_welcome", affiliate, affiliateValues(affiliate, store));
 
 /** Nothing happens when the order has no affiliate. */
-export async function queueSaleEmail(tx: Prisma.TransactionClient, order: FullOrder, store: StoreSettings): Promise<void> {
+export async function queueSaleEmail(tx: Prisma.TransactionClient, order: FullOrder, store: StoreContext): Promise<void> {
   const sale = order.affiliateSale;
   if (!sale || sale.commission.isZero()) return;
   const affiliate = await tx.affiliate.findUniqueOrThrow({ where: { id: sale.affiliateId } });
-  await queue(tx, "affiliate_sale", affiliate, { ...affiliateValues(affiliate, store), order_number: String(order.number), commission: money(sale.commission.toString(), order.currency) });
+  await queue(tx, "affiliate_sale", affiliate, { ...affiliateValues(affiliate, store), order_number: String(order.number), commission: money(sale.commission.toString(), order.currency, store) });
 }
 
-export const queuePayoutEmail = (tx: Prisma.TransactionClient, affiliate: Affiliate, payout: AffiliatePayout, store: StoreSettings) =>
-  queue(tx, "affiliate_payout", affiliate, { ...affiliateValues(affiliate, store), payout_amount: money(payout.amount.toString(), payout.currency), payout_method: payout.method ?? "" });
+export const queuePayoutEmail = (tx: Prisma.TransactionClient, affiliate: Affiliate, payout: AffiliatePayout, store: StoreContext) =>
+  queue(tx, "affiliate_payout", affiliate, { ...affiliateValues(affiliate, store), payout_amount: money(payout.amount.toString(), payout.currency, store), payout_method: payout.method ?? "" });

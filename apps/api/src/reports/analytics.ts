@@ -29,7 +29,7 @@ export const TOP_PRODUCTS = 10;
 
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The first day of the month `back` months before the month of `day`. */
-function monthStart(day: string, back: number) {
+export function monthStart(day: string, back: number) {
   const y = Number(day.slice(0, 4));
   const m = Number(day.slice(5, 7)) - 1 - back;
   return iso(Date.UTC(y + Math.floor(m / 12), ((m % 12) + 12) % 12, 1));

@@ -9,7 +9,7 @@ import sanitizeHtml from "sanitize-html";
 import { z } from "zod";
 import { config } from "../config.js";
 import { prisma } from "../prisma/prisma.js";
-import type { StoreSettings } from "../store/store-settings.js";
+import type { StoreContext } from "../store/store-settings.js";
 import { originalOf, ORIGINALS } from "./defaults.js";
 
 /** The order steps that can send an email. Several templates can use the same one. */
@@ -55,6 +55,12 @@ const STORE_FIELDS: Field[] = [
   { key: "store_email", label: "Store email" },
   { key: "store_phone", label: "Store phone" },
   { key: "store_address", label: "Store address" },
+  { key: "store_url", label: "Store website" },
+  { key: "policy_links", label: "Links to the policies", html: true },
+  { key: "refund_policy_url", label: "Refund policy address" },
+  { key: "privacy_policy_url", label: "Privacy policy address" },
+  { key: "shipping_policy_url", label: "Shipping policy address" },
+  { key: "terms_url", label: "Terms of service address" },
 ];
 const ORDER_FIELDS: Field[] = [
   { key: "customer_name", label: "Customer name" },
@@ -67,6 +73,7 @@ const ORDER_FIELDS: Field[] = [
   { key: "total", label: "Order total" },
   { key: "shipping_address", label: "Delivery address", html: true },
   { key: "payment_method", label: "Payment method" },
+  { key: "payment_instructions", label: "How to pay (unpaid orders)", html: true },
 ];
 const AFFILIATE_FIELDS: Field[] = [
   { key: "affiliate_name", label: "Affiliate name" },
@@ -116,13 +123,29 @@ export function fieldsOf(kind: Kind): Field[] {
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** Values for the fields about the store. */
-export const storeValues = (store: StoreSettings): Values => ({
-  store_name: store.name,
-  store_email: store.contactEmail ?? "",
-  store_phone: store.phone ?? "",
-  store_address: [store.addressLine1, store.addressLine2, [store.postalCode, store.city].filter(Boolean).join(" "), store.region].filter(Boolean).join(", "),
-});
+/**
+ * Values for the fields about the store. A policy has an address once its page is live and the store has a website (Settings → Policies,
+ * Settings → Domains); until then its field is empty, so {{#refund_policy_url}}…{{/refund_policy_url}} leaves it out.
+ */
+export const storeValues = (store: StoreContext): Values => {
+  const url = (kind: string) => store.policies.find((p) => p.kind === kind)?.url ?? "";
+  const linked = store.policies.filter((p) => p.url);
+  return {
+    store_name: store.name,
+    store_email: store.contactEmail ?? "",
+    store_phone: store.phone ?? "",
+    store_address: [store.addressLine1, store.addressLine2, [store.postalCode, store.city].filter(Boolean).join(" "), store.region].filter(Boolean).join(", "),
+    store_url: store.websiteUrl ?? "",
+    policy_links: linked.map((p) => `<a href="${escapeHtml(p.url!)}" style="color:inherit;">${escapeHtml(p.label)}</a>`).join(" &middot; "),
+    refund_policy_url: url("refund"),
+    privacy_policy_url: url("privacy"),
+    shipping_policy_url: url("shipping"),
+    terms_url: url("terms"),
+  };
+};
+
+/** Plain text as HTML: escaped, with its line breaks kept. */
+export const textToHtml = (text: string) => escapeHtml(text).replace(/\n/g, "<br>");
 
 // ---------- Checking ----------
 

@@ -60,6 +60,8 @@ export function OrderForm() {
   const [contact, setContact] = useState({ name: "", email: "", phone: "" });
   const [deliver, setDeliver] = useState(true);
   const [channel, setChannel] = useState<Channel>("online_store");
+  /** Settings → Checkout: what this store asks for on every order. */
+  const [rules, setRules] = useState({ requireEmail: false, requirePhone: false });
   const [address, setAddress] = useState(emptyAddress);
   /** Null = same as the shipping address. */
   const [billing, setBilling] = useState<AddressDraft | null>(null);
@@ -82,6 +84,14 @@ export function OrderForm() {
 
   const customers = useResults<CustomerPage>(seesCustomers && customerQuery.trim() ? `/customers?pageSize=5&q=${encodeURIComponent(customerQuery.trim())}` : null);
   const products = useResults<OrderProduct[]>(canEdit ? `/orders/products?q=${encodeURIComponent(productQuery.trim())}` : null);
+
+  // Settings → Checkout: the channel a new order starts on, and the details the store asks for. Until it answers, nothing more than usual.
+  useEffect(() => {
+    if (!canEdit) return;
+    api<{ defaultChannel: Channel; requireEmail: boolean; requirePhone: boolean }>("/store-settings/order-options")
+      .then((o) => { setChannel((c) => (c === "online_store" ? o.defaultChannel : c)); setRules({ requireEmail: o.requireEmail, requirePhone: o.requirePhone }); })
+      .catch(() => {});
+  }, [canEdit]);
 
   // The rates from Settings → Shipping. Without any, the method and cost are typed by hand.
   useEffect(() => {
@@ -164,6 +174,8 @@ export function OrderForm() {
     const line = lines.find((l) => quantityOf(l) < 1);
     if (line) return `Enter how many of ${nameOf(line)}.`;
     if (!contact.name.trim()) return "Enter the customer's name.";
+    if (rules.requireEmail && !contact.email.trim()) return "Enter an email address. The store asks for one on every order.";
+    if (rules.requirePhone && !contact.phone.trim()) return "Enter a phone number. The store asks for one on every order.";
     if (!contact.email.trim() && !contact.phone.trim()) return "Enter an email address or a phone number.";
     if (deliver && !address.line1.trim()) return "Enter the street address, or choose that the customer picks it up.";
     if (deliver && !address.city.trim()) return "Enter the city.";
@@ -313,8 +325,8 @@ export function OrderForm() {
               )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2"><Field label="Name" htmlFor="name" required><Input {...contactInput("name")} maxLength={120} /></Field></div>
-                <Field label="Email" htmlFor="email"><Input {...contactInput("email")} type="email" maxLength={254} /></Field>
-                <Field label="Phone" htmlFor="phone"><Input {...contactInput("phone")} type="tel" maxLength={40} /></Field>
+                <Field label="Email" htmlFor="email" required={rules.requireEmail}><Input {...contactInput("email")} type="email" maxLength={254} /></Field>
+                <Field label="Phone" htmlFor="phone" required={rules.requirePhone}><Input {...contactInput("phone")} type="tel" maxLength={40} /></Field>
               </div>
             </div>
           </Panel>

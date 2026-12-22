@@ -211,34 +211,54 @@ model AuditLog {
 // Store details (Settings → General). A single row, id = 1, created on first read
 // from the STORE_NAME environment variable. Owner only.
 model StoreSettings {
-  id            Int      @id @default(1)
-  name          String
+  id               Int          @id @default(1)
+  name             String
   // The registered name of the business, when it differs from the store's.
-  legalName     String?
-  contactEmail  String?
-  phone         String?
-  addressLine1  String?
-  addressLine2  String?
-  city          String?
-  region        String?
-  postalCode    String?
+  legalName        String?
+  contactEmail     String?
+  phone            String?
+  addressLine1     String?
+  addressLine2     String?
+  city             String?
+  region           String?
+  postalCode       String?
   // ISO 3166-1 alpha-2, e.g. "US", "CA"
-  country       String?
+  country          String?
   // ISO 4217, e.g. "USD", "CAD". The plan launches with one currency.
-  currency      String   @default("USD")
+  currency         String       @default("USD")
   // IANA time zone, e.g. "America/Chicago". Used for "today" on the dashboard and in reports.
-  timezone      String   @default("UTC")
+  timezone         String       @default("UTC")
   // Shown on orders as where they ship from, e.g. "Main warehouse".
-  shipsFrom     String?
+  shipsFrom        String?
   // Tax that is already in the prices, e.g. "VAT" and 17 (percent). Null = orders show no tax.
-  taxName       String?
-  taxRate       Decimal? @db.Decimal(5, 2)
+  taxName          String?
+  taxRate          Decimal?     @db.Decimal(5, 2)
   // The tax registration number, e.g. an EIN or a state sales tax permit number. Printed on invoices.
-  taxId         String?
+  taxId            String?
+  // Settings → Domains: the store's website, e.g. "https://shop.example.com", no slash at the end. Null = none yet.
+  websiteUrl       String?
+  // Settings → Languages: how dates, numbers and money look in what customers get (emails, invoices, packing slips).
+  // A BCP 47 tag from the list in store-settings.ts, e.g. "en-US" or "de-DE". The back office itself stays in English.
+  locale           String       @default("en-US")
+  // Settings → Checkout: what a new order must have, besides the name and an email or a phone, and where it starts.
+  requireEmail     Boolean      @default(false)
+  requirePhone     Boolean      @default(false)
+  defaultChannel   OrderChannel @default(ONLINE_STORE)
+  // Printed at the bottom of invoices and packing slips, e.g. return instructions. Plain text.
+  invoiceNote      String?
+  // Settings → Policies: the Content pages that are the store's policies. Linked from emails and invoices once live.
+  refundPolicyId   String?
+  refundPolicy     Page?        @relation("refundPolicy", fields: [refundPolicyId], references: [id], onDelete: SetNull)
+  privacyPolicyId  String?
+  privacyPolicy    Page?        @relation("privacyPolicy", fields: [privacyPolicyId], references: [id], onDelete: SetNull)
+  shippingPolicyId String?
+  shippingPolicy   Page?        @relation("shippingPolicy", fields: [shippingPolicyId], references: [id], onDelete: SetNull)
+  termsPolicyId    String?
+  termsPolicy      Page?        @relation("termsPolicy", fields: [termsPolicyId], references: [id], onDelete: SetNull)
   // Local date (YYYY-MM-DD) of the last daily summary to staff.
-  summarySentOn String?
-  updatedAt     DateTime @updatedAt
-  updatedById   String?
+  summarySentOn    String?
+  updatedAt        DateTime     @updatedAt
+  updatedById      String?
 
   @@map("store_settings")
 }
@@ -254,6 +274,30 @@ model ShippingSettings {
   updatedById String?
 
   @@map("shipping_settings")
+}
+
+// Settings → Payments. A single row, id = 1, created on the first save; it only holds the version of the list.
+model PaymentSettings {
+  id          Int      @id @default(1)
+  // Also used to refuse a save over someone else's newer one.
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+
+  @@map("payment_settings")
+}
+
+// A way customers pay that staff can choose when they mark an order as paid. No money moves through the back office:
+// it is what the order says it was paid with. Orders keep the name as text, so changing a method never changes an order.
+model PaymentMethod {
+  id           String  @id @default(cuid())
+  // E.g. "Bank transfer". Shown on the order and the invoice.
+  name         String
+  // How to pay this way, e.g. the bank account. Plain text; unpaid invoices and order emails show it. Null = nothing to say.
+  instructions String?
+  // The order they are listed in, from 0.
+  position     Int
+
+  @@map("payment_method")
 }
 
 // A shipping rate staff choose on a new order: it fills in the shipping method and cost, which
@@ -471,6 +515,12 @@ model Page {
   // Also used to refuse a save over someone else's newer changes.
   updatedAt      DateTime      @updatedAt
   updatedById    String?
+
+  // Settings → Policies. A page is one policy at most in practice, but nothing stops it being two.
+  refundPolicyOf   StoreSettings[] @relation("refundPolicy")
+  privacyPolicyOf  StoreSettings[] @relation("privacyPolicy")
+  shippingPolicyOf StoreSettings[] @relation("shippingPolicy")
+  termsPolicyOf    StoreSettings[] @relation("termsPolicy")
 
   @@map("page")
 }

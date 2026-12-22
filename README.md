@@ -108,6 +108,39 @@ the currency formats money on the dashboard. Country, currency and time zone mus
 IANA codes. Every change is in the audit log (`STORE_SETTINGS_CHANGED`). The authenticator-app
 label stays on `STORE_NAME`, so existing 2FA entries on staff phones keep their name.
 
+### How the store works: Payments, Checkout, Policies, Domains, Languages, Billing
+
+All Owner only (Settings: edit). Except Payments and Billing they are more columns of the same `store_settings` row, saved together by
+`PUT /api/store-settings`, so every change is one `STORE_SETTINGS_CHANGED` entry listing the fields. The rules are in
+[store-settings.ts](apps/api/src/store/store-settings.ts), which also reads the policy pages and payment methods with the row; whatever
+changes those calls `forgetStoreSettings()`, so the next email has them.
+
+- **Payments** ([payments.controller.ts](apps/api/src/store/payments.controller.ts), `GET/PUT /api/payments`): the ways customers pay, each
+  with optional instructions such as a bank account, in a `payment_method` table (up to 20; the migration starts it with Cash, Cash on
+  delivery, Bank transfer and Card). They are suggested in *Mark as paid*, where staff can still type another; orders keep the name as
+  text. Unpaid invoices and the `{{payment_instructions}}` email field show the instructions; once an order is paid the field is empty.
+  No money moves through the back office. Saving replaces the list, refuses a save over a newer one and logs `PAYMENT_SETTINGS_CHANGED`.
+- **Checkout**: staff enter every order, so this is what a new order must have, besides a name and an email or a phone: *Ask for an email
+  address* and *Ask for a phone number* (also enforced when an order's details are changed), the channel a new order starts on, and a
+  plain-text note printed at the bottom of invoices and packing slips. `GET /api/store-settings/order-options` (anyone who sees orders)
+  gives the order screens the rules and the payment method names.
+- **Policies**: which Content pages are the refund, privacy, shipping and terms policies (`GET /api/store-settings/policies` lists the
+  pages). A policy is linked only once its page is live and the store has a website: emails get `{{policy_links}}` (a line with every
+  linked policy, in the original layout's footer) and one address each (`{{refund_policy_url}}`, `{{privacy_policy_url}}`,
+  `{{shipping_policy_url}}`, `{{terms_url}}`); invoices list them. Deleting a page stops it being a policy.
+- **Domains**: the store's website (`websiteUrl`), tidied to `https://host/path` without a slash at the end. Emails get `{{store_url}}`;
+  pages are expected at `<website>/pages/<address>`. The back office's own address stays in the server's `.env`.
+- **Languages**: the format of dates, numbers and money in what customers get (emails, invoices, packing slips, shipping labels), one of
+  the `LOCALES` in store-settings.ts, `en-US` at first. It doesn't translate anything: templates are the store's own words, and printed
+  papers and the back office stay in English.
+- **Billing** ([services.controller.ts](apps/api/src/store/services.controller.ts), `GET /api/services`): whether emails (Resend), writing
+  with AI (Gemini) and text messages are set up, the emails waiting or failed, the AI texts used in the last 24 hours, and a test for
+  each (`POST /api/services/email/test` sends to the person asking, outside the queue; `POST /api/services/ai/test`), at most once in 30
+  seconds per person. Keys only show as set or not; they are changed in the server's `.env`.
+
+The original layout and order confirmation use the new fields. A store that published its own layout or confirmation keeps it: add
+`{{policy_links}}` or `{{payment_instructions}}` to it, or go back to the original.
+
 ### Staff notifications
 
 Under *Settings → Notifications* (also on General) the Owner chooses their own emails: each new order, products that run
@@ -152,8 +185,8 @@ yet**: they open a page that says what they will do, and have no API or data.
 | CRM | Support | Inbox, All tickets, Returns, Canned replies | |
 | Marketing | Marketing | Overview, Discounts, Campaigns, Affiliates, Emails (tabs: Email templates, Email log) | |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
-| System | Reports | Sales reports, Business analytics, Google Analytics (sample numbers only) | |
-| System | Settings | General, Users and permissions, Roles, Taxes and duties, Locations, Notifications, Audit log; the other screens only explain how things work | |
+| System | Reports | Sales reports, Business analytics, Customer cohorts, Sales channels, Google Analytics (sample numbers only) | |
+| System | Settings | General, Users and permissions, Roles, Billing, Payments, Checkout, Shipping and delivery, Taxes and duties, Locations, Notifications, Domains, Languages, Policies, Audit log; Plan only explains how things work | |
 
 *Reports → Sales reports* shows sales by day and by product for up to 366 days, for all channels or one, and exports either as CSV.
 The rules are at the top of [sales.ts](apps/api/src/reports/sales.ts): days follow the store's time zone, a sale counts on the day the
@@ -167,6 +200,19 @@ the 10 best-selling products (all variants together, with their units per month)
 The rules are at the top of [analytics.ts](apps/api/src/reports/analytics.ts). Money follows the sales reports: a sale counts in the month the
 order was paid, a refund in the month it was recorded. Customers follow Home: orders placed, without guests and cancelled orders. A customer is
 *new* in the month of their first order ever and *returning* in a month where they placed an order that wasn't their first, so someone can be both.
+
+*Reports → Customer cohorts* groups the customers of the last 6, 12 or 24 months by the month of their first order ever, and shows for each
+month after it the percent of the cohort that placed an order, the number of customers, or what a customer spent so far, with the average
+of all cohorts at the bottom. A channel menu keeps the customers whose first order came from that channel. The table exports as CSV.
+The rules are at the top of [cohorts.ts](apps/api/src/reports/cohorts.ts). Customers follow business analytics (orders placed, without
+guests and cancelled orders). Money is paid orders less their refunds, in the month the order was *placed*, so a cohort's money stays with
+its people.
+
+*Reports → Sales channels* puts Online store, Instagram, Phone and In person side by side for the same periods as the sales reports,
+each next to as many days just before: paid orders, units, total and net sales, refunds, average order, customers and new customers, and
+each channel's share of total sales. A channel's name opens its sales report for the same days. It exports as CSV. The rules are at the
+top of [channels.ts](apps/api/src/reports/channels.ts): money follows the sales reports, a refund belongs to the channel of its order, and
+someone who bought through two channels counts in both and once in the total.
 
 *Reports → Google Analytics* shows **made-up numbers** from [sample-data.ts](apps/web/src/app/(app)/reports/google-analytics/sample-data.ts), and says so.
 Nothing comes from Google until the store has a website and the API reads Google's Data API.
@@ -355,6 +401,8 @@ The rules are in [orders.ts](apps/api/src/orders/orders.ts).
   Lines already in the order keep their price. Once it is paid, only the shipping method can change. Contact details and the
   billing address can always change, the shipping address until the order leaves. The customer isn't emailed about edits.
 - **Hold.** An order on hold can't be shipped or picked up until someone releases it. Its products stay reserved.
+- **Checkout rules** under *Settings → Checkout* can ask for an email address or a phone number on every order, and choose the channel
+  a new order starts on. *Mark as paid* suggests the methods from *Settings → Payments*.
 - **Tax** is a name and a rate under *Settings → Taxes and duties*. It is already in the prices, so it never changes a total. Each
   order keeps the rate it was placed with; orders from before a rate was set show none.
 
@@ -503,7 +551,7 @@ apps/
     src/support/               Support tickets, notes, the conversation, canned replies and returns (RMA)
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
     src/marketing/             Emails: templates, queue, log, Resend webhook; campaigns; discount codes; affiliates and their commission
-    src/reports/               Sales reports and their CSV export
+    src/reports/               Sales reports, business analytics, cohorts, channels and their CSV exports
     src/dashboard/             Dashboard summary (sales and low stock)
     src/seed.ts                Creates the first Owner
     scripts/e2e-auth.mjs       End-to-end test of the whole login/logout flow
@@ -609,6 +657,16 @@ cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:returns
 ```
 
+### Running the end-to-end settings test
+
+Against a **throwaway** database straight after its migrations (no pages or orders, payment methods untouched), with `REQUIRE_2FA=false`,
+`SEED_STAFF=true`, `MAIL_DRIVER=console`, no `GEMINI_API_KEY`, and the API's `DATABASE_URL`, to read the emails it queued:
+
+```bash
+cd apps/api
+API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:settings
+```
+
 ### Running the end-to-end shipping test
 
 Like the catalog test, against a **throwaway** stack where no shipping settings were saved yet (it sets the currency to USD):
@@ -636,6 +694,16 @@ and the API's `DATABASE_URL`, to move order dates back:
 ```bash
 cd apps/api
 API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:analytics
+```
+
+### Running the end-to-end customer cohorts and sales channels tests
+
+Like the business analytics test, each against its own **throwaway** database with no orders, products or customers:
+
+```bash
+cd apps/api
+API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:cohorts
+API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:channels
 ```
 
 ### Running the end-to-end inventory test

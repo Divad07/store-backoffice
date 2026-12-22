@@ -52,6 +52,7 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   ROLE_DELETED: { label: "Role deleted", tone: "warn" },
   STORE_SETTINGS_CHANGED: { label: "Store details changed", tone: "neutral" },
   SHIPPING_SETTINGS_CHANGED: { label: "Shipping settings changed", tone: "neutral" },
+  PAYMENT_SETTINGS_CHANGED: { label: "Payment methods changed", tone: "neutral" },
   PRODUCT_CREATED: { label: "Product created", tone: "neutral" },
   PRODUCT_UPDATED: { label: "Product changed", tone: "neutral" },
   PRODUCTS_CHANNEL_CHANGED: { label: "Sales channel of products changed", tone: "neutral" },
@@ -255,6 +256,15 @@ export default function AuditLogPage() {
   );
 }
 
+/** The store settings as their screens call them. */
+const STORE_FIELD_LABELS: Record<string, string> = {
+  name: "Store name", legalName: "Legal name", contactEmail: "Store email", phone: "Store phone", addressLine1: "Address", addressLine2: "Address",
+  city: "City", region: "Region", postalCode: "Postal code", country: "Country", currency: "Currency", timezone: "Time zone", shipsFrom: "Location",
+  taxName: "Tax name", taxRate: "Tax rate", taxId: "Tax ID", websiteUrl: "Website", locale: "Format for customers", requireEmail: "Email required",
+  requirePhone: "Phone required", defaultChannel: "Default channel", invoiceNote: "Invoice note", refundPolicyId: "Refund policy",
+  privacyPolicyId: "Privacy policy", shippingPolicyId: "Shipping policy", termsPolicyId: "Terms of service",
+};
+
 /** What a catalog or content event was about: the product, page, post, banner or image, and for prices the old and new amounts. */
 function RecordDetail({ entry }: { entry: Entry }) {
   if (entry.action.startsWith("CUSTOMER_")) return <CustomerDetail entry={entry} />;
@@ -272,6 +282,15 @@ function RecordDetail({ entry }: { entry: Entry }) {
   if (entry.action === "WEBSITE_SETTINGS_CHANGED") {
     const [from, to] = (entry.metadata?.changed as { googleAnalyticsId?: (string | null)[] } | undefined)?.googleAnalyticsId ?? [];
     return <p className="mt-1 max-w-[320px] break-words text-note text-muted">Google Analytics: {from ?? "off"} → {to ?? "off"}</p>;
+  }
+  if (entry.action === "PAYMENT_SETTINGS_CHANGED") {
+    const [, to] = ((entry.metadata?.changed ?? {}) as { methods?: [string[], string[]] }).methods ?? [];
+    return <p className="mt-1 max-w-[320px] break-words text-note text-muted">Methods: {to?.length ? to.map((m) => m.split(": ")[0]).join(", ") : "none"}</p>;
+  }
+  if (entry.action === "STORE_SETTINGS_CHANGED") {
+    const fields = Object.keys((entry.metadata?.changed ?? {}) as Record<string, unknown>);
+    if (!fields.length) return null;
+    return <p className="mt-1 max-w-[320px] break-words text-note text-muted">{[...new Set(fields.map((f) => STORE_FIELD_LABELS[f] ?? f))].join(", ")}</p>;
   }
   if (entry.action === "SHIPPING_SETTINGS_CHANGED") {
     const changed = (entry.metadata?.changed ?? {}) as { rates?: [string[], string[]]; carriers?: [string[], string[]] };

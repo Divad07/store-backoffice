@@ -54,8 +54,9 @@ export interface Labels { vendors: string[]; tags: { tag: string; count: number 
 export const imageUrl = (id: string) => `/api/catalog/images/${id}`;
 
 /** A price with the currency's own number of decimals: $12.50, ¥1,200. */
-export function formatPrice(value: string | null, currency: string) {
-  return value === null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(value));
+/** `locale` is for what customers see, such as printed papers (Settings → Languages); the back office itself writes money as en-US. */
+export function formatPrice(value: string | null, currency: string, locale = "en-US") {
+  return value === null ? "—" : new Intl.NumberFormat(locale, { style: "currency", currency }).format(Number(value));
 }
 
 /** The sign in front of an amount: $, £, or CHF when a currency has none. */

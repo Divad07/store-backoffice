@@ -26,8 +26,9 @@ export function toLocal(iso: string | null) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-export function formatDate(value: string | Date) {
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(value));
+/** `locale` is for what customers see, such as printed papers (Settings → Languages); the back office itself writes dates as en-GB. */
+export function formatDate(value: string | Date, locale = "en-GB") {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(value));
 }
 
 /** "Today at 9:41 am", "Yesterday at …", a weekday within the week, then "12 Dec at …" (with the year if it isn't this one). */

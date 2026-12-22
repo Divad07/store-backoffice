@@ -23,6 +23,29 @@ export interface PrintStore {
   shipsFrom: string | null;
   /** The tax registration number, e.g. an EIN or a state sales tax permit number. */
   taxId: string | null;
+  /** How dates and money are written on paper, e.g. "en-US" (Settings → Languages). */
+  locale: string;
+  /** At the bottom of invoices and packing slips (Settings → Checkout). */
+  note: string | null;
+  websiteUrl: string | null;
+  /** How to pay, for invoices of unpaid orders (Settings → Payments). */
+  paymentInstructions: { name: string; instructions: string }[];
+  /** Live policies on the store's website (Settings → Policies). */
+  policies: { label: string; url: string }[];
+}
+
+/** The store's note and its policies, at the bottom of a sheet. */
+export function SheetFooter({ store, policies = false }: { store: PrintStore; policies?: boolean }) {
+  const links = policies ? store.policies : [];
+  if (!store.note && !links.length) return null;
+  return (
+    <footer className="mt-8 space-y-2 border-t border-line pt-4 text-center text-muted">
+      {store.note && <p className="whitespace-pre-line">{store.note}</p>}
+      {links.length > 0 && (
+        <p>{links.map((p, i) => <span key={p.url}>{i > 0 && " · "}{p.label}: <span className="text-ink">{p.url.replace(/^https?:\/\//, "")}</span></span>)}</p>
+      )}
+    </footer>
+  );
 }
 
 /**

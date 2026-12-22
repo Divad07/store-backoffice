@@ -47,7 +47,8 @@ export function orderSchema(digits: number) {
   return z
     .object({
       customerId: z.string().nullish(),
-      channel: channelSchema.default("ONLINE_STORE"),
+      /** Left out = the store's default channel (Settings → Checkout). */
+      channel: channelSchema.optional(),
       ...contactFields,
       /** Null = picked up, nothing to send. */
       shippingAddress: z.object(addressFields).nullable(),
@@ -76,6 +77,15 @@ export function orderSchema(digits: number) {
     .refine((o) => o.email || o.phone, { message: "Enter an email address or a phone number", path: ["email"] });
 }
 export type OrderInput = z.output<ReturnType<typeof orderSchema>>;
+
+/** Settings → Checkout: the store can ask for an email address or a phone number on every order, besides one of the two. */
+export function requireContact(o: { email?: string | null; phone?: string | null }, store: Pick<StoreSettings, "requireEmail" | "requirePhone">) {
+  const issues = [
+    ...(store.requireEmail && !o.email ? [{ path: ["email"], message: "Enter an email address. The store asks for one on every order." }] : []),
+    ...(store.requirePhone && !o.phone ? [{ path: ["phone"], message: "Enter a phone number. The store asks for one on every order." }] : []),
+  ];
+  if (issues.length) throw new BadRequestException({ code: "VALIDATION_ERROR", message: issues.map((i) => `${i.path[0]}: ${i.message}`).join("; "), issues });
+}
 
 /** Every action says which version of the order the person was looking at. */
 const version = { updatedAt: z.iso.datetime() };
@@ -247,7 +257,7 @@ function totalOf(subtotal: Prisma.Decimal, shippingCost: Prisma.Decimal, discoun
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
 
 /** Place an order: prices come from the catalog and the stock is taken, all or nothing. */
-export async function createOrder(tx: Prisma.TransactionClient, input: OrderInput, { currency, taxName, taxRate }: Pick<StoreSettings, "currency" | "taxName" | "taxRate">, updatedById: string): Promise<string> {
+export async function createOrder(tx: Prisma.TransactionClient, input: OrderInput, { currency, taxName, taxRate, defaultChannel }: Pick<StoreSettings, "currency" | "taxName" | "taxRate" | "defaultChannel">, updatedById: string): Promise<string> {
   const ids = input.items.map((i) => i.variantId);
   const found = await tx.productVariant.findMany({ where: { id: { in: ids } }, select: { productId: true } });
   await lockProducts(tx, found.map((v) => v.productId));
@@ -289,7 +299,7 @@ export async function createOrder(tx: Prisma.TransactionClient, input: OrderInpu
   const order = await tx.order.create({
     data: {
       customerId: customer?.id ?? null,
-      channel: input.channel,
+      channel: input.channel ?? defaultChannel,
       customerName: input.name,
       email: input.email,
       phone: input.phone,

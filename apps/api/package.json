@@ -20,6 +20,8 @@
     "test:e2e:orders": "node scripts/e2e-orders.mjs",
     "test:e2e:reports": "node scripts/e2e-reports.mjs",
     "test:e2e:analytics": "node scripts/e2e-analytics.mjs",
+    "test:e2e:cohorts": "node scripts/e2e-cohorts.mjs",
+    "test:e2e:channels": "node scripts/e2e-channels.mjs",
     "test:e2e:support": "node scripts/e2e-support.mjs",
     "test:e2e:inventory": "node scripts/e2e-inventory.mjs",
     "test:e2e:emails": "node scripts/e2e-emails.mjs",
@@ -27,6 +29,7 @@
     "test:e2e:discounts": "node scripts/e2e-discounts.mjs",
     "test:e2e:campaigns": "node scripts/e2e-campaigns.mjs",
     "test:e2e:shipping": "node scripts/e2e-shipping.mjs",
+    "test:e2e:settings": "node scripts/e2e-settings.mjs",
     "test:e2e:returns": "node scripts/e2e-returns.mjs"
   },
   "dependencies": {

@@ -4,7 +4,7 @@ import { formatPrice } from "@/lib/catalog";
 import type { Address } from "@/lib/customers";
 import type { Payment } from "@/lib/orders";
 import { formatDate } from "@/lib/utils";
-import { A4_SHEET, addressLines, Lines, PrintToolbar, storeLines, usePrintData, type PrintStore } from "../print-kit";
+import { A4_SHEET, addressLines, Lines, PrintToolbar, SheetFooter, storeLines, usePrintData, type PrintStore } from "../print-kit";
 
 interface Invoice {
   id: string;
@@ -53,7 +53,8 @@ export function Invoices() {
       <PrintToolbar>{data.orders.length} {data.orders.length === 1 ? "invoice" : "invoices"}</PrintToolbar>
       <div className="bg-canvas py-6 print:bg-white print:py-0">
         {data.orders.map((o) => {
-          const money = (v: string) => formatPrice(v, o.currency);
+          const money = (v: string) => formatPrice(v, o.currency, store.locale);
+          const date = (v: string) => formatDate(v, store.locale);
           const stamp = STAMP[o.cancelled ? "cancelled" : o.payment];
           const due = !o.cancelled && o.payment === "pending";
           const head = "mb-1 text-xs font-semibold uppercase tracking-wide text-muted";
@@ -75,7 +76,7 @@ export function Invoices() {
                   <p className="text-2xl font-bold tracking-tight">Invoice</p>
                   <dl className="mt-1 grid grid-cols-[auto_auto] justify-end gap-x-3 text-muted">
                     <dt>Invoice no.</dt><dd className="font-semibold text-ink">#{o.number}</dd>
-                    <dt>Date</dt><dd className="text-ink">{formatDate(o.createdAt)}</dd>
+                    <dt>Date</dt><dd className="text-ink">{date(o.createdAt)}</dd>
                     <dt>Channel</dt><dd className="text-ink">{o.channel}</dd>
                   </dl>
                   <p className={`mt-3 inline-block rounded-sm border-2 px-2 py-0.5 text-xs font-bold uppercase tracking-widest ${stamp.className}`}>{stamp.label}</p>
@@ -96,7 +97,7 @@ export function Invoices() {
                   <Lines
                     lines={
                       o.paidAt
-                        ? [`Paid ${formatDate(o.paidAt)}`, ...(o.paymentMethod ? [o.paymentMethod] : [])]
+                        ? [`Paid ${date(o.paidAt)}`, ...(o.paymentMethod ? [o.paymentMethod] : [])]
                         : [o.cancelled ? "Not paid; order cancelled" : "Not paid yet"]
                     }
                   />
@@ -137,13 +138,29 @@ export function Invoices() {
                 {o.tax && <p className="pb-1 text-right text-muted">Includes {o.tax.name} {o.tax.rate}%: {money(o.tax.amount)}</p>}
                 {o.paidAt && row("Paid", money(o.total))}
                 {o.refunds.map((r, n) => (
-                  <div key={n}>{row(`Refunded ${formatDate(r.createdAt)}`, `−${money(r.amount)}`, r.reason)}</div>
+                  <div key={n}>{row(`Refunded ${date(r.createdAt)}`, `−${money(r.amount)}`, r.reason)}</div>
                 ))}
                 {o.refunds.length > 0 && row("Net paid", money(String(Number(o.total) - Number(o.refundedTotal))), null, true)}
                 {due && row("Amount due", money(o.total), null, true)}
               </dl>
 
+              {due && store.paymentInstructions.length > 0 && (
+                <section className="mt-8 break-inside-avoid rounded-sm border border-line p-4" aria-label="How to pay">
+                  <h2 className={head}>How to pay</h2>
+                  <div className="mt-2 grid grid-cols-2 gap-x-8 gap-y-3">
+                    {store.paymentInstructions.map((m) => (
+                      <div key={m.name}>
+                        <p className="font-semibold">{m.name}</p>
+                        <p className="whitespace-pre-line text-ink-soft">{m.instructions}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-muted">Please mention invoice #{o.number} with your payment.</p>
+                </section>
+              )}
+
               <p className="mt-12 text-center text-muted">Thank you for shopping with {store.name}.</p>
+              <SheetFooter store={store} policies />
             </article>
           );
         })}

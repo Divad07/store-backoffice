@@ -65,6 +65,8 @@ export const ORIGINALS = {
             <td style="padding:20px 4px;font-size:13px;color:#5a6672;">
               {{#store_email}}Questions? Write to <a href="mailto:{{store_email}}" style="color:#1d6b57;">{{store_email}}</a>.<br>{{/store_email}}
               {{store_name}}{{#store_address}}, {{store_address}}{{/store_address}}
+              {{#store_url}}<br><a href="{{store_url}}" style="color:#1d6b57;">{{store_url}}</a>{{/store_url}}
+              {{#policy_links}}<br>{{policy_links}}{{/policy_links}}
             </td>
           </tr>
 
@@ -78,7 +80,15 @@ export const ORIGINALS = {
   },
   order_placed: {
     subject: "We received your order #{{order_number}}",
-    html: body(heading("Thank you for your order"), HELLO, p("We received order <strong>#{{order_number}}</strong> on {{order_date}}. Here is what you ordered:"), "{{order_items}}", TOTALS, ADDRESS),
+    html: body(
+      heading("Thank you for your order"),
+      HELLO,
+      p("We received order <strong>#{{order_number}}</strong> on {{order_date}}. Here is what you ordered:"),
+      "{{order_items}}",
+      TOTALS,
+      ADDRESS,
+      `{{#payment_instructions}}\n<p style="margin:0 0 4px;font-weight:bold;">How to pay</p>\n{{payment_instructions}}\n{{/payment_instructions}}`,
+    ),
   },
   order_paid: {
     subject: "Payment received for order #{{order_number}}",

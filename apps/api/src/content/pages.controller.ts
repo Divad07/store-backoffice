@@ -7,6 +7,7 @@ import { parse } from "../common/zod.js";
 import { prisma } from "../prisma/prisma.js";
 import { changedConflict, freeSlug, fromDbStatus, imageIds, pageSchema, rethrowSlug, slugConflict, toDbStatus, versionSchema } from "./content.js";
 import { requireMedia } from "./media-library.js";
+import { forgetStoreSettings } from "../store/store-settings.js";
 
 const toDetail = (p: Page) => ({
   id: p.id,
@@ -70,6 +71,8 @@ export class PagesController {
       })
       .catch(rethrowSlug(slug, "another page"));
     if (!count) throw changedConflict(current.title);
+    // It may be one of the store's policies, whose title, address and status go in emails.
+    forgetStoreSettings();
     await audit({ action: "PAGE_UPDATED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { name: input.title, status: input.status } });
     return toDetail(await this.find(id));
   }
@@ -80,6 +83,7 @@ export class PagesController {
   async remove(@Param("id") id: string, @CurrentStaff() me: StaffContext, @Req() req: Request) {
     const page = await this.find(id);
     await prisma.page.deleteMany({ where: { id } });
+    forgetStoreSettings();
     await audit({ action: "PAGE_DELETED", actorId: me.user.id, ...clientInfo(req.headers), targetId: id, metadata: { name: page.title } });
   }
 

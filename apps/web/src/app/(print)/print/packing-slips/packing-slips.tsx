@@ -2,7 +2,7 @@
 
 import type { Address } from "@/lib/customers";
 import { formatDate } from "@/lib/utils";
-import { A4_SHEET, addressLines, Lines, PrintToolbar, storeLines, usePrintData, type PrintStore } from "../print-kit";
+import { A4_SHEET, addressLines, Lines, PrintToolbar, SheetFooter, storeLines, usePrintData, type PrintStore } from "../print-kit";
 
 interface Slips {
   store: PrintStore;
@@ -45,7 +45,7 @@ export function PackingSlips() {
                 </div>
                 <div className="text-right">
                   <p className="text-lg font-bold">Order #{o.number}</p>
-                  <p className="text-muted">{formatDate(o.createdAt)} · {o.channel}</p>
+                  <p className="text-muted">{formatDate(o.createdAt, store.locale)} · {o.channel}</p>
                 </div>
               </header>
 
@@ -89,6 +89,7 @@ export function PackingSlips() {
               </table>
 
               <p className="mt-10 text-center text-muted">Thank you for shopping with {store.name}.</p>
+              <SheetFooter store={store} />
             </article>
           );
         })}

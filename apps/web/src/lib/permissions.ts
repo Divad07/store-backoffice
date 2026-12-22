@@ -105,9 +105,11 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "System",
     items: [
-      { key: "reports", label: "Reports", href: "/reports", icon: ReportsIcon, summary: "Sales by day and product first; customer cohorts and channel reports follow, all exportable to CSV.", phase: "MVP: basic sales", children: [
+      { key: "reports", label: "Reports", href: "/reports", icon: ReportsIcon, summary: "Sales by day and product, trends by month, customer cohorts and sales channels, all exportable to CSV.", phase: "MVP", children: [
         { label: "Sales reports", href: "/reports" },
         { label: "Business analytics", href: "/reports/analytics" },
+        { label: "Customer cohorts", href: "/reports/cohorts" },
+        { label: "Sales channels", href: "/reports/channels" },
         { label: "Google Analytics", href: "/reports/google-analytics" },
       ] },
       { key: "settings", label: "Settings", href: "/settings", icon: SettingsIcon, summary: "", phase: "MVP", ownMenu: true, children: [

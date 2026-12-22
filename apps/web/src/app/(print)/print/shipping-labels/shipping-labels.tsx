@@ -84,7 +84,7 @@ export function ShippingLabels() {
 
               <section className="grid grid-cols-2 gap-x-3 gap-y-1 border-b-2 border-black py-2">
                 <Fact label="Order" value={`#${o.number}`} />
-                <Fact label="Date" value={formatDate(o.createdAt)} />
+                <Fact label="Date" value={formatDate(o.createdAt, store.locale)} />
                 <Fact label="Carrier" value={o.carrier ?? o.shippingMethod ?? "—"} />
                 <Fact label="Items" value={String(o.units)} />
               </section>

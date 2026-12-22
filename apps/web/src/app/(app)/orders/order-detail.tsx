@@ -265,6 +265,11 @@ function ActionDialog({ action, order, busy, problem, onRun, onClose }: { action
   useEffect(() => {
     if (action === "shipped") api<ShippingOptions>("/shipping/options").then((o) => setCarriers(o.carriers)).catch(() => setCarriers([]));
   }, [action]);
+  // The payment methods from Settings → Payments, offered the same way.
+  const [methods, setMethods] = useState<string[]>([]);
+  useEffect(() => {
+    if (action === "paid") api<{ paymentMethods: string[] }>("/store-settings/order-options").then((o) => setMethods(o.paymentMethods)).catch(() => setMethods([]));
+  }, [action]);
   const input = (f: keyof typeof text, maxLength: number) => ({ id: f, value: text[f], maxLength, autoComplete: "off", onChange: (e: React.ChangeEvent<HTMLInputElement>) => setText({ ...text, [f]: e.target.value }) });
 
   const views: Partial<Record<Action, { title: string; button: string; body: object; fields: React.ReactNode }>> = {
@@ -273,9 +278,9 @@ function ActionDialog({ action, order, busy, problem, onRun, onClose }: { action
       button: "Mark as paid",
       body: { method: text.method },
       fields: (
-        <Field label="Payment method" htmlFor="method" optional hint="For example cash or bank transfer.">
+        <Field label="Payment method" htmlFor="method" optional hint={methods.length ? `For example ${methods.slice(0, 2).join(" or ").toLowerCase()}. You can type another.` : "For example cash or bank transfer."}>
           <Input {...input("method", 60)} list="payment-methods" />
-          <datalist id="payment-methods">{["Cash", "Cash on delivery", "Bank transfer", "Card"].map((m) => <option key={m} value={m} />)}</datalist>
+          <datalist id="payment-methods">{methods.map((m) => <option key={m} value={m} />)}</datalist>
         </Field>
       ),
     },

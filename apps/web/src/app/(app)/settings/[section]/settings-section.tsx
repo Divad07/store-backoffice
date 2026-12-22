@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { ModulePlaceholder } from "@/components/module-placeholder";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
@@ -11,13 +10,10 @@ import { SECTIONS } from "./sections";
 
 export function SettingsSection({ section }: { section: string }) {
   const { me } = useSession();
-  // Known only in the browser.
-  const [host, setHost] = useState("");
-  useEffect(() => setHost(window.location.host), []);
   if (me.permissions.settings !== "edit") return <ModulePlaceholder moduleKey="settings" />;
 
   const { title, heading, text, rows, link } = SECTIONS[section]!;
-  const shown = section === "domains" ? [["Back office", host] as const, ...rows] : rows;
+  const shown = rows;
   return (
     <>
       <PageHeader title={title} />

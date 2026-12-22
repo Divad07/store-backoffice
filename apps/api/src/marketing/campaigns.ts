@@ -4,7 +4,7 @@ import { Prisma, type Campaign } from "@prisma/client";
 import { z } from "zod";
 import { config } from "../config.js";
 import { prisma } from "../prisma/prisma.js";
-import { getStoreSettings, type StoreSettings } from "../store/store-settings.js";
+import { getStoreSettings, type StoreContext } from "../store/store-settings.js";
 import { CAMPAIGN, escapeHtml, layoutHtml, render, storeValues, withImages, type TemplateText } from "./templates.js";
 
 // ---------- Who gets it ----------
@@ -57,7 +57,7 @@ export const unsubscribeHeaders = (token: string) => ({
 });
 
 /** Library images are still media:<id>. The unsubscribe line is always there, whatever the text and the layout say. */
-function renderCampaign(text: TemplateText, layout: string, store: StoreSettings, customerName: string, token: string, onRemoved?: (what: string) => void) {
+function renderCampaign(text: TemplateText, layout: string, store: StoreContext, customerName: string, token: string, onRemoved?: (what: string) => void) {
   const footer = `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e7ebef;font-size:13px;color:#5a6672;">You get this email because you agreed to receive news from ${escapeHtml(store.name)}. <a href="${unsubscribePage(token)}" style="color:#5a6672;">Unsubscribe</a></p>`;
   return render(CAMPAIGN, text, layout, { ...storeValues(store), customer_name: customerName }, onRemoved, footer);
 }

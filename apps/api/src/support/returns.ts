@@ -18,7 +18,7 @@ import { queueOrderEmails, sampleValues } from "../marketing/order-emails.js";
 import { escapeHtml, type ReturnStep, type Values } from "../marketing/templates.js";
 import { digitsOf, findOrder, money, refund, type FullOrder } from "../orders/orders.js";
 import { prisma } from "../prisma/prisma.js";
-import { getStoreSettings, type StoreSettings } from "../store/store-settings.js";
+import { getStoreSettings, type StoreContext } from "../store/store-settings.js";
 
 /** What people call it: RMA-1001. */
 export const returnName = (number: number) => `RMA-${number}`;
@@ -401,7 +401,7 @@ export async function runStep<T>(id: string, input: T, step: Step<T>, staffId: s
     if (!result?.email) return false;
     const after = await findReturn(tx, id);
     const order = await findOrder(tx, after.orderId);
-    await queueOrderEmails(tx, result.email, order, store, returnValues(after, result.refundAmount));
+    await queueOrderEmails(tx, result.email, order, store, returnValues(after, store.locale, result.refundAmount));
     return true;
   });
   if (emailed) kickQueue();
@@ -422,8 +422,8 @@ interface EmailParts {
 }
 
 /** The values a return adds to the order's. `refundAmount` is the refund this step recorded, if any. */
-function emailValues(r: EmailParts, refundAmount?: Prisma.Decimal): Values {
-  const format = new Intl.NumberFormat("en-US", { style: "currency", currency: r.currency });
+function emailValues(r: EmailParts, locale: string, refundAmount?: Prisma.Decimal): Values {
+  const format = new Intl.NumberFormat(locale, { style: "currency", currency: r.currency });
   const cell = "padding:10px 0;border-bottom:1px solid #e7ebef;";
   const rows = r.items.map((i) => {
     const name = [i.title, i.optionValues.join(" / ")].filter(Boolean).join(", ");
@@ -442,20 +442,22 @@ function emailValues(r: EmailParts, refundAmount?: Prisma.Decimal): Values {
   };
 }
 
-const returnValues = (r: FullReturn, refundAmount?: Prisma.Decimal) =>
+const returnValues = (r: FullReturn, locale: string, refundAmount?: Prisma.Decimal) =>
   emailValues(
     { ...r, currency: r.order.currency, items: r.items.filter((i) => unitsOf(i) > 0).map((i) => ({ title: i.orderItem.title, optionValues: i.orderItem.optionValues, units: unitsOf(i) })) },
+    locale,
     refundAmount,
   );
 
 /** A made-up return of the made-up order, for previews and test emails. */
-export const sampleReturnValues = (store: StoreSettings): Values => ({
+export const sampleReturnValues = (store: StoreContext): Values => ({
   ...sampleValues(store),
   ...emailValues(
     {
       number: 1001, currency: store.currency, decisionNote: "Please use the prepaid USPS label attached to this email.", carrier: "USPS", trackingNumber: "9400 1000 0000 0000 0000 00",
       resolution: "REFUND", resolutionNote: null, items: [{ title: "Canvas tote", optionValues: ["Natural"], units: 1 }],
     },
+    store.locale,
     new Prisma.Decimal(25),
   ),
 });

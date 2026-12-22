@@ -19,7 +19,7 @@ import { notifyNewOrder } from "../store/staff-notifications.js";
 import { getStoreSettings } from "../store/store-settings.js";
 import {
   cancel, CHANNELS, contactSchema, createOrder, editOrder, editSchema, hold, holdSchema, release, orderNoteSchema, setContact, setNote, MAX_ORDER_TAGS, tagsSchema, usedOrderTags, digitsOf, findOrder, markDelivered, markPaid, markReturned, markShipped, orderSchema, ordersOf, paidSchema, picturesOf, refund, refundSchema,
-  rethrowCustomer, returnedSchema, rfmGroup, shippedSchema, summarySelect, toDetail, toNote, toSummary, versionSchema, type FullOrder,
+  requireContact, rethrowCustomer, returnedSchema, rfmGroup, shippedSchema, summarySelect, toDetail, toNote, toSummary, versionSchema, type FullOrder,
 } from "./orders.js";
 
 const listSchema = z.object({
@@ -89,6 +89,15 @@ async function printStore() {
     shipsFrom: store.shipsFrom,
     /** The tax registration number; invoices print it. */
     taxId: store.taxId,
+    /** How dates and money are written on paper (Settings → Languages). */
+    locale: store.locale,
+    /** At the bottom of invoices and packing slips (Settings → Checkout). */
+    note: store.invoiceNote,
+    websiteUrl: store.websiteUrl,
+    /** Unpaid invoices say how to pay (Settings → Payments). */
+    paymentInstructions: store.paymentMethods.filter((m) => m.instructions).map((m) => ({ name: m.name, instructions: m.instructions! })),
+    /** Only those customers can open: live, on the store's website (Settings → Policies). */
+    policies: store.policies.flatMap((p) => (p.url ? [{ label: p.label, url: p.url }] : [])),
   };
 }
 
@@ -411,6 +420,7 @@ export class OrdersController {
     const store = await getStoreSettings();
     const { currency } = store;
     const input = parse(orderSchema(digitsOf(currency)), body);
+    requireContact(input, store);
     const id = await prisma
       .$transaction(async (tx) => {
         const orderId = await createOrder(tx, input, store, me.user.id);
@@ -508,8 +518,9 @@ export class OrdersController {
   /** Who the order is for and where it goes. */
   @Put(":id/contact")
   @RequirePermission("orders", "edit")
-  setContact(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
+  async setContact(@Param("id") id: string, @Body() body: unknown, @CurrentStaff() me: StaffContext, @Req() req: Request) {
     const input = parse(contactSchema, body);
+    requireContact(input, await getStoreSettings());
     return this.step(id, me, req, "ORDER_CONTACT_CHANGED", (tx, order) => setContact(tx, order, input, me.user.id));
   }
 

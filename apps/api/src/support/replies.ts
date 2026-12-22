@@ -9,7 +9,7 @@ import { ORIGINALS } from "../marketing/defaults.js";
 import { kickQueue } from "../marketing/emails.js";
 import { escapeHtml, layoutHtml, publishedText, render, storeValues, SUPPORT_REPLY, withImages, type Values } from "../marketing/templates.js";
 import { prisma } from "../prisma/prisma.js";
-import { getStoreSettings, type StoreSettings } from "../store/store-settings.js";
+import { getStoreSettings, type StoreContext } from "../store/store-settings.js";
 import { findTicket, ticketName, type FullTicket } from "./tickets.js";
 
 const text = z.string("Enter a message").trim().min(1, "Enter a message").max(5000, "Use 5,000 characters or fewer");
@@ -49,7 +49,7 @@ export function replyHtml(reply: string): string {
 }
 
 interface ReplyParts { customerName: string; number: number; subject: string; staffName: string; reply: string }
-const replyValues = (r: ReplyParts, store: StoreSettings): Values => ({
+const replyValues = (r: ReplyParts, store: StoreContext): Values => ({
   ...storeValues(store),
   reply: replyHtml(r.reply),
   customer_name: r.customerName,
@@ -59,7 +59,7 @@ const replyValues = (r: ReplyParts, store: StoreSettings): Values => ({
 });
 
 /** A made-up reply, for the template's preview and test emails. */
-export const sampleReplyValues = (store: StoreSettings): Values =>
+export const sampleReplyValues = (store: StoreContext): Values =>
   replyValues(
     {
       customerName: "Ana Reyes",
@@ -71,7 +71,7 @@ export const sampleReplyValues = (store: StoreSettings): Values =>
     store,
   );
 
-async function makeEmail(tx: Prisma.TransactionClient, parts: ReplyParts, store: StoreSettings) {
+async function makeEmail(tx: Prisma.TransactionClient, parts: ReplyParts, store: StoreContext) {
   const template = (await publishedText(tx, SUPPORT_REPLY)) ?? ORIGINALS.support_reply;
   try {
     const email = render(SUPPORT_REPLY, template, await layoutHtml(tx), replyValues(parts, store));

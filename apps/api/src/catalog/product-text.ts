@@ -180,3 +180,14 @@ function sample({ title, facts }: Input): ProductText {
     sample: true,
   };
 }
+
+/**
+ * Settings → Billing: one tiny question, to show the key and the model work. Not counted in AI_DAILY_LIMIT, which is about texts staff
+ * use; the screen lets the same person try only every so often. Throws the same errors as a product text.
+ */
+export async function pingAi(): Promise<void> {
+  if (!client) throw unavailable("No GEMINI_API_KEY is set, so the AI isn't connected.");
+  const reply = z.object({ ok: z.boolean() });
+  const res = await send(client, { system: "You check that a connection works.", contents: 'Answer {"ok": true}.', schema: reply, usable: () => true, refused: "The AI refused a test question." });
+  if (!read(reply, res.text)?.ok) throw unavailable("The AI answered, but not as expected. Try again.");
+}

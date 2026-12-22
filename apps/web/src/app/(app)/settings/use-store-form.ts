@@ -23,12 +23,36 @@ export interface StoreSettings {
   taxName: string | null;
   taxRate: string | null;
   taxId: string | null;
+  websiteUrl: string | null;
+  /** E.g. "en-US": how dates and money look in what customers get. */
+  locale: string;
+  requireEmail: boolean;
+  requirePhone: boolean;
+  /** Upper case, as the API keeps it, e.g. "ONLINE_STORE". */
+  defaultChannel: string;
+  invoiceNote: string | null;
+  refundPolicyId: string | null;
+  privacyPolicyId: string | null;
+  shippingPolicyId: string | null;
+  termsPolicyId: string | null;
   updatedAt: string;
 }
-type Form = Record<Exclude<keyof StoreSettings, "updatedAt">, string>;
-const FIELDS: (keyof Form)[] = ["name", "legalName", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate", "taxId"];
+type Field = Exclude<keyof StoreSettings, "updatedAt">;
+const SWITCHES = ["requireEmail", "requirePhone"] as const;
+type Switch = (typeof SWITCHES)[number];
+type TextField = Exclude<Field, Switch>;
+type Form = Record<TextField, string> & Record<Switch, boolean>;
+const TEXT_FIELDS: TextField[] = [
+  "name", "legalName", "contactEmail", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "currency", "timezone", "shipsFrom", "taxName", "taxRate", "taxId",
+  "websiteUrl", "locale", "defaultChannel", "invoiceNote", "refundPolicyId", "privacyPolicyId", "shippingPolicyId", "termsPolicyId",
+];
+/** Never sent empty: they always have a value. */
+const REQUIRED: TextField[] = ["name", "locale", "defaultChannel", "currency", "timezone"];
 
-const toForm = (s: StoreSettings): Form => Object.fromEntries(FIELDS.map((f) => [f, s[f] ?? ""])) as Form;
+const toForm = (s: StoreSettings): Form => ({
+  ...(Object.fromEntries(TEXT_FIELDS.map((f) => [f, s[f] ?? ""])) as Record<TextField, string>),
+  ...(Object.fromEntries(SWITCHES.map((f) => [f, s[f]])) as Record<Switch, boolean>),
+});
 
 /** The store's settings as a form. Several screens each show some of the fields; saving always sends them all. */
 export function useStoreForm(what: string) {
@@ -47,11 +71,13 @@ export function useStoreForm(what: string) {
       .catch((e: Error) => setError(e.message));
   }, [allowed]);
 
-  const dirty = saved && form ? FIELDS.some((f) => (saved[f] ?? "") !== form[f]) : false;
+  const dirty = saved && form ? TEXT_FIELDS.some((f) => (saved[f] ?? "") !== form[f]) || SWITCHES.some((f) => saved[f] !== form[f]) : false;
   useUnsavedWarning(dirty);
 
-  const set = (f: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (f: TextField) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((cur) => (cur ? { ...cur, [f]: e.target.value } : cur));
+  /** For fields that aren't a text box, such as a switch or a choice made in a list. */
+  const setValue = <F extends keyof Form>(f: F, value: Form[F]) => setForm((cur) => (cur ? { ...cur, [f]: value } : cur));
 
   function discard() {
     if (saved) setForm(toForm(saved));
@@ -65,7 +91,10 @@ export function useStoreForm(what: string) {
     setBusy(true);
     setError(null);
     try {
-      const body = Object.fromEntries(FIELDS.map((f) => [f, form[f].trim() === "" && f !== "name" ? null : form[f]]));
+      const body = {
+        ...Object.fromEntries(TEXT_FIELDS.map((f) => [f, form[f].trim() === "" && !REQUIRED.includes(f) ? null : form[f]])),
+        ...Object.fromEntries(SWITCHES.map((f) => [f, form[f]])),
+      };
       const res = await api<{ settings: StoreSettings; changed: string[] }>("/store-settings", { method: "PUT", json: body });
       setSaved(res.settings);
       setForm(toForm(res.settings));
@@ -80,5 +109,5 @@ export function useStoreForm(what: string) {
     }
   }
 
-  return { allowed, saved, form, error, busy, dirty, set, save, discard };
+  return { allowed, saved, form, error, busy, dirty, set, setValue, save, discard };
 }
