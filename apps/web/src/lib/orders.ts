@@ -90,7 +90,14 @@ export interface Order extends OrderSummary {
   items: { id: string; productId: string | null; imageId: string | null; title: string; sku: string; optionValues: string[]; unitPrice: string; quantity: number; lineTotal: string }[];
   refunds: { id: string; amount: string; reason: string | null; by: string | null; createdAt: string }[];
   notes: Note[];
+  /** Its returns (RMA), oldest first. */
+  returns: ReturnLink[];
 }
+
+/** A return as other records show it. */
+export interface ReturnLink { id: string; number: number; status: ReturnStatus }
+/** Where a return stands. Kept here so orders and tickets can show it without the whole of returns. */
+export type ReturnStatus = "requested" | "approved" | "received" | "closed" | "rejected" | "cancelled";
 
 /** A variant that can be added to an order. */
 export interface OrderProduct { variantId: string; title: string; optionValues: string[]; sku: string; price: string; stock: number }

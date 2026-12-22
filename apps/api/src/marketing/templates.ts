@@ -15,13 +15,17 @@ import { originalOf, ORIGINALS } from "./defaults.js";
 /** The order steps that can send an email. Several templates can use the same one. */
 export const ORDER_STEPS = ["order_placed", "order_paid", "order_shipped", "order_delivered", "order_returned", "order_refunded", "order_cancelled"] as const;
 export type OrderStep = (typeof ORDER_STEPS)[number];
+/** The steps of a return (RMA) that can send an email. They have the order fields too. */
+export const RETURN_STEPS = ["return_approved", "return_rejected", "return_received", "return_closed"] as const;
+export type ReturnStep = (typeof RETURN_STEPS)[number];
+export const isReturnStep = (kind: string): kind is ReturnStep => (RETURN_STEPS as readonly string[]).includes(kind);
 /** Sent by staff, from the order page. */
 export const MANUAL = "manual";
 /** Emails to affiliates, not customers. */
 export const AFFILIATE_STEPS = ["affiliate_welcome", "affiliate_sale", "affiliate_payout"] as const;
 export type AffiliateStep = (typeof AFFILIATE_STEPS)[number];
 export const isAffiliateStep = (kind: string): kind is AffiliateStep => (AFFILIATE_STEPS as readonly string[]).includes(kind);
-export const TRIGGERS = [...ORDER_STEPS, MANUAL, ...AFFILIATE_STEPS] as const;
+export const TRIGGERS = [...ORDER_STEPS, ...RETURN_STEPS, MANUAL, ...AFFILIATE_STEPS] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 /** The frame around every email: both its key and its trigger. */
 export const LAYOUT = "layout";
@@ -72,11 +76,21 @@ const AFFILIATE_FIELDS: Field[] = [
 ];
 const SHIPPING_FIELDS: Field[] = [{ key: "carrier", label: "Carrier" }, { key: "tracking_number", label: "Tracking number" }];
 const REFUNDED: Field = { key: "refunded_total", label: "Refunded in all" };
+const RETURN_FIELDS: Field[] = [
+  { key: "return_number", label: "Return number" },
+  { key: "return_items", label: "Returned products table", html: true },
+];
+/** What staff wrote to the customer when they decided. */
+const RETURN_NOTE: Field = { key: "return_note", label: "Message from staff" };
 const EXTRA_FIELDS: Partial<Record<Kind, Field[]>> = {
   order_shipped: SHIPPING_FIELDS,
   order_delivered: SHIPPING_FIELDS,
   order_returned: SHIPPING_FIELDS,
   order_refunded: [{ key: "refund_amount", label: "Refunded now" }, REFUNDED],
+  return_approved: [...RETURN_FIELDS, RETURN_NOTE, { key: "return_carrier", label: "Return carrier" }, { key: "return_tracking", label: "Return tracking number" }],
+  return_rejected: [...RETURN_FIELDS, RETURN_NOTE],
+  return_received: RETURN_FIELDS,
+  return_closed: [...RETURN_FIELDS, { key: "resolution", label: "What we did" }, { key: "resolution_note", label: "Details of what we did" }, { key: "refund_amount", label: "Refunded now" }, REFUNDED],
   // Staff choose the moment, so some can still be empty.
   manual: [...SHIPPING_FIELDS, REFUNDED],
   affiliate_sale: [{ key: "order_number", label: "Order number" }, { key: "commission", label: "Commission" }],

@@ -69,9 +69,10 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "CRM",
     items: [
       { key: "customers", label: "Customers", href: "/customers", icon: CustomersIcon, summary: "Customer profiles with order history, lifetime value, addresses, tags, internal notes, and GDPR export and delete.", phase: "MVP" },
-      { key: "support", label: "Support", href: "/support", icon: SupportIcon, summary: "What customers ask, as tickets that stay open until they are sorted out, with an inbox to reply from and canned replies; returns (RMA) follow.", phase: "MVP: tickets and inbox, returns in phase 2", children: [
+      { key: "support", label: "Support", href: "/support", icon: SupportIcon, summary: "What customers ask, as tickets that stay open until they are sorted out, with an inbox to reply from, canned replies, and returns (RMA) from request to refund.", phase: "MVP", children: [
         { label: "Inbox", href: "/support/inbox" },
         { label: "All tickets", href: "/support" },
+        { label: "Returns", href: "/support/returns" },
         { label: "Canned replies", href: "/support/replies" },
       ] },
     ],

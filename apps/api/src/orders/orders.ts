@@ -126,6 +126,7 @@ const orderInclude = {
   notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { author: { select: { name: true } } } },
   affiliateSale: { include: { affiliate: { select: { id: true, code: true } } } },
   discountUse: { select: { code: true, amount: true } },
+  returns: { orderBy: { number: "asc" }, select: { id: true, number: true, status: true } },
 } satisfies Prisma.OrderInclude;
 export type FullOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
@@ -217,6 +218,8 @@ export function toDetail(o: FullOrder) {
     })),
     refunds: o.refunds.map((r) => ({ id: r.id, amount: text(r.amount), reason: r.reason, by: r.createdBy?.name ?? null, createdAt: r.createdAt })),
     notes: o.notes.map(toNote),
+    /** Its returns (RMA), oldest first. */
+    returns: o.returns.map((r) => ({ id: r.id, number: r.number, status: lower(r.status) })),
   };
 }
 
@@ -387,6 +390,9 @@ export const markDelivered: Step<z.output<typeof versionSchema>> = async (tx, or
 
 export const markReturned: Step<z.output<typeof returnedSchema>> = async (tx, order, input, updatedById) => {
   if (order.fulfilment !== "SHIPPED" && order.fulfilment !== "DELIVERED") throw refuse("Only an order that was shipped or delivered can come back.");
+  // Products that came back with a return are already in stock again.
+  const inReturn = order.returns.find((r) => r.status !== "REJECTED" && r.status !== "CANCELLED");
+  if (inReturn) throw refuse(`This order has return RMA-${inReturn.number}. Handle what comes back there, so nothing goes back in stock twice.`);
   await change(tx, order, input.updatedAt, { fulfilment: "RETURNED", returnedAt: new Date(), updatedById });
   if (input.restock) await restock(tx, order, "ORDER_RETURNED", updatedById);
 };
@@ -573,7 +579,7 @@ export async function picturesOf(orderId: string) {
 /** For a GDPR access request. Who handled the order is staff data, so it is left out. */
 export async function ordersForExport(customer: Person) {
   const orders = await prisma.order.findMany({ where: ordersOf(customer), include: orderInclude, orderBy: { number: "asc" } });
-  return orders.map(toDetail).map(({ id: _id, customerId: _customer, updatedAt: _updated, refundable: _refundable, affiliate: _affiliate, items, refunds, notes, ...o }) => ({
+  return orders.map(toDetail).map(({ id: _id, customerId: _customer, updatedAt: _updated, refundable: _refundable, affiliate: _affiliate, returns: _returns, items, refunds, notes, ...o }) => ({
     ...o,
     items: items.map(({ title, sku, optionValues, unitPrice, quantity }) => ({ title, sku, optionValues, unitPrice, quantity })),
     refunds: refunds.map(({ amount, reason, createdAt }) => ({ amount, reason, createdAt })),
@@ -586,9 +592,14 @@ export async function erasePersonalDetails(tx: Prisma.TransactionClient, custome
   const where = ordersOf(customer);
   const open = await tx.order.findFirst({ where: { ...where, fulfilment: { in: ["UNFULFILLED", "SHIPPED"] } }, select: { number: true }, orderBy: { number: "asc" } });
   if (open) throw conflict("CUSTOMER_HAS_OPEN_ORDERS", `Order #${open.number} of ${customer.name} is still open. Deliver or cancel it first, then delete the customer.`);
+  const openReturn = await tx.returnRequest.findFirst({ where: { order: where, status: { in: ["REQUESTED", "APPROVED", "RECEIVED"] } }, select: { number: true }, orderBy: { number: "asc" } });
+  if (openReturn) throw conflict("CUSTOMER_HAS_OPEN_RETURNS", `Return RMA-${openReturn.number} of ${customer.name} is still open. Close or cancel it first, then delete the customer.`);
   const ids = (await tx.order.findMany({ where, select: { id: true } })).map((o) => o.id);
   if (!ids.length) return;
   await tx.orderNote.deleteMany({ where: { orderId: { in: ids } } });
+  // Returns stay with their order for the accounts, without anything typed about the person.
+  await tx.returnNote.deleteMany({ where: { returnReq: { orderId: { in: ids } } } });
+  await tx.returnRequest.updateMany({ where: { orderId: { in: ids } }, data: { customerNote: null, decisionNote: null, trackingNumber: null, resolutionNote: null, ticketId: null } });
   await eraseEmails(tx, ids);
   await tx.orderRefund.updateMany({ where: { orderId: { in: ids } }, data: { reason: null } });
   await tx.order.updateMany({

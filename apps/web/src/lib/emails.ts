@@ -1,7 +1,7 @@
 import { ApiError } from "./api";
 
 /** What sends an email: a step of the order, staff from the order page, something about an affiliate, or a reply to a support ticket. */
-export type Trigger = "order_placed" | "order_paid" | "order_shipped" | "order_delivered" | "order_returned" | "order_refunded" | "order_cancelled" | "manual" | "affiliate_welcome" | "affiliate_sale" | "affiliate_payout" | "support_reply";
+export type Trigger = "order_placed" | "order_paid" | "order_shipped" | "order_delivered" | "order_returned" | "order_refunded" | "order_cancelled" | "return_approved" | "return_rejected" | "return_received" | "return_closed" | "manual" | "affiliate_welcome" | "affiliate_sale" | "affiliate_payout" | "support_reply";
 export type EmailStatus = "queued" | "failed" | "sent" | "delivered" | "opened" | "clicked" | "bounced" | "complained";
 type Tone = "info" | "good" | "warn" | "bad" | "neutral";
 
@@ -13,6 +13,10 @@ export const TRIGGERS: Record<Trigger, string> = {
   order_returned: "When an order is marked as returned",
   order_refunded: "When a refund is recorded",
   order_cancelled: "When an order is cancelled",
+  return_approved: "When a return is approved",
+  return_rejected: "When a return is rejected",
+  return_received: "When a returned parcel is received",
+  return_closed: "When a return is completed",
   manual: "When staff send it from the order page",
   affiliate_welcome: "When an affiliate is added",
   affiliate_sale: "When an order is placed with an affiliate's code",

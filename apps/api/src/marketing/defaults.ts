@@ -119,6 +119,53 @@ export const ORIGINALS = {
     subject: "Your order #{{order_number}} was cancelled",
     html: body(heading("Your order was cancelled"), HELLO, p("Order #{{order_number}} was cancelled and won't be sent."), "{{order_items}}", p("Didn't expect this? Please contact us and we will help.")),
   },
+  return_approved: {
+    subject: "Your return {{return_number}} is approved",
+    html: body(
+      heading("Your return is approved"),
+      HELLO,
+      p("You can send back these products from order #{{order_number}}. Please write <strong>{{return_number}}</strong> on the parcel so we know it is yours."),
+      "{{return_items}}",
+      `{{#return_note}}\n${p("{{return_note}}")}\n{{/return_note}}`,
+      `{{#return_carrier}}\n${p("Carrier: <strong>{{return_carrier}}</strong>")}\n{{/return_carrier}}`,
+      `{{#return_tracking}}\n${p("Tracking number: <strong>{{return_tracking}}</strong>")}\n{{/return_tracking}}`,
+      p("We will let you know as soon as it arrives."),
+    ),
+  },
+  return_rejected: {
+    subject: "About your return request for order #{{order_number}}",
+    html: body(
+      heading("We can't accept this return"),
+      HELLO,
+      p("We looked at your request to send back these products from order #{{order_number}}, and we can't accept it."),
+      "{{return_items}}",
+      `{{#return_note}}\n${p("{{return_note}}")}\n{{/return_note}}`,
+      p("Questions? Please contact us and we will help."),
+    ),
+  },
+  return_received: {
+    subject: "We received your return {{return_number}}",
+    html: body(
+      heading("We received your return"),
+      HELLO,
+      p("Your return <strong>{{return_number}}</strong> for order #{{order_number}} arrived. Here is what we received:"),
+      "{{return_items}}",
+      p("We will let you know once it is sorted out."),
+    ),
+  },
+  return_closed: {
+    subject: "Your return {{return_number}} is complete",
+    html: body(
+      heading("Your return is complete"),
+      HELLO,
+      p("We finished your return <strong>{{return_number}}</strong> for order #{{order_number}}."),
+      `{{#resolution}}\n${p("What we did: <strong>{{resolution}}</strong>")}\n{{/resolution}}`,
+      `{{#refund_amount}}\n${p("We refunded <strong>{{refund_amount}}</strong>. Depending on how you paid, it can take a few days to arrive.")}\n{{/refund_amount}}`,
+      `{{#resolution_note}}\n${p("{{resolution_note}}")}\n{{/resolution_note}}`,
+      "{{return_items}}",
+      p("Thank you for shopping with us."),
+    ),
+  },
   support_reply: {
     subject: "Re: {{ticket_subject}} [{{ticket_number}}]",
     html: body(

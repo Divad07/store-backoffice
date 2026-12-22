@@ -15,7 +15,8 @@ import { blankFor, originalOf, ORIGINALS } from "./defaults.js";
 import { sampleValues } from "./order-emails.js";
 import { sampleAffiliateValues } from "./affiliate-emails.js";
 import { sampleReplyValues } from "../support/replies.js";
-import { CAMPAIGN, fieldsOf, findProblems, imageIds, isAffiliateStep, LAYOUT, layoutHtml, placeOf, publishedText, render, SUPPORT_REPLY, textSchema, TRIGGERS, withImages, type Kind, type TemplateText } from "./templates.js";
+import { sampleReturnValues } from "../support/returns.js";
+import { CAMPAIGN, fieldsOf, findProblems, imageIds, isAffiliateStep, isReturnStep, LAYOUT, layoutHtml, placeOf, publishedText, render, SUPPORT_REPLY, textSchema, TRIGGERS, withImages, type Kind, type TemplateText } from "./templates.js";
 
 /** The version the person was editing. */
 const versionSchema = z.object({ editedAt: z.iso.datetime() });
@@ -232,7 +233,7 @@ export class TemplatesController {
 
   private async sample(kind: TemplateKind, text: TemplateText, onRemoved?: (what: string) => void) {
     const store = await getStoreSettings();
-    const values = isAffiliateStep(kind) ? sampleAffiliateValues(store) : kind === SUPPORT_REPLY ? sampleReplyValues(store) : sampleValues(store);
+    const values = isAffiliateStep(kind) ? sampleAffiliateValues(store) : kind === SUPPORT_REPLY ? sampleReplyValues(store) : isReturnStep(kind) ? sampleReturnValues(store) : sampleValues(store);
     // The layout is shown around a typical email.
     if (kind === LAYOUT) return render("order_placed", (await publishedText(prisma, "order_placed")) ?? ORIGINALS.order_placed, text.html, values, onRemoved);
     return render(kind, text, await layoutHtml(prisma), values, onRemoved);

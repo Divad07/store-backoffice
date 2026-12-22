@@ -45,6 +45,7 @@ const include = {
   customer: { select: { id: true, name: true, email: true, phone: true } },
   order: { select: { id: true, number: true } },
   createdBy: { select: { name: true } },
+  returns: { orderBy: { number: "asc" }, select: { id: true, number: true, status: true } },
   notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { author: { select: { name: true } } } },
   messages: {
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -68,6 +69,8 @@ export const toDetail = (t: FullTicket) => ({
   customer: t.customer,
   order: t.order,
   createdBy: t.createdBy?.name ?? null,
+  /** Returns (RMA) started from it, oldest first. */
+  returns: t.returns.map((r) => ({ id: r.id, number: r.number, status: r.status.toLowerCase() })),
   notes: t.notes.map(toNote),
   /** Oldest first, after the question. */
   messages: t.messages.map((m) => ({

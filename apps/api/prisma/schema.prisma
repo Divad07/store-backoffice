@@ -61,6 +61,8 @@ model User {
   ticketMessages    TicketMessage[]
   cannedReplies     CannedReply[]
   orderRefunds      OrderRefund[]
+  returns           ReturnRequest[]
+  returnNotes       ReturnNote[]
   stockChanges      StockMovement[]
   emailVersions     EmailTemplateVersion[]
   affiliatePayouts  AffiliatePayout[]
@@ -747,6 +749,7 @@ model Order {
   affiliateSale  AffiliateSale?
   discountUse    OrderDiscount?
   tickets        Ticket[]
+  returns        ReturnRequest[]
 
   @@index([customerId])
   @@index([email])
@@ -770,6 +773,8 @@ model OrderItem {
   quantity     Int
   sortOrder    Int             @default(0)
 
+  returnItems ReturnItem[]
+
   @@index([orderId])
   @@index([variantId])
   @@map("order_item")
@@ -785,6 +790,9 @@ model OrderRefund {
   createdById String?
   createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
+
+  // The return it settled, when it was recorded there.
+  returnRequest ReturnRequest?
 
   @@index([orderId])
   @@index([createdById])
@@ -841,6 +849,7 @@ model Ticket {
   notes    TicketNote[]
   messages TicketMessage[]
   emails   EmailMessage[]
+  returns  ReturnRequest[]
 
   @@index([status, number])
   @@index([status, needsReply, lastMessageAt])
@@ -903,6 +912,122 @@ model CannedReply {
 
   @@index([createdById])
   @@map("canned_reply")
+}
+
+// ---------- Returns (RMA) ----------
+
+// requested -> approved -> received -> closed. Rejected and cancelled end it early.
+enum ReturnStatus {
+  // The customer asked; nobody decided yet.
+  REQUESTED
+  // The customer can send it back.
+  APPROVED
+  // It arrived and was checked. What can be sold again is back in stock.
+  RECEIVED
+  // Settled: refunded, exchanged, credited, or nothing more to do.
+  CLOSED
+  REJECTED
+  // The customer changed their mind, or never sent it.
+  CANCELLED
+}
+
+enum ReturnReason {
+  DAMAGED
+  DEFECTIVE
+  WRONG_ITEM
+  WRONG_SIZE
+  NOT_AS_DESCRIBED
+  CHANGED_MIND
+  OTHER
+}
+
+enum ReturnResolution {
+  REFUND
+  EXCHANGE
+  STORE_CREDIT
+  // Nothing more to do, e.g. it was sorted out another way.
+  NONE
+}
+
+// A customer sending back some or all of an order. What it says about them is part of their data export and is erased with them.
+model ReturnRequest {
+  id             String            @id @default(cuid())
+  // What people call it: RMA-1001. Starts at 1001, see the migration.
+  number         Int               @unique @default(autoincrement())
+  orderId        String
+  order          Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // The support ticket it came from, if any.
+  ticketId       String?
+  ticket         Ticket?           @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  status         ReturnStatus      @default(REQUESTED)
+  // What the customer said about it. Staff only.
+  customerNote   String?
+  // To the customer, in the email: how to send it back, or why it was rejected.
+  decisionNote   String?
+  // How it comes back, e.g. a prepaid USPS label.
+  carrier        String?
+  trackingNumber String?
+  resolution     ReturnResolution?
+  // E.g. "Exchange order #1042" or "Store credit code THANKS20". In the email.
+  resolutionNote String?
+  // The refund recorded on the order when it was closed with one.
+  refundId       String?           @unique
+  refund         OrderRefund?      @relation(fields: [refundId], references: [id], onDelete: SetNull)
+  createdById    String?
+  createdBy      User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  approvedAt     DateTime?
+  rejectedAt     DateTime?
+  receivedAt     DateTime?
+  closedAt       DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime          @default(now())
+  // Also used to refuse a change to a return someone else just changed.
+  updatedAt      DateTime          @updatedAt
+
+  items ReturnItem[]
+  notes ReturnNote[]
+
+  @@index([status, number])
+  @@index([orderId])
+  @@index([ticketId])
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("return_request")
+}
+
+// One line of the order, and how much of it comes back.
+model ReturnItem {
+  id          String        @id @default(cuid())
+  returnId    String
+  returnReq   ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItemId String
+  orderItem   OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  // What the customer sends back.
+  quantity    Int
+  reason      ReturnReason
+  // Set when it arrives: how many came, and how many of those went back in stock.
+  received    Int?
+  restocked   Int?
+  sortOrder   Int           @default(0)
+
+  @@index([returnId])
+  @@index([orderItemId])
+  @@map("return_item")
+}
+
+// Staff only, like the notes on tickets.
+model ReturnNote {
+  id        String        @id @default(cuid())
+  returnId  String
+  returnReq ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  text      String
+  createdAt DateTime      @default(now())
+
+  @@index([returnId, createdAt])
+  @@index([authorId])
+  @@map("return_note")
 }
 
 // ---------- Marketing: emails to customers ----------

@@ -1,6 +1,7 @@
 import type { BadgeTone } from "@/components/ui/panel";
 import type { Note } from "./customers";
 import type { EmailStatus } from "./emails";
+import type { ReturnLink } from "./orders";
 
 export type TicketStatus = "open" | "closed";
 export const TICKET_STATUSES: Record<TicketStatus, { label: string; tone: BadgeTone }> = {
@@ -43,6 +44,8 @@ export interface Ticket extends Omit<TicketSummary, "customer" | "last"> {
   /** Null when that person isn't on the staff any more. */
   createdBy: string | null;
   notes: Note[];
+  /** Returns (RMA) started from it, oldest first. */
+  returns: ReturnLink[];
   /** Oldest first, after the question. */
   messages: TicketMessage[];
   closedAt: string | null;

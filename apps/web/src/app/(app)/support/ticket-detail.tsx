@@ -14,6 +14,7 @@ import { Badge, Rail, RailSection } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { orderError } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
+import { RETURN_STATUSES } from "@/lib/returns";
 import { ticketName, type Ticket } from "@/lib/tickets";
 import { formatPlaced } from "@/lib/utils";
 import { Conversation } from "./conversation";
@@ -115,6 +116,20 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
                 : canView(me.permissions, "orders") ? <Link href={`/orders/${ticket.order.id}`} className={link}>#{ticket.order.number}</Link>
                 : <p>#{ticket.order.number}</p>}
             </RailSection>
+            {(ticket.returns.length > 0 || (canEdit && ticket.order && canView(me.permissions, "orders"))) && (
+              <RailSection title="Returns" action={canEdit && ticket.order && canView(me.permissions, "orders") && <Button asChild variant="plain"><Link href={`/support/returns/new?order=${ticket.order.id}&ticket=${ticket.id}`}>Start a return</Link></Button>}>
+                {ticket.returns.length ? (
+                  <ul className="space-y-1.5">
+                    {ticket.returns.map((r) => (
+                      <li key={r.id} className="flex items-center justify-between gap-2">
+                        <Link href={`/support/returns/${r.id}`} className={link}>RMA-{r.number}</Link>
+                        <Badge tone={RETURN_STATUSES[r.status].tone} dot>{RETURN_STATUSES[r.status].label}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-muted">No returns from this ticket.</p>}
+              </RailSection>
+            )}
           </Rail>
         </div>
       )}

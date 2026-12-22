@@ -33,6 +33,7 @@ import { StaffNotifications } from "./store/staff-notifications.js";
 import { ShippingController } from "./store/shipping.controller.js";
 import { StoreController } from "./store/store.controller.js";
 import { CannedRepliesController } from "./support/canned-replies.controller.js";
+import { ReturnsController } from "./support/returns.controller.js";
 import { TicketsController } from "./support/tickets.controller.js";
 
 @Controller("health")
@@ -46,7 +47,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, ShippingController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, TicketsController, CannedRepliesController, ReportsController, SavedViewsController, TemplatesController, EmailsController, DiscountsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
+  controllers: [HealthController, MeController, TwoFactorController, StaffController, RolesController, StoreController, ShippingController, AuditController, DashboardController, ProductsController, InventoryController, ProductTextController, ImagesController, GroupsController, ImportExportController, PagesController, BannersController, PostsController, MediaController, CustomersController, OrdersController, TicketsController, ReturnsController, CannedRepliesController, ReportsController, SavedViewsController, TemplatesController, EmailsController, DiscountsController, AffiliatesController, CampaignsController, EmailImagesController, UnsubscribeController, ResendWebhookController],
   // Every route requires a signed-in, active staff member unless marked @Public().
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, EmailQueue, StaffNotifications],
 })

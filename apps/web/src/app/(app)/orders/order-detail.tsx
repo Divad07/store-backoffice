@@ -20,6 +20,7 @@ import type { Tag } from "@/lib/customers";
 import type { EmailSummary } from "@/lib/emails";
 import { FROM, orderError, type Channel, type CustomerOrders, type Order } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
+import { RETURN_STATUSES } from "@/lib/returns";
 import type { ShippingOptions } from "@/lib/shipping";
 import { cn, formatPlaced } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./order-badges";
@@ -50,6 +51,8 @@ const itemsText = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "item" :
 /** The steps that make sense now. The API checks the same rules. */
 function actionsFor(o: Order): { action: Action; label: string; main?: boolean }[] {
   const gone = o.fulfilment === "shipped" || o.fulfilment === "delivered";
+  // Products that came back with a return go back in stock there: marking the whole order would do it twice.
+  const inReturn = o.returns.some((r) => r.status !== "rejected" && r.status !== "cancelled");
   const closed = o.fulfilment === "cancelled" || o.fulfilment === "returned";
   const refundable = Number(o.refundable) > 0;
   const waiting = o.fulfilment === "unfulfilled" && !o.heldAt;
@@ -61,7 +64,7 @@ function actionsFor(o: Order): { action: Action; label: string; main?: boolean }
     ...(o.fulfilment === "shipped" ? [{ action: "delivered" as const, label: "Mark as delivered", main: true }] : []),
     ...(waiting && !o.shippingAddress ? [{ action: "delivered" as const, label: "Mark as picked up", main: true }] : []),
     ...(refundable ? [{ action: "refunds" as const, label: "Refund" }] : []),
-    ...(gone ? [{ action: "returned" as const, label: "Mark as returned" }] : []),
+    ...(gone && !inReturn ? [{ action: "returned" as const, label: "Mark as returned" }] : []),
     ...(o.fulfilment === "unfulfilled" && !refundable ? [{ action: "cancelled" as const, label: "Cancel order" }] : []),
   ];
 }
@@ -137,6 +140,8 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   }
 
   const actions = order && canEdit ? actionsFor(order) : [];
+  /** Returns live under Support. */
+  const startsReturns = me.permissions.support === "edit";
   // Each step sits where it belongs: delivery steps under the products, payment under the totals,
   // refunds at the top of the page, and what is rarely needed (return, cancel) under "More actions".
   const fulfilSteps = actions.filter((a) => ["hold", "release", "shipped", "delivered"].includes(a.action));
@@ -182,6 +187,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 <MenuItem asChild><a href={`/print/shipping-labels?ids=${order.id}`} target="_blank" rel="noopener">Print shipping label</a></MenuItem>
               )}
               {canEdit && <MenuItem onSelect={() => void setArchived(!order.archivedAt)}>{order.archivedAt ? "Unarchive" : "Archive"}</MenuItem>}
+              {startsReturns && (order.fulfilment === "shipped" || order.fulfilment === "delivered") && <MenuItem asChild><Link href={`/support/returns/new?order=${order.id}`}>Start a return</Link></MenuItem>}
               {rareSteps.length > 0 && <MenuSeparator />}
               {rareSteps.map((a) => <MenuItem key={a.action} danger={a.action === "cancelled"} onSelect={() => { setError(null); setOpen(a.action); }}>{a.label}</MenuItem>)}
             </Menu>
@@ -207,6 +213,20 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             </RailSection>
             <CustomerCard order={order} onEdit={canEdit ? () => edit("contact") : undefined} />
             <OrderTags order={order} canEdit={canEdit} onSaved={setOrder} />
+            {(order.returns.length > 0 || (startsReturns && (order.fulfilment === "shipped" || order.fulfilment === "delivered"))) && (
+              <RailSection title="Returns" action={startsReturns && (order.fulfilment === "shipped" || order.fulfilment === "delivered") && <Button asChild variant="plain"><Link href={`/support/returns/new?order=${order.id}`}>Start a return</Link></Button>}>
+                {order.returns.length ? (
+                  <ul className="space-y-1.5">
+                    {order.returns.map((r) => (
+                      <li key={r.id} className="flex items-center justify-between gap-2">
+                        {canView(me.permissions, "support") ? <Link href={`/support/returns/${r.id}`} className="text-primary underline hover:text-primary-strong">RMA-{r.number}</Link> : <span>RMA-{r.number}</span>}
+                        <Badge tone={RETURN_STATUSES[r.status].tone} dot>{RETURN_STATUSES[r.status].label}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-muted">No returns.</p>}
+              </RailSection>
+            )}
             {(order.carrier || order.trackingNumber) && (
               <RailSection title="Shipping">
                 <dl className="space-y-0.5">
@@ -528,7 +548,7 @@ function eventsOf(o: Order, emails: EmailSummary[] | null): ActivityEvent[] {
     { at: o.heldAt, label: "The order was put on hold.", detail: o.holdReason },
     { at: o.shippedAt, label: "The order was shipped.", detail: [o.carrier, o.trackingNumber].filter(Boolean).join(", ") },
     { at: o.deliveredAt, label: o.shippedAt ? "The order was delivered." : "The order was picked up." },
-    { at: o.returnedAt, label: "The order was returned." },
+    { at: o.returnedAt, label: o.returns.some((r) => r.status === "received" || r.status === "closed") ? "Every product came back: the order was returned." : "The order was returned." },
     { at: o.cancelledAt, label: "The order was cancelled." },
     ...o.refunds.map((r) => ({ at: r.createdAt, label: `A refund of ${formatPrice(r.amount, o.currency)} was recorded.`, detail: [r.reason, r.by && `by ${r.by}`].filter(Boolean).join(", ") })),
   ]

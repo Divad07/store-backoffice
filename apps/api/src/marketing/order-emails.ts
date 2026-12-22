@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { toDetail, type FullOrder } from "../orders/orders.js";
 import type { StoreSettings } from "../store/store-settings.js";
 import { summaryFields } from "./emails.js";
-import { escapeHtml, layoutHtml, MANUAL, publishedText, render, storeValues, withImages, type OrderStep, type Trigger, type Values } from "./templates.js";
+import { escapeHtml, layoutHtml, MANUAL, publishedText, render, storeValues, withImages, type OrderStep, type ReturnStep, type Trigger, type Values } from "./templates.js";
 
 type Details = Pick<
   ReturnType<typeof toDetail>,
@@ -64,13 +64,13 @@ export const sampleValues = (store: StoreSettings): Values =>
     store,
   );
 
-/** Null when the template was never published, or something in it can't be made into an email. */
-async function makeEmail(tx: Prisma.TransactionClient, template: { key: string; trigger: string }, order: FullOrder, store: StoreSettings) {
+/** Null when the template was never published, or something in it can't be made into an email. `extra` adds values, such as a return's. */
+async function makeEmail(tx: Prisma.TransactionClient, template: { key: string; trigger: string }, order: FullOrder, store: StoreSettings, extra: Values = {}) {
   const text = await publishedText(tx, template.key);
   if (!text || !order.email) return null;
   const layout = await layoutHtml(tx);
   try {
-    const email = render(template.trigger as Trigger, text, layout, orderValues(toDetail(order), store));
+    const email = render(template.trigger as Trigger, text, layout, { ...orderValues(toDetail(order), store), ...extra });
     return { kind: template.key, orderId: order.id, toEmail: order.email, subject: email.subject, text: email.text, html: await withImages(email.html) };
   } catch (err) {
     // An order must never fail because of its email.
@@ -83,11 +83,11 @@ async function makeEmail(tx: Prisma.TransactionClient, template: { key: string; 
  * Queue every email that is switched on for this step. They are saved in the same transaction as the order
  * change, so there is never one without the other. Nothing happens when the buyer gave no address.
  */
-export async function queueOrderEmails(tx: Prisma.TransactionClient, step: OrderStep, order: FullOrder, store: StoreSettings): Promise<void> {
+export async function queueOrderEmails(tx: Prisma.TransactionClient, step: OrderStep | ReturnStep, order: FullOrder, store: StoreSettings, extra: Values = {}): Promise<void> {
   if (!order.email) return;
   const templates = await tx.emailTemplate.findMany({ where: { trigger: step, enabled: true, deletedAt: null }, orderBy: [{ createdAt: "asc" }, { key: "asc" }], select: { key: true, trigger: true } });
   for (const template of templates) {
-    const data = await makeEmail(tx, template, order, store);
+    const data = await makeEmail(tx, template, order, store, extra);
     if (data) await tx.emailMessage.create({ data });
   }
 }

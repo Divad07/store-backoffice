@@ -116,6 +116,15 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   TICKET_REPLIED: { label: "Ticket replied to", tone: "neutral" },
   TICKET_CUSTOMER_MESSAGE_ADDED: { label: "Customer message added to ticket", tone: "neutral" },
   TICKET_MESSAGE_DELETED: { label: "Ticket message deleted", tone: "warn" },
+  RETURN_CREATED: { label: "Return created", tone: "neutral" },
+  RETURN_UPDATED: { label: "Return changed", tone: "neutral" },
+  RETURN_APPROVED: { label: "Return approved", tone: "neutral" },
+  RETURN_REJECTED: { label: "Return rejected", tone: "warn" },
+  RETURN_RECEIVED: { label: "Return received", tone: "neutral" },
+  RETURN_CLOSED: { label: "Return closed", tone: "good" },
+  RETURN_CANCELLED: { label: "Return cancelled", tone: "warn" },
+  RETURN_NOTE_ADDED: { label: "Return note added", tone: "neutral" },
+  RETURN_NOTE_DELETED: { label: "Return note deleted", tone: "warn" },
   CANNED_REPLY_CREATED: { label: "Canned reply created", tone: "neutral" },
   CANNED_REPLY_UPDATED: { label: "Canned reply changed", tone: "neutral" },
   CANNED_REPLY_DELETED: { label: "Canned reply deleted", tone: "warn" },
@@ -253,6 +262,11 @@ function RecordDetail({ entry }: { entry: Entry }) {
   if (entry.action.startsWith("TICKET_")) {
     const how = entry.action === "TICKET_REPLIED" ? [entry.metadata?.emailed ? "emailed" : "not emailed", entry.metadata?.closed && "and closed"].filter(Boolean).join(" ") : entry.metadata?.reopened ? "reopened it" : "";
     return <p className="mt-1 text-note"><Link href={`/support/${entry.targetId}`} className="font-medium text-primary hover:underline">Open ticket T-{String(entry.metadata?.number)}</Link>{how && <span className="text-muted">, {how}</span>}</p>;
+  }
+  if (entry.action.startsWith("RETURN_")) {
+    const m = (entry.metadata ?? {}) as { number?: number; order?: number; amount?: string; received?: number; restocked?: number; resolution?: string | null };
+    const how = [m.amount, m.received !== undefined && `${m.received} received, ${m.restocked ?? 0} back in stock`].filter(Boolean).join(", ");
+    return <p className="mt-1 max-w-[320px] text-note"><Link href={`/support/returns/${entry.targetId}`} className="font-medium text-primary hover:underline">Open return RMA-{String(m.number)}</Link><span className="text-muted">, order #{String(m.order)}{how && `, ${how}`}</span></p>;
   }
   if (entry.action.startsWith("CANNED_REPLY_")) return <p className="mt-1 max-w-[320px] break-words text-note">{entry.action === "CANNED_REPLY_DELETED" ? String(entry.metadata?.title) : <Link href="/support/replies" className="font-medium text-primary hover:underline">{String(entry.metadata?.title)}</Link>}</p>;
   if (entry.action === "WEBSITE_SETTINGS_CHANGED") {

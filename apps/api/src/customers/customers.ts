@@ -114,7 +114,7 @@ export const toDetail = (c: FullCustomer) => ({
  * Everything the store holds about one person, for a GDPR access request. Notes are about the
  * customer, so they are included; who wrote them is staff data, so it isn't.
  */
-export const toPersonalData = (c: FullCustomer, orders: object[], emails: object[], tickets: object[], store: string) => ({
+export const toPersonalData = (c: FullCustomer, orders: object[], emails: object[], tickets: object[], returns: object[], store: string) => ({
   store,
   exportedAt: new Date(),
   customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags, note: c.note, subscribedAt: c.subscribedAt, createdAt: c.createdAt, updatedAt: c.updatedAt },
@@ -124,6 +124,7 @@ export const toPersonalData = (c: FullCustomer, orders: object[], emails: object
   orders,
   emails,
   tickets,
+  returns,
 });
 
 /** Every tag in use, with how many customers have it. */

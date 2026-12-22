@@ -82,7 +82,7 @@ const emailsOf = async (o) => (await support("GET", `/orders/${o.id}/emails`)).j
 
 // --- Off until switched on ---
 r = await marketer("GET", "/marketing/templates");
-ok(r.json?.length === 11 && r.json.every((t) => t.enabled === (t.key === "support_reply") && !t.hasDraft && !t.published), "Every email but support replies starts switched off, with its original text", r);
+ok(r.json?.length === 15 && r.json.every((t) => t.enabled === (t.key === "support_reply") && !t.hasDraft && !t.published), "Every email but support replies starts switched off, with its original text", r);
 const quiet = await place();
 ok(quiet.number && (await emailsOf(quiet)).length === 0, "Nothing is sent while an email is off");
 for (const key of ["order_placed", "order_paid", "order_shipped", "order_delivered", "order_refunded", "order_cancelled"]) {

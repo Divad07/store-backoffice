@@ -149,7 +149,7 @@ yet**: they open a page that says what they will do, and have no API or data.
 | E-commerce | Products | All products, Categories, Inventory | |
 | Sales channels | Own menu items | Online store, Instagram (need Catalog access) | |
 | CRM | Customers | Customers | |
-| CRM | Support | Inbox, All tickets, Canned replies | |
+| CRM | Support | Inbox, All tickets, Returns, Canned replies | |
 | Marketing | Marketing | Overview, Discounts, Campaigns, Affiliates, Emails (tabs: Email templates, Email log) | |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
 | System | Reports | Sales reports, Business analytics, Google Analytics (sample numbers only) | |
@@ -307,6 +307,28 @@ left to fill in is refused.
 
 Notes stay staff only. Tickets, their conversations and the replies emailed are part of a customer's data export and are deleted with
 the customer. Numbers start at T-101.
+
+#### Returns (RMA)
+
+*Support → Returns* follows a customer sending back some or all of an order that was shipped or delivered. Staff start a return from
+the order (*More actions → Start a return*, or the Returns card), from a ticket about the order, or from the list: which products,
+how many and why (arrived damaged, doesn't work, wrong item, wrong size, not as described, changed their mind, other). Units already in
+a return that wasn't rejected or cancelled can't be returned twice. Numbers start at RMA-1001.
+
+| Step | What happens |
+|---|---|
+| Requested | Nobody decided yet. It can be approved, rejected, cancelled, or received straight away. |
+| Approved | With a message for the customer on how to send it back, and the return carrier and tracking number. |
+| Received | Staff say how many of each product arrived, and how many can be sold again: those go back in stock at once, with the return number in the stock history. Once every unit of the order has come back, over one return or several, the order is returned. |
+| Closed | Refund, exchange, store credit or nothing more to do. A refund is recorded on the order through its own rules (paid, no more than what is left), so the order's totals and affiliate commission follow; the money is sent back by staff. A return can also be closed before anything arrives, when the customer keeps the products. |
+| Rejected or cancelled | Ends it. Its products can be in another return. |
+
+Receiving puts products in stock and a refund changes the order, so those two steps also need *edit* access to Orders. While an order
+has a return, *Mark as returned* on the order is refused, so nothing goes back in stock twice. Four emails come with the back office,
+switched off like the order emails: *Return approved*, *Return rejected*, *Return received* and *Return completed*
+(Marketing → Emails). They have the order's fields plus the return number, a table of the products and what staff wrote.
+What the customer said, staff messages, notes and tracking are part of the data export; deleting the customer erases them and keeps
+the return for the accounts. A customer with an open return can't be deleted.
 
 ## What's built: orders
 
@@ -478,7 +500,7 @@ apps/
     src/catalog/               Products, variants, images, categories, inventory, CSV import and export
     src/content/               Pages, banners, blog posts and the media library
     src/customers/             Customers, addresses, tags, notes, marketing consent, GDPR export and delete
-    src/support/               Support tickets, notes, the conversation and canned replies
+    src/support/               Support tickets, notes, the conversation, canned replies and returns (RMA)
     src/orders/                Orders, stock, payment, refunds, fulfilment, notes
     src/marketing/             Emails: templates, queue, log, Resend webhook; campaigns; discount codes; affiliates and their commission
     src/reports/               Sales reports and their CSV export
@@ -576,6 +598,15 @@ Like the catalog test, against a **throwaway** stack with no customers, orders, 
 ```bash
 cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:support
+```
+
+### Running the end-to-end returns test
+
+Like the catalog test, against a **throwaway** stack with no customers, orders, products, tickets or returns:
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:returns
 ```
 
 ### Running the end-to-end shipping test
