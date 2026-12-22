@@ -55,7 +55,7 @@ let r;
 
 const mug = (await owner("POST", "/catalog/products", { title: "Mug", status: "live", options: [], variants: [{ sku: "MUG", optionValues: [], price: "50", stock: 500 }] })).json;
 const order = (extra = {}) => support("POST", "/orders", {
-  name: "Buyer Bea", email: "bea@example.com", shippingAddress: { line1: "1 Street", city: "Manila", country: "PH" },
+  name: "Buyer Bea", email: "bea@example.com", shippingAddress: { line1: "1 Street", city: "Austin", country: "US" },
   items: [{ variantId: mug.variants[0].id, quantity: 2, unitPrice: "50" }], shippingCost: "10", discount: "0", ...extra,
 });
 const step = async (o, name, body = {}) => (await support("POST", `/orders/${o.id}/${name}`, { updatedAt: o.updatedAt, ...body })).json;

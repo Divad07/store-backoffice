@@ -21,7 +21,7 @@ export interface PrintStore {
   email: string | null;
   phone: string | null;
   shipsFrom: string | null;
-  /** The tax registration number, e.g. a VAT, GST or TIN number. */
+  /** The tax registration number, e.g. an EIN or a state sales tax permit number. */
   taxId: string | null;
 }
 

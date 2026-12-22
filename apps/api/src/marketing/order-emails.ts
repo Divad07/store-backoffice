@@ -54,7 +54,7 @@ export const sampleValues = (store: StoreSettings): Values =>
       number: 1001, customerName: "Ana Reyes", currency: store.currency, createdAt: new Date(),
       subtotal: "75", shippingCost: "5", discount: "10", total: "70", refundedTotal: "25",
       paymentMethod: "Bank transfer", carrier: "DHL", trackingNumber: "JD014600003828",
-      shippingAddress: { recipient: null, line1: "12 Mabini Street", line2: "Unit 4", postalCode: "1000", city: "Manila", region: null, country: "PH" },
+      shippingAddress: { recipient: null, line1: "120 Congress Avenue", line2: "Apt 4", postalCode: "78701", city: "Austin", region: "TX", country: "US" },
       items: [
         { title: "Canvas tote", optionValues: ["Natural"], quantity: 2, lineTotal: "50" },
         { title: "Enamel mug", optionValues: [], quantity: 1, lineTotal: "25" },

@@ -51,6 +51,7 @@ const ACTIONS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "
   ROLE_RENAMED: { label: "Role renamed", tone: "neutral" },
   ROLE_DELETED: { label: "Role deleted", tone: "warn" },
   STORE_SETTINGS_CHANGED: { label: "Store details changed", tone: "neutral" },
+  SHIPPING_SETTINGS_CHANGED: { label: "Shipping settings changed", tone: "neutral" },
   PRODUCT_CREATED: { label: "Product created", tone: "neutral" },
   PRODUCT_UPDATED: { label: "Product changed", tone: "neutral" },
   PRODUCTS_CHANNEL_CHANGED: { label: "Sales channel of products changed", tone: "neutral" },
@@ -257,6 +258,16 @@ function RecordDetail({ entry }: { entry: Entry }) {
   if (entry.action === "WEBSITE_SETTINGS_CHANGED") {
     const [from, to] = (entry.metadata?.changed as { googleAnalyticsId?: (string | null)[] } | undefined)?.googleAnalyticsId ?? [];
     return <p className="mt-1 max-w-[320px] break-words text-note text-muted">Google Analytics: {from ?? "off"} → {to ?? "off"}</p>;
+  }
+  if (entry.action === "SHIPPING_SETTINGS_CHANGED") {
+    const changed = (entry.metadata?.changed ?? {}) as { rates?: [string[], string[]]; carriers?: [string[], string[]] };
+    const list = (items: string[]) => (items.length ? items.join(", ") : "none");
+    return (
+      <div className="mt-1 max-w-[320px] space-y-0.5 break-words text-note text-muted">
+        {changed.rates && <p>Rates: {list(changed.rates[1])}</p>}
+        {changed.carriers && <p>Carriers: {list(changed.carriers[1])}</p>}
+      </div>
+    );
   }
   if (entry.action.startsWith("EMAIL_")) {
     // Entries from before emails had names only have the key, such as "order_shipped".

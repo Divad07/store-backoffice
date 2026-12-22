@@ -16,11 +16,11 @@ const requiredText = (max: number, label: string) =>
 export const optionalText = (max: number, label: string) =>
   z.string().trim().max(max, `Use ${max} characters or fewer for ${label}`).nullish().transform((v) => v || null);
 
-/** "+63 (917) 123-4567" → "+639171234567" */
+/** "+1 (512) 555-0147" → "+15125550147" */
 export const plainPhone = (text: string) => (text.trim().startsWith("+") ? "+" : "") + text.replace(/\D/g, "");
 export const looksLikePhone = (text: string) => /^[+()\d\s.-]+$/.test(text);
 
-/** Numbers are stored as digits. Without the leading 0, "0917 123" also finds +63917123…. */
+/** Numbers are stored as digits, so "512-555" also finds +1 (512) 555…, and leading zeros of a local number are left out. */
 export function phoneSearch(q: string): string | null {
   const digits = looksLikePhone(q) ? q.replace(/\D/g, "").replace(/^0+/, "") : "";
   return digits.length >= 3 ? digits : null;

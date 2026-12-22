@@ -35,14 +35,14 @@ const editor = await signIn("catalog@example.com", STAFF_PASSWORD);
 let r;
 
 // --- Adding ---
-const home = { line1: "12 Mabini St", line2: "", city: "Manila", region: "", postalCode: "1000", country: "ph" };
-const work = { recipient: "Front desk", line1: "5 Ayala Ave", city: "Makati", country: "PH" };
-r = await support("POST", "/customers", { name: " Ana Reyes ", email: "Ana.Reyes@Example.com", phone: "+63 (917) 123-4567", tags: ["VIP", "vip", "Wholesale"], addresses: [home, work] });
+const home = { line1: "120 Congress Ave", line2: "", city: "Austin", region: "TX", postalCode: "78701", country: "us" };
+const work = { recipient: "Front desk", line1: "500 W 2nd St", city: "Round Rock", country: "US" };
+r = await support("POST", "/customers", { name: " Ana Reyes ", email: "Ana.Reyes@Example.com", phone: "+1 (512) 555-0147", tags: ["VIP", "vip", "Wholesale"], addresses: [home, work] });
 const ana = r.json;
-ok(r.status === 201 && ana.name === "Ana Reyes" && ana.email === "ana.reyes@example.com" && ana.phone === "+639171234567", "A support agent can add a customer; email and phone are tidied", r);
+ok(r.status === 201 && ana.name === "Ana Reyes" && ana.email === "ana.reyes@example.com" && ana.phone === "+15125550147", "A support agent can add a customer; email and phone are tidied", r);
 ok(ana.tags.join() === "VIP,Wholesale", "The same tag twice becomes one", ana.tags);
-ok(ana.addresses.length === 2 && ana.addresses[0].city === "Manila" && ana.addresses[0].country === "PH" && ana.addresses[0].line2 === null, "Addresses keep their order, the first is the default", ana.addresses);
-r = await owner("POST", "/customers", { name: "Ben Ortiz", phone: "0918 555 0000", tags: ["vip"] });
+ok(ana.addresses.length === 2 && ana.addresses[0].city === "Austin" && ana.addresses[0].country === "US" && ana.addresses[0].line2 === null, "Addresses keep their order, the first is the default", ana.addresses);
+r = await owner("POST", "/customers", { name: "Ben Ortiz", phone: "(737) 555-0000", tags: ["vip"] });
 const ben = r.json;
 ok(r.status === 201 && ben.email === null && ben.tags.join() === "VIP", "A phone number alone is enough, and an existing tag keeps its spelling", r);
 r = await owner("POST", "/customers", { name: "Cleo Tan", email: "cleo@example.com" });
@@ -71,30 +71,30 @@ await owner("DELETE", `/customers/${race.find((x) => x.status === 201)?.json.id}
 const names = async (query) => (await marketer("GET", `/customers?${query}`)).json?.items.map((c) => c.name).join();
 ok((await names("")) === "Cleo Tan,Ben Ortiz,Ana Reyes" && (await names("sort=name")) === "Ana Reyes,Ben Ortiz,Cleo Tan", "The list is newest first, or by name");
 ok((await names("sort=name&dir=desc")) === "Cleo Tan,Ben Ortiz,Ana Reyes" && (await names("sort=newest&dir=asc")) === "Ana Reyes,Ben Ortiz,Cleo Tan", "The list can be sorted the other way round");
-const lower = (await owner("POST", "/customers", { name: "bea lower", phone: "0999 000 1111" })).json;
+const lower = (await owner("POST", "/customers", { name: "bea lower", phone: "(214) 555-1111" })).json;
 ok((await names("sort=name")) === "Ana Reyes,bea lower,Ben Ortiz,Cleo Tan", "Names sort the same in capitals and small letters", await names("sort=name"));
 await owner("DELETE", `/customers/${lower.id}`);
 ok((await names("q=reyes")) === "Ana Reyes" && (await names("q=CLEO@")) === "Cleo Tan", "Search finds names and email addresses");
-for (const typed of ["+63 917 123", "0917-123-4567", "(917) 1234567"]) ok((await names(`q=${encodeURIComponent(typed)}`)) === "Ana Reyes", `Search finds a phone number typed as ${typed}`);
+for (const typed of ["+1 512 555", "512-555-0147", "(512) 5550147"]) ok((await names(`q=${encodeURIComponent(typed)}`)) === "Ana Reyes", `Search finds a phone number typed as ${typed}`);
 ok((await names("tag=VIP&sort=name")) === "Ana Reyes,Ben Ortiz" && (await names("tag=VIP&q=ben")) === "Ben Ortiz" && (await names("tag=nobody")) === "", "The list can be filtered by tag");
 r = await marketer("GET", "/customers?pageSize=2&page=2&sort=name");
 ok(r.json?.total === 3 && r.json.pages === 2 && r.json.items.length === 1, "The list has pages", r.json);
 r = await marketer("GET", "/customers?q=ana");
-ok(r.json?.items[0].city === "Manila" && r.json.items[0].country === "PH", "The list shows the default address's place", r.json);
+ok(r.json?.items[0].city === "Austin" && r.json.items[0].country === "US", "The list shows the default address's place", r.json);
 r = await marketer("GET", "/customers/tags");
 ok(JSON.stringify(r.json) === JSON.stringify([{ tag: "VIP", count: 2 }, { tag: "Wholesale", count: 1 }]), "Tags come with how many customers have them", r.json);
 
 // --- Changing ---
-r = await owner("PUT", `/customers/${ana.id}`, { ...ana, phone: "", addresses: [{ ...ana.addresses[1], city: "Taguig" }, { ...home, line1: "New St" }] });
+r = await owner("PUT", `/customers/${ana.id}`, { ...ana, phone: "", addresses: [{ ...ana.addresses[1], city: "Dallas" }, { ...home, line1: "New St" }] });
 const ana2 = r.json;
-ok(r.status === 200 && ana2.phone === null && ana2.addresses.map((a) => a.city).join() === "Taguig,Manila" && ana2.addresses[0].id === ana.addresses[1].id && ana2.addresses[1].line1 === "New St", "Addresses can be changed, added, removed and made the default", r);
+ok(r.status === 200 && ana2.phone === null && ana2.addresses.map((a) => a.city).join() === "Dallas,Austin" && ana2.addresses[0].id === ana.addresses[1].id && ana2.addresses[1].line1 === "New St", "Addresses can be changed, added, removed and made the default", r);
 r = await owner("PUT", `/customers/${ana.id}`, ana);
 ok(r.status === 409 && r.json?.code === "CUSTOMER_CHANGED", "Saving over someone else's newer changes is refused", r);
 r = await owner("PUT", `/customers/${ben.id}`, { ...ben, email: "cleo@example.com" });
 ok(r.status === 409 && r.json?.code === "EMAIL_TAKEN", "A customer can't take someone else's email address", r);
 r = await owner("PUT", `/customers/${ben.id}`, { ...ben, addresses: [{ ...ana2.addresses[0] }] });
 ok(r.status === 400 && r.json?.code === "ADDRESS_NOT_FOUND", "An address of another customer can't be taken over", r);
-ok((await owner("GET", `/customers/${ana.id}`)).json?.addresses[0].city === "Taguig", "That address is still with its own customer");
+ok((await owner("GET", `/customers/${ana.id}`)).json?.addresses[0].city === "Dallas", "That address is still with its own customer");
 
 // --- Notes ---
 r = await support("POST", `/customers/${ana.id}/notes`, { text: "Prefers calls\nafter 5 pm" });
@@ -131,13 +131,13 @@ r = await owner("GET", `/customers/export?ids=${ben.id}`);
 ok(r.text.trim().split("\n").length === 2 && r.text.includes("Ben Ortiz"), "Only the chosen customers can be exported", r.text);
 r = await owner("POST", "/customers/import", exported);
 ok(r.json?.errorCount === 0 && r.json.unchanged === 3 && r.json.created + r.json.updated === 0 && r.json.ignoredColumns.includes("email_subscription"), "Importing an export changes nothing", r.json);
-const file = "name,email,phone,city,address_line1,country\nCleo Tan-Cruz,CLEO@example.com,,Cebu,1 Osmena Blvd,PH\nDan Lim,dan@example.com,,,,\nBenjamin Ortiz,,0918-555-0000,,,";
+const file = "name,email,phone,city,address_line1,country\nCleo Tan-Cruz,CLEO@example.com,,Houston,1 Main St,US\nDan Lim,dan@example.com,,,,\nBenjamin Ortiz,,737-555-0000,,,";
 r = await owner("POST", "/customers/import", file);
 ok(r.json?.applied === false && r.json.created === 1 && r.json.updated === 2 && (await names("q=dan@")) === "", "Checking a file says what would change and changes nothing", r.json);
 r = await owner("POST", "/customers/import?apply=true", file);
 const cleo2 = (await owner("GET", `/customers/${cleo.id}`)).json;
 const dan = (await owner("GET", "/customers?q=dan@")).json?.items[0];
-ok(r.json?.applied && cleo2.name === "Cleo Tan-Cruz" && cleo2.addresses[0]?.city === "Cebu" && cleo2.tags.length === 2 && dan?.subscribedAt === null && (await names("q=benjamin")) === "Benjamin Ortiz", "An import adds and changes customers, matched by email or phone, and keeps what the file leaves out", r.json);
+ok(r.json?.applied && cleo2.name === "Cleo Tan-Cruz" && cleo2.addresses[0]?.city === "Houston" && cleo2.tags.length === 2 && dan?.subscribedAt === null && (await names("q=benjamin")) === "Benjamin Ortiz", "An import adds and changes customers, matched by email or phone, and keeps what the file leaves out", r.json);
 for (const [bad, label] of [
   ["name,email\nA,twice@example.com\nB,TWICE@example.com", "the same customer twice"],
   ["id,name\nnope,A", "an unknown id"],

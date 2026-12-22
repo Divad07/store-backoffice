@@ -73,7 +73,7 @@ let r;
 
 // --- Orders to email about ---
 const tee = (await owner("POST", "/catalog/products", { title: "Tee <b>bold</b>", status: "live", options: [], variants: [{ sku: "TEE", optionValues: [], price: "20", stock: 100 }] })).json;
-const address = { line1: "12 Mabini St", city: "Manila", country: "PH" };
+const address = { line1: "120 Congress Ave", city: "Austin", country: "US" };
 const ana = (await owner("POST", "/customers", { name: "Ana {{total}} <i>Reyes</i>", email: "ana@example.com" })).json;
 const place = async (extra = {}) =>
   (await support("POST", "/orders", { name: ana.name, email: "ana@example.com", shippingAddress: address, items: [{ variantId: tee.variants[0].id, quantity: 2, unitPrice: "20" }], shippingCost: "5", discount: "0", ...extra })).json;
@@ -97,25 +97,25 @@ let mail = await until(() => outbox.find((m) => m.subject.includes(`#${order.num
 ok(mail?.to === "ana@example.com" && mail.subject === `We received your order #${order.number}`, "Placing an order emails the customer", mail);
 ok(/^".+" <.+@.+>$/.test(mail.from) && mail.tags?.[0]?.value === mail.key, "It comes from the store's name and carries our id", mail);
 ok(mail.html.includes("Ana {{total}} &lt;i&gt;Reyes&lt;/i&gt;") && mail.html.includes("Tee &lt;b&gt;bold&lt;/b&gt; × 2"), "Names with code or fields in them stay plain text", mail.html);
-ok(mail.html.startsWith("<!doctype html>") && mail.html.includes("$45.00") && mail.html.includes("12 Mabini St") && !mail.html.includes("Discount"), "The totals and address are there, and the empty discount isn't", mail.html);
+ok(mail.html.startsWith("<!doctype html>") && mail.html.includes("$45.00") && mail.html.includes("120 Congress Ave") && !mail.html.includes("Discount"), "The totals and address are there, and the empty discount isn't", mail.html);
 ok(mail.text.includes("Total $45.00") && mail.text.includes("Ana {{total}} <i>Reyes</i>") && !/<(td|p|table|style)/.test(mail.text), "It has a plain-text copy", mail.text);
 const settled = async (o, i = 0) => until(async () => { const e = (await emailsOf(o))[i]; return e && e.status !== "queued" ? e : null; });
 let email = await settled(order);
 ok(email?.status === "sent" && email.sentAt, "The order shows it as sent", email);
 
-ok((await place({ email: "", phone: "0918 555 0000" })).number && outbox.length === 1, "No address, no email");
+ok((await place({ email: "", phone: "(737) 555-0000" })).number && outbox.length === 1, "No address, no email");
 const refused = await support("POST", "/orders", { name: "X", email: "x@example.com", shippingAddress: null, items: [{ variantId: tee.variants[0].id, quantity: 999, unitPrice: "20" }] });
 await new Promise((res) => setTimeout(res, 300));
 ok(refused.status === 409 && outbox.length === 1, "A refused order sends nothing");
 
 order = await step(order, "paid", { method: "Cash" });
-order = await step(order, "shipped", { carrier: "LBC", trackingNumber: "T-77" });
+order = await step(order, "shipped", { carrier: "UPS", trackingNumber: "T-77" });
 order = await step(order, "delivered");
 order = await step(order, "refunds", { amount: "10", reason: "Secret reason" });
 await until(() => outbox.length === 5);
 const subjects = outbox.map((m) => m.subject).join("|");
 ok(/Payment received.*on its way.*delivered.*Refund/.test(subjects), "Paid, shipped, delivered and refunded each send one, in order", subjects);
-ok(outbox[2].html.includes("T-77") && outbox[2].html.includes("LBC") && outbox[4].html.includes("$10.00") && !outbox[4].html.includes("Secret"), "They hold the tracking number and the amount, not internal reasons");
+ok(outbox[2].html.includes("T-77") && outbox[2].html.includes("UPS") && outbox[4].html.includes("$10.00") && !outbox[4].html.includes("Secret"), "They hold the tracking number and the amount, not internal reasons");
 let pickup = await place({ shippingAddress: null });
 pickup = await step(pickup, "delivered");
 let dropped = await place();
@@ -248,10 +248,10 @@ r = await marketer("POST", `${C}/publish`, { subject: "Tips for {{order_number}}
 ok(r.status === 200 && r.json.published && !r.json.enabled, "It can be published", r);
 await step(await place({ email: "off@example.com" }), "shipped");
 ok((await marketer("PUT", `${C}/enabled`, { enabled: true })).json?.enabled, "And then switched on");
-shipped = await step(await place({ email: "both@example.com" }), "shipped", { carrier: "LBC" });
+shipped = await step(await place({ email: "both@example.com" }), "shipped", { carrier: "UPS" });
 mail = await until(() => outbox.find((m) => m.subject === `Tips for ${shipped.number}`));
 await until(() => outbox.filter((m) => m.to === "both@example.com").length === 3);
-ok(mail?.html.includes("LBC brings it") && outbox.some((m) => m.subject === `Off it goes: ${shipped.number}`), "Shipping now sends both emails", mail);
+ok(mail?.html.includes("UPS brings it") && outbox.some((m) => m.subject === `Off it goes: ${shipped.number}`), "Shipping now sends both emails", mail);
 ok(!outbox.some((m) => m.to === "off@example.com" && m.subject.startsWith("Tips")), "It wasn't sent while it was off");
 
 const back = (await add({ name: "We got it back", trigger: "order_returned" })).json;
@@ -271,7 +271,7 @@ r = await Promise.all([1, 2].map(() => support("POST", O, { template: only.key }
 ok(r.map((x) => x.status).sort().join() === "201,409", "Staff can send it, and pressing twice sends one", r);
 ok((await until(() => outbox.find((m) => m.subject === `About ${shipped.number}`)))?.to === "both@example.com", "It reaches the customer");
 ok((await support("POST", O, { template: tips.key })).status === 404 && (await support("POST", O, {})).status === 400, "Automatic ones can't be sent by hand");
-const silent = await place({ email: "", phone: "0918 555 0001" });
+const silent = await place({ email: "", phone: "(737) 555-0001" });
 ok((await support("POST", `/orders/${silent.id}/emails`, { template: only.key })).json?.code === "NO_ADDRESS", "Nor without an address");
 ok((await marketer("GET", "/orders/email-templates")).status === 403 && (await marketer("POST", O, { template: only.key })).status === 403, "A marketer can't send to customers");
 
@@ -296,7 +296,7 @@ ok(r.json?.items.every((e) => !e.subject.startsWith("[Test]")) && r.json.total =
 ok((await owner("GET", "/marketing/emails?q=late@")).json?.total === 1 && (await owner("GET", "/marketing/emails?status=bounced")).json?.total === 1 && (await owner("GET", `/marketing/emails?q=%23${order.number}&kind=order_paid`)).json?.total === 1, "It can be searched and filtered");
 ok((await owner("GET", "/marketing/emails?status=nope")).status === 400 && (await owner("GET", "/marketing/emails/nope")).status === 404, "Odd requests are refused");
 const one = r.json.items.find((e) => e.orderId === order.id && e.kind === "order_placed");
-ok((await owner("GET", `/marketing/emails/${one.id}`)).json?.html.includes("12 Mabini St"), "An email can be opened again");
+ok((await owner("GET", `/marketing/emails/${one.id}`)).json?.html.includes("120 Congress Ave"), "An email can be opened again");
 const hidden = await marketer("GET", "/marketing/emails?pageSize=100");
 ok(hidden.json?.total === r.json.total && hidden.json.items.some((e) => e.toEmail === "a***@example.com") && !/ana@|late@|Mailbox|Off it goes/.test(hidden.text), "Without access to orders, the log doesn't say who bought", hidden.json?.items?.[0]);
 ok((await marketer("GET", `/marketing/emails/${one.id}`)).json?.html === null && (await marketer("GET", "/marketing/emails?q=late@")).json?.total === 0, "Nor do an email or the search");
@@ -316,7 +316,7 @@ ok((await fetch(`${API}/api/marketing/emails`)).status === 401, "Signed-out visi
 
 // --- GDPR ---
 r = await support("GET", `/customers/${ana.id}/export`);
-ok(r.json?.emails.length === 8 && r.json.emails[0].text.includes("Mabini"), "The data export has the customer's emails", r.json?.emails?.length);
+ok(r.json?.emails.length === 8 && r.json.emails[0].text.includes("Congress"), "The data export has the customer's emails", r.json?.emails?.length);
 // Close what is still open, so she can be deleted.
 for (const o of (await owner("GET", `/orders?q=ana@example.com&pageSize=100`)).json.items) {
   const full = (await owner("GET", `/orders/${o.id}`)).json;

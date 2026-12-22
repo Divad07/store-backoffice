@@ -47,8 +47,8 @@ ok(r.json?.length === 2 && r.json[0].price === "19.99" && r.json[0].stock === 10
 ok((await support("GET", "/orders/products?q=secret")).json?.length === 0, "Drafts can't be ordered");
 
 // --- Placing ---
-const ana = (await owner("POST", "/customers", { name: "Ana Reyes", email: "ana@example.com", phone: "+63 917 123 4567" })).json;
-const address = { line1: "12 Mabini St", city: "Manila", country: "ph" };
+const ana = (await owner("POST", "/customers", { name: "Ana Reyes", email: "ana@example.com", phone: "+1 512 555 0147" })).json;
+const address = { line1: "120 Congress Ave", city: "Austin", country: "us" };
 const base = { name: "Ana Reyes", email: "ANA@example.com", phone: "", shippingAddress: address };
 const teeLine = { variantId: teeS.id, quantity: 2, unitPrice: "19.99" };
 const mugLine = { variantId: mug.variants[0].id, quantity: 3, unitPrice: "0.10" };
@@ -56,7 +56,7 @@ r = await support("POST", "/orders", { ...base, items: [teeLine, mugLine], shipp
 let order = r.json;
 ok(r.status === 201 && order.number === 1001, "A support agent can place an order, and the first is #1001", r);
 ok(order.subtotal === "40.28" && order.total === "44.00", "The total adds up exactly", order);
-ok(order.payment === "pending" && order.fulfilment === "unfulfilled" && order.shippingAddress.country === "PH", "It starts as not paid and not sent", order);
+ok(order.payment === "pending" && order.fulfilment === "unfulfilled" && order.shippingAddress.country === "US", "It starts as not paid and not sent", order);
 ok(order.customerId === ana.id, "A known email address links the customer", order);
 ok((await stock(tee)) === 8 && (await stock(mug)) === 97, "Stock goes down");
 
@@ -79,7 +79,7 @@ await refused({ items: [{ ...mugLine, quantity: 1 }, { ...teeLine, quantity: 9 }
 await refused({ customerId: "nope" }, "CUSTOMER_NOT_FOUND", "An unknown customer is refused");
 ok((await stock(tee)) === 8 && (await stock(mug)) === 97, "A refused order takes no stock at all");
 
-const lastOne = { ...base, name: "Ben Ortiz", email: "", phone: "0918 555 0000", shippingAddress: null, items: [{ variantId: teeM.id, quantity: 1, unitPrice: "19.99" }] };
+const lastOne = { ...base, name: "Ben Ortiz", email: "", phone: "(737) 555-0000", shippingAddress: null, items: [{ variantId: teeM.id, quantity: 1, unitPrice: "19.99" }] };
 const race = await Promise.all([1, 2, 3, 4].map(() => owner("POST", "/orders", lastOne)));
 ok(race.filter((x) => x.status === 201).length === 1 && race.filter((x) => x.json?.code === "OUT_OF_STOCK").length === 3 && (await stock(tee, 1)) === 0, "Four people selling the last one at once makes one order", race.map((x) => [x.status, x.json?.code]));
 const ben = race.find((x) => x.status === 201).json;
@@ -101,8 +101,8 @@ ok(r.status === 201 && order.payment === "paid" && order.paymentMethod === "Bank
 ok((await step(owner, opened, "shipped")).json?.code === "ORDER_CHANGED", "Acting on an order someone else just changed is refused");
 ok((await step(owner, order, "paid")).json?.code === "NOT_POSSIBLE", "An order can't be paid twice");
 ok((await step(owner, order, "cancelled")).json?.code === "NOT_POSSIBLE", "A paid order must be refunded before it is cancelled");
-order = (await step(owner, order, "shipped", { carrier: "LBC", trackingNumber: "T-1" })).json;
-ok(order.fulfilment === "shipped" && order.carrier === "LBC" && order.trackingNumber === "T-1", "An order can be shipped with a tracking number", order);
+order = (await step(owner, order, "shipped", { carrier: "UPS", trackingNumber: "T-1" })).json;
+ok(order.fulfilment === "shipped" && order.carrier === "UPS" && order.trackingNumber === "T-1", "An order can be shipped with a tracking number", order);
 ok((await step(owner, order, "refunds", { amount: "44.01" })).json?.code === "NOT_POSSIBLE" && (await step(owner, order, "refunds", { amount: "0" })).json?.code === "NOT_POSSIBLE", "A refund can't be more than was paid, or nothing");
 const twice = await Promise.all([1, 2].map(() => step(owner, order, "refunds", { amount: "10", reason: "Late delivery" })));
 ok(twice.filter((x) => x.status === 201).length === 1 && twice.filter((x) => x.status === 409).length === 1, "Pressing Refund twice refunds once", twice.map((x) => [x.status, x.json?.code]));
@@ -134,7 +134,7 @@ const [invoice, benInvoice, pickupInvoice] = r.json?.orders ?? [];
 ok(r.status === 200 && r.json.orders.length === 3 && invoice.number === 1001 && benInvoice.number === ben.number, "Invoices come back in the order asked for", r);
 ok(invoice.subtotal === "40.28" && invoice.shippingCost === "5.00" && invoice.discount === "1.28" && invoice.total === "44.00" && invoice.items.length === 2, "An invoice carries the order's totals", invoice);
 ok(invoice.items[0].unitPrice === "19.99" && invoice.items[0].quantity === 2 && invoice.items[0].lineTotal === "39.98", "Each invoice line has its price and amount", invoice?.items);
-ok(invoice.billingAddress?.city === "Manila" && invoice.paymentMethod === "Bank transfer" && invoice.paidAt, "Without a billing address, the invoice bills the shipping address", invoice);
+ok(invoice.billingAddress?.city === "Austin" && invoice.paymentMethod === "Bank transfer" && invoice.paidAt, "Without a billing address, the invoice bills the shipping address", invoice);
 ok(invoice.payment === "refunded" && invoice.refunds.map((x) => x.amount).join() === "10.00,34.00" && invoice.refundedTotal === "44.00", "Refunds are on the invoice, oldest first", invoice?.refunds);
 ok(benInvoice.cancelled === true && benInvoice.billingAddress === null && pickupInvoice.cancelled === false, "A cancelled order's invoice says so", benInvoice);
 ok(!("note" in invoice) && !("notes" in invoice), "Staff notes stay off invoices", Object.keys(invoice ?? {}));
@@ -143,7 +143,7 @@ r = await support("GET", `/orders/shipping-labels?ids=${printIds}`);
 ok(r.status === 200 && r.json.orders.length === 1 && r.json.orders[0].number === 1001, "Only orders that ship get a label", r);
 ok(r.json?.skipped.join() === [ben.number, pickup.number].join(), "Picked-up and cancelled orders are listed as skipped", r.json?.skipped);
 const label = r.json?.orders[0];
-ok(label?.carrier === "LBC" && label.trackingNumber === "T-1" && label.units === 5 && label.shippingAddress.line1 === "12 Mabini St", "A label has the address, carrier, tracking number and parcel size", label);
+ok(label?.carrier === "UPS" && label.trackingNumber === "T-1" && label.units === 5 && label.shippingAddress.line1 === "120 Congress Ave", "A label has the address, carrier, tracking number and parcel size", label);
 ok(typeof r.json?.store.name === "string" && Array.isArray(r.json.store.address), "Labels carry the store's return address", r.json?.store);
 
 ok((await support("GET", "/orders/invoices")).status === 400 && (await support("GET", "/orders/shipping-labels?ids=")).status === 400, "Printing needs at least one order");
@@ -152,7 +152,7 @@ ok((await support("GET", "/orders/invoices?ids=nope")).json?.orders.length === 0
 // --- Finding ---
 const find = async (query) => (await support("GET", `/orders?${query}`)).json;
 ok((await find("q=%231001")).items[0].number === 1001 && (await find("q=1001")).total === 1, "Orders are found by number");
-ok((await find("q=ortiz")).total === 2 && (await find(`q=${encodeURIComponent("+63 918")}`)).total === 0 && (await find("q=0918-555")).total === 2, "Orders are found by name and phone number");
+ok((await find("q=ortiz")).total === 2 && (await find(`q=${encodeURIComponent("+1 737")}`)).total === 0 && (await find("q=737-555")).total === 2, "Orders are found by name and phone number");
 ok((await find("payment=refunded")).total === 1 && (await find("fulfilment=cancelled")).total === 1 && (await find("fulfilment=unfulfilled")).total === 6, "Orders can be filtered");
 ok((await find("q=99999999999")).total === 0 && (await support("GET", "/orders?payment=nope")).status === 400, "Odd searches don't break the list");
 const sorted = async (query, pick, compare) => {
@@ -245,14 +245,14 @@ ok(!/reyes|mabini|ana@/i.test(log), "The audit log doesn't say who bought");
   ok(x.status === 200 && x.json.note === "Wrap the mug", "An order keeps one note", x);
   const noted = x.json;
   ok((await put(placed, "note", { note: "Old" })).json?.code === "ORDER_CHANGED", "A note can't overwrite someone else's newer change");
-  x = await put(noted, "contact", { name: "Ben C.", email: "ben@example.com", phone: "", shippingAddress: { ...address, line1: "14 Mabini St" } });
-  ok(x.status === 200 && x.json.customerName === "Ben C." && x.json.shippingAddress.line1 === "14 Mabini St" && x.json.customerId === ben.id, "Contact details and address can be corrected", x);
+  x = await put(noted, "contact", { name: "Ben C.", email: "ben@example.com", phone: "", shippingAddress: { ...address, line1: "140 Congress Ave" } });
+  ok(x.status === 200 && x.json.customerName === "Ben C." && x.json.shippingAddress.line1 === "140 Congress Ave" && x.json.customerId === ben.id, "Contact details and address can be corrected", x);
   ok((await owner("GET", `/customers/${ben.id}`)).json.name === "Ben Cruz", "The customer's own record stays as it was");
   ok((await put(x.json, "contact", { name: "Ben", email: "", phone: "" })).json?.code === "VALIDATION_ERROR", "An order can't lose its last contact detail");
   const sent = (await support("POST", `/orders/${placed.id}/shipped`, { updatedAt: x.json.updatedAt })).json;
   ok((await put(sent, "contact", { name: "Ben", email: "ben@example.com", phone: "", shippingAddress: address })).json?.code === "NOT_POSSIBLE", "The address is fixed once the order has left");
   x = await put(sent, "contact", { name: "Ben Cruz", email: "ben@example.com", phone: "" });
-  ok(x.status === 200 && x.json.shippingAddress.line1 === "14 Mabini St", "Contact details can still change, and the address stays", x);
+  ok(x.status === 200 && x.json.shippingAddress.line1 === "140 Congress Ave", "Contact details can still change, and the address stays", x);
   ok((await editor("PUT", `/orders/${placed.id}/note`, { updatedAt: x.json.updatedAt, note: "No" })).status === 403, "Without the permission the note can't change");
   const delivered = await support("POST", `/orders/${placed.id}/delivered`, { updatedAt: x.json.updatedAt });
   ok(delivered.status === 201 && (await owner("DELETE", `/customers/${ben.id}`)).status < 300, "The customer can be deleted once the order is delivered", delivered);

@@ -77,7 +77,7 @@ const rush = await Promise.all(Array.from({ length: 8 }, () => adjust(teeS, { ty
 ok(rush.every((x) => x.status === 200) && (await get(teeS)).available === 21 && (await addsUp(teeS)), "Eight people adding at once all count", rush.map((x) => x.status));
 
 // --- Orders ---
-const order = async (items) => (await owner("POST", "/orders", { name: "Ana", email: "ana@example.com", shippingAddress: { recipient: "", line1: "12 Mabini St", line2: "", city: "Makati", region: "", postalCode: "", country: "PH" }, items, shippingCost: "", discount: "" }));
+const order = async (items) => (await owner("POST", "/orders", { name: "Ana", email: "ana@example.com", shippingAddress: { recipient: "", line1: "120 Congress Ave", line2: "", city: "Round Rock", region: "", postalCode: "", country: "US" }, items, shippingCost: "", discount: "" }));
 const step = async (id, action, body = {}) => owner("POST", `/orders/${id}/${action}`, { updatedAt: (await owner("GET", `/orders/${id}`)).json.updatedAt, ...body });
 const line = (v, quantity, unitPrice = "20") => ({ variantId: v.id, quantity, unitPrice });
 const seen = await get(teeS);

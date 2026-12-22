@@ -89,7 +89,7 @@ r = await agree(ana);
 ok(r.json?.subscribedAt && r.json.consents.length === 1 && r.json.consents[0].note === "Asked at the counter" && r.json.consents[0].by === "Sam Support", "Consent is kept with when, how and who recorded it", r);
 ok(r.json.updatedAt === ana.updatedAt, "It doesn't get in the way of someone editing the customer");
 ok((await agree(ana)).json?.consents.length === 1, "Recording it twice changes nothing");
-const phone = (await support("POST", "/customers", { name: "Phone only", phone: "0917 000 0000" })).json;
+const phone = (await support("POST", "/customers", { name: "Phone only", phone: "(512) 555-0199" })).json;
 ok((await agree(phone)).json?.code === "NO_ADDRESS", "Someone without an email address can't be subscribed");
 for (const c of [ben, cleo, dan]) await agree(c);
 r = await owner("PUT", `/customers/${dan.id}`, { ...(await person(dan)), email: "dan2@example.com" });

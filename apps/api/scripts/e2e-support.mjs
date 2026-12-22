@@ -132,7 +132,7 @@ r = await support("POST", M, { from: "customer", text: "One more thing" });
 ok(r.json?.status === "open" && r.json.closedAt === null && r.json.needsReply, "A customer who writes again reopens the ticket", r);
 ticket = r.json;
 
-const cleo = (await owner("POST", "/customers", { name: "Cleo Diaz", phone: "+63 917 555 0100" })).json;
+const cleo = (await owner("POST", "/customers", { name: "Cleo Diaz", phone: "+1 512 555 0100" })).json;
 const phoneOnly = (await support("POST", T, { customerId: cleo.id, subject: "Gift wrap?", message: "Called to ask" })).json;
 r = await support("POST", T + "/" + phoneOnly.id + "/messages", { from: "staff", text: "Yes, for free" });
 ok(r.json?.code === "NO_ADDRESS", "A reply can't be emailed to a customer without an address", r);

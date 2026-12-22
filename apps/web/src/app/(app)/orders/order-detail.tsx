@@ -20,6 +20,7 @@ import type { Tag } from "@/lib/customers";
 import type { EmailSummary } from "@/lib/emails";
 import { FROM, orderError, type Channel, type CustomerOrders, type Order } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
+import type { ShippingOptions } from "@/lib/shipping";
 import { cn, formatPlaced } from "@/lib/utils";
 import { FulfilmentBadge, PaymentBadge } from "./order-badges";
 import { AddressFields, emptyAddress, toDraft, toJson } from "../customers/addresses-editor";
@@ -239,6 +240,11 @@ export function OrderDetail({ orderId }: { orderId: string }) {
 function ActionDialog({ action, order, busy, problem, onRun, onClose }: { action: Action; order: Order; busy: boolean; problem: React.ReactNode; onRun: (body: object) => void; onClose: () => void }) {
   const [text, setText] = useState({ method: "", carrier: "", trackingNumber: "", amount: order.refundable, reason: "" });
   const [restock, setRestock] = useState(true);
+  // The carriers from Settings → Shipping, offered as the person types.
+  const [carriers, setCarriers] = useState<string[]>([]);
+  useEffect(() => {
+    if (action === "shipped") api<ShippingOptions>("/shipping/options").then((o) => setCarriers(o.carriers)).catch(() => setCarriers([]));
+  }, [action]);
   const input = (f: keyof typeof text, maxLength: number) => ({ id: f, value: text[f], maxLength, autoComplete: "off", onChange: (e: React.ChangeEvent<HTMLInputElement>) => setText({ ...text, [f]: e.target.value }) });
 
   const views: Partial<Record<Action, { title: string; button: string; body: object; fields: React.ReactNode }>> = {
@@ -270,7 +276,10 @@ function ActionDialog({ action, order, busy, problem, onRun, onClose }: { action
       body: { carrier: text.carrier, trackingNumber: text.trackingNumber },
       fields: (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Carrier" htmlFor="carrier" optional><Input {...input("carrier", 60)} /></Field>
+          <Field label="Carrier" htmlFor="carrier" optional>
+            <Input {...input("carrier", 60)} list="carriers" />
+            <datalist id="carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
+          </Field>
           <Field label="Tracking number" htmlFor="trackingNumber" optional><Input {...input("trackingNumber", 100)} /></Field>
           <p className="text-sm text-muted sm:col-span-2">The order moves to In transit. Mark it as delivered when it arrives.</p>
         </div>

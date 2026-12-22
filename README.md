@@ -266,7 +266,7 @@ Contact details, addresses, tags, internal notes, and GDPR export and delete, un
 *view* can look; *edit* can change, import, export and delete.
 
 - **Details.** A name plus an email address, a phone number or both. An email address belongs to one
-  customer. Phone numbers are stored as digits, so `0917-123` also finds `+63 917 123…`.
+  customer. Phone numbers are stored as digits, so `512-555` also finds `+1 (512) 555…`.
 - **Addresses.** Up to 20; the first is the default.
 - **Tags** are free text, up to 20 per customer; the list can be filtered by tag.
 - **Note and comments.** One note sits beside the customer. Comments on the timeline show who wrote them and when, and are saved on
@@ -315,6 +315,9 @@ The rules are in [orders.ts](apps/api/src/orders/orders.ts).
 
 - **Placing.** Live products only, at the catalog price, plus a shipping cost, a discount amount and a [discount code](#whats-built-discounts). Names, address and
   prices are copied into the order, so later changes to the customer or product don't alter it. Numbers start at #1001.
+- **Shipping rates and carriers** are set in *Settings → Shipping and delivery* (owner only). On a new order, choosing a rate fills in
+  the shipping method and cost, free when the products cost at least the rate's *free from* amount (before discounts); staff can still
+  change both. The carriers are suggested when an order is marked as fulfilled. Changing a rate never changes an order already placed.
 - **Stock** goes down when the order is placed and can't go below 0, even if two people sell the last one at once. It
   comes back when the order is cancelled, or returned if staff choose so. A product screen opened before
   a sale must be reloaded before saving, so it can't put the old stock back.
@@ -573,6 +576,15 @@ Like the catalog test, against a **throwaway** stack with no customers, orders, 
 ```bash
 cd apps/api
 API_URL=http://localhost:3000 npm run test:e2e:support
+```
+
+### Running the end-to-end shipping test
+
+Like the catalog test, against a **throwaway** stack where no shipping settings were saved yet (it sets the currency to USD):
+
+```bash
+cd apps/api
+API_URL=http://localhost:3000 npm run test:e2e:shipping
 ```
 
 ### Running the end-to-end reports test

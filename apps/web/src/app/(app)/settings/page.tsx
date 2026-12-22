@@ -53,7 +53,7 @@ export default function GeneralSettingsPage() {
                 <Input id="contactEmail" type="email" maxLength={254} value={form.contactEmail} onChange={set("contactEmail")} placeholder="hello@yourstore.com" />
               </Field>
               <Field label="Store phone" htmlFor="phone" optional>
-                <Input id="phone" type="tel" maxLength={40} value={form.phone} onChange={set("phone")} placeholder="+63 2 8123 4567" />
+                <Input id="phone" type="tel" maxLength={40} value={form.phone} onChange={set("phone")} placeholder="+1 (512) 555-0100" />
               </Field>
               <Field label="Legal business name" htmlFor="legalName" optional hint="Printed on packing slips, invoices and shipping labels.">
                 <Input id="legalName" maxLength={120} value={form.legalName} onChange={set("legalName")} placeholder="As registered" />

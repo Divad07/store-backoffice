@@ -16,6 +16,7 @@ import { discountValue } from "@/lib/discounts";
 import type { Customer, CustomerPage, CustomerSummary } from "@/lib/customers";
 import { CHANNELS, orderError, type AffiliateCode, type Channel, type DiscountCode, type Order, type OrderProduct } from "@/lib/orders";
 import { canView } from "@/lib/permissions";
+import { costOf, isFree, type ShippingRate } from "@/lib/shipping";
 import { useUnsavedWarning } from "@/lib/use-unsaved";
 import { cn } from "@/lib/utils";
 import { AddressFields, emptyAddress, toDraft, toJson, type AddressDraft } from "../customers/addresses-editor";
@@ -63,6 +64,9 @@ export function OrderForm() {
   /** Null = same as the shipping address. */
   const [billing, setBilling] = useState<AddressDraft | null>(null);
   const [shippingMethod, setShippingMethod] = useState("");
+  const [rates, setRates] = useState<ShippingRate[]>([]);
+  /** The rate that filled in the method and cost; "" once they are typed by hand. */
+  const [rateId, setRateId] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [shippingCost, setShippingCost] = useState("");
   const [discount, setDiscount] = useState("");
@@ -78,6 +82,30 @@ export function OrderForm() {
 
   const customers = useResults<CustomerPage>(seesCustomers && customerQuery.trim() ? `/customers?pageSize=5&q=${encodeURIComponent(customerQuery.trim())}` : null);
   const products = useResults<OrderProduct[]>(canEdit ? `/orders/products?q=${encodeURIComponent(productQuery.trim())}` : null);
+
+  // The rates from Settings → Shipping. Without any, the method and cost are typed by hand.
+  useEffect(() => {
+    if (canEdit) api<{ rates: ShippingRate[] }>("/shipping/options").then((o) => setRates(o.rates)).catch(() => setRates([]));
+  }, [canEdit]);
+
+  // A rate that is free from a certain amount follows the products as they are added and removed.
+  const productsTotal = lines.reduce((sum, l) => sum + Number(l.price) * (/^\d+$/.test(l.quantity) ? Number(l.quantity) : 0), 0);
+  const rate = deliver ? rates.find((r) => r.id === rateId) : undefined;
+  const rateCost = rate ? costOf(rate, productsTotal) : null;
+  useEffect(() => {
+    if (rateCost !== null) setShippingCost(rateCost);
+  }, [rateCost]);
+
+  function chooseRate(id: string) {
+    setRateId(id);
+    const chosen = rates.find((r) => r.id === id);
+    if (chosen) setShippingMethod(chosen.name);
+  }
+  function deliverTo(address: boolean) {
+    setDeliver(address);
+    // A pickup has nothing to ship, so a rate's cost no longer applies.
+    if (!address && rateId) { setRateId(""); setShippingCost(""); }
+  }
 
   const started = Boolean(lines.length || contact.name || contact.email || contact.phone);
   useUnsavedWarning(started && !busy);
@@ -296,8 +324,8 @@ export function OrderForm() {
             <div className="space-y-4 p-4 pt-3">
               <fieldset className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                 <legend className="sr-only">How the customer gets the order</legend>
-                <label className="flex items-center gap-2"><input type="radio" name="delivery" checked={deliver} onChange={() => setDeliver(true)} />Send to an address</label>
-                <label className="flex items-center gap-2"><input type="radio" name="delivery" checked={!deliver} onChange={() => setDeliver(false)} />Customer picks it up</label>
+                <label className="flex items-center gap-2"><input type="radio" name="delivery" checked={deliver} onChange={() => deliverTo(true)} />Send to an address</label>
+                <label className="flex items-center gap-2"><input type="radio" name="delivery" checked={!deliver} onChange={() => deliverTo(false)} />Customer picks it up</label>
               </fieldset>
               {deliver && <AddressFields address={address} onChange={(patch) => setAddress({ ...address, ...patch })} />}
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={billing !== null} onChange={(e) => setBilling(e.target.checked ? emptyAddress(address.country) : null)} />{deliver ? "Use a different billing address" : "Add a billing address"}</label>
@@ -314,8 +342,24 @@ export function OrderForm() {
                 {Object.entries(CHANNELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
               </Select>
             </Field>
-            {deliver && <Field label="Shipping method" htmlFor="shippingMethod" optional><Input id="shippingMethod" maxLength={80} autoComplete="off" placeholder="Courier (2–3 days)" value={shippingMethod} onChange={(e) => setShippingMethod(e.target.value)} /></Field>}
-            <Field label="Shipping cost" htmlFor="shippingCost"><Input id="shippingCost" inputMode="decimal" placeholder="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></Field>
+            {deliver && rates.length > 0 && (
+              <Field
+                label="Shipping rate"
+                htmlFor="shippingRate"
+                hint={rate && isFree(rate, productsTotal) ? `Free: the products cost ${formatPrice(rate.freeOver, me.currency)} or more.` : "Fills in the method and cost below."}
+              >
+                <Select id="shippingRate" value={rateId} onChange={(e) => chooseRate(e.target.value)}>
+                  <option value="">{shippingMethod || shippingCost ? "Typed by hand" : "Choose a rate"}</option>
+                  {rates.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}: {isFree(r, productsTotal) ? "free" : formatPrice(r.price, me.currency)}{r.freeOver && !isFree(r, productsTotal) ? `, free from ${formatPrice(r.freeOver, me.currency)}` : ""}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {deliver && <Field label="Shipping method" htmlFor="shippingMethod" optional><Input id="shippingMethod" maxLength={80} autoComplete="off" placeholder="Courier (2–3 days)" value={shippingMethod} onChange={(e) => { setShippingMethod(e.target.value); setRateId(""); }} /></Field>}
+            <Field label="Shipping cost" htmlFor="shippingCost"><Input id="shippingCost" inputMode="decimal" placeholder="0" value={shippingCost} onChange={(e) => { setShippingCost(e.target.value); setRateId(""); }} /></Field>
             <Field label="Discount" htmlFor="discount" hint="An amount to take off, not a percentage."><Input id="discount" inputMode="decimal" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
             <CodeField<DiscountCode>
               id="discountCode"

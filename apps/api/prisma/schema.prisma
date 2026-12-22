@@ -220,18 +220,18 @@ model StoreSettings {
   city          String?
   region        String?
   postalCode    String?
-  // ISO 3166-1 alpha-2, e.g. "PH", "US"
+  // ISO 3166-1 alpha-2, e.g. "US", "CA"
   country       String?
-  // ISO 4217, e.g. "USD", "PHP". The plan launches with one currency.
+  // ISO 4217, e.g. "USD", "CAD". The plan launches with one currency.
   currency      String   @default("USD")
-  // IANA time zone, e.g. "Asia/Manila". Used for "today" on the dashboard and in reports.
+  // IANA time zone, e.g. "America/Chicago". Used for "today" on the dashboard and in reports.
   timezone      String   @default("UTC")
   // Shown on orders as where they ship from, e.g. "Main warehouse".
   shipsFrom     String?
   // Tax that is already in the prices, e.g. "VAT" and 17 (percent). Null = orders show no tax.
   taxName       String?
   taxRate       Decimal? @db.Decimal(5, 2)
-  // The tax registration number, e.g. a VAT, GST or TIN number. Printed on invoices.
+  // The tax registration number, e.g. an EIN or a state sales tax permit number. Printed on invoices.
   taxId         String?
   // Local date (YYYY-MM-DD) of the last daily summary to staff.
   summarySentOn String?
@@ -239,6 +239,35 @@ model StoreSettings {
   updatedById   String?
 
   @@map("store_settings")
+}
+
+// Settings → Shipping and delivery. A single row, id = 1, created on first read. Owner only.
+// The rates are kept in shipping_rate; saving replaces them all and moves updatedAt on.
+model ShippingSettings {
+  id          Int      @id @default(1)
+  // Offered when an order is marked as fulfilled, e.g. "UPS", "FedEx", "USPS". Staff can still type another.
+  carriers    String[] @default([])
+  // Also used to refuse a save over someone else's newer one.
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+
+  @@map("shipping_settings")
+}
+
+// A shipping rate staff choose on a new order: it fills in the shipping method and cost, which
+// they can still change. Orders keep their own copy, so changing a rate never changes an order.
+model ShippingRate {
+  id       String   @id @default(cuid())
+  // Shown on the order as its shipping method, e.g. "Standard (3–5 days)".
+  name     String
+  // In the store's currency.
+  price    Decimal  @db.Decimal(14, 3)
+  // Shipping is free when the products cost at least this much. Null = never free.
+  freeOver Decimal? @db.Decimal(14, 3)
+  // The order they are listed in, from 0.
+  position Int
+
+  @@map("shipping_rate")
 }
 
 // Settings of the public website (Content → Website settings). A single row, id = 1, created on first read.

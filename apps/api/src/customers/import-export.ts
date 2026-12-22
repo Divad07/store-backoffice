@@ -47,7 +47,7 @@ export async function exportCustomers(where: Prisma.CustomerWhereInput, orderBy:
 
 /** Headings and one example, for people starting from an empty sheet. */
 export const customersTemplate = () =>
-  toCsv([COLUMNS.slice(1), ["Ana Reyes", "ana@example.com", "+63 917 123 4567", "VIP|Wholesale", "", "12 Mabini St", "", "Manila", "", "1000", "PH"]]);
+  toCsv([COLUMNS.slice(1), ["Ana Reyes", "ana@example.com", "+1 512 555 0147", "VIP|Wholesale", "", "120 Congress Ave", "", "Austin", "TX", "78701", "US"]]);
 
 // ---------- Import ----------
 

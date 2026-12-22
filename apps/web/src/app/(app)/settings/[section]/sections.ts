@@ -35,13 +35,6 @@ export const SECTIONS: Record<string, Section> = {
     rows: [["Online checkout", "Not connected"]],
     link: { href: "/orders/new", label: "Create order" },
   },
-  shipping: {
-    title: "Shipping and delivery",
-    heading: "How orders are shipped",
-    text: "Staff enter the shipping cost on each order, and the carrier and tracking number when it leaves.",
-    rows: [["Shipping cost", "Set per order"], ["Carrier and tracking", "Entered when an order is shipped"]],
-    link: { href: "/settings/locations", label: "Locations" },
-  },
   domains: {
     title: "Domains",
     heading: "Addresses",
