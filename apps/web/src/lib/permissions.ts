@@ -102,7 +102,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { key: "reports", label: "Reports", href: "/reports", icon: ReportsIcon, summary: "Sales by day and product first; customer cohorts and channel reports follow, all exportable to CSV.", phase: "MVP: basic sales", children: [
         { label: "Sales reports", href: "/reports" },
-        { label: "Business analytics", href: "/reports/analytics", planned: "Trends over longer periods: sales, returning customers and best-selling products." },
+        { label: "Business analytics", href: "/reports/analytics" },
         { label: "Google Analytics", href: "/reports/google-analytics" },
       ] },
       { key: "settings", label: "Settings", href: "/settings", icon: SettingsIcon, summary: "", phase: "MVP", ownMenu: true, children: [

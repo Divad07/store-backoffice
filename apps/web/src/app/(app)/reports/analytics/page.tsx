@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/module-placeholder";
+import { Suspense } from "react";
+import { BusinessAnalytics } from "./business-analytics";
 
 export const metadata: Metadata = { title: "Business analytics" };
 
 export default function BusinessAnalyticsPage() {
-  return <ModulePlaceholder moduleKey="reports" href="/reports/analytics" />;
+  return (
+    <Suspense>
+      <BusinessAnalytics />
+    </Suspense>
+  );
 }

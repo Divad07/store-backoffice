@@ -152,7 +152,7 @@ yet**: they open a page that says what they will do, and have no API or data.
 | CRM | Support | Tickets | |
 | Marketing | Marketing | Overview, Discounts, Campaigns, Affiliates, Emails (tabs: Email templates, Email log) | |
 | CMS | Content | Pages and banners, Blog posts, Media library | Navigation menus, Website settings (hidden, see content) |
-| System | Reports | Sales reports, Google Analytics (sample numbers only) | Business analytics |
+| System | Reports | Sales reports, Business analytics, Google Analytics (sample numbers only) | |
 | System | Settings | General, Users and permissions, Roles, Taxes and duties, Locations, Notifications, Audit log; the other screens only explain how things work | |
 
 *Reports → Sales reports* shows sales by day and by product for up to 366 days, for all channels or one, and exports either as CSV.
@@ -160,6 +160,13 @@ The rules are at the top of [sales.ts](apps/api/src/reports/sales.ts): days foll
 order was marked as paid (as on Home) and a refund on the day it was recorded. *Total sales* is products plus shipping less discounts,
 tax included; *net sales* is that less refunds. Sales by product are price times quantity, because discounts, shipping and refunds belong to
 a whole order. Orders in a currency other than the store's are left out, and the screen says how many.
+
+*Reports → Business analytics* shows trends month by month over the last 12 or 24 months, this year or last year, for all channels or one,
+each month next to the same month a year earlier: net sales, paid orders, average order value, customers and the returning customer rate,
+the 10 best-selling products (all variants together, with their units per month), and a table of the months that exports as CSV.
+The rules are at the top of [analytics.ts](apps/api/src/reports/analytics.ts). Money follows the sales reports: a sale counts in the month the
+order was paid, a refund in the month it was recorded. Customers follow Home: orders placed, without guests and cancelled orders. A customer is
+*new* in the month of their first order ever and *returning* in a month where they placed an order that wasn't their first, so someone can be both.
 
 *Reports → Google Analytics* shows **made-up numbers** from [sample-data.ts](apps/web/src/app/(app)/reports/google-analytics/sample-data.ts), and says so.
 Nothing comes from Google until the store has a website and the API reads Google's Data API.
@@ -564,6 +571,16 @@ Against a **throwaway** database with no orders or products, with `REQUIRE_2FA=f
 ```bash
 cd apps/api
 API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:reports
+```
+
+### Running the end-to-end business analytics test
+
+Like the reports test: against a **throwaway** database with no orders, products or customers, with `REQUIRE_2FA=false` and `SEED_STAFF=true`,
+and the API's `DATABASE_URL`, to move order dates back:
+
+```bash
+cd apps/api
+API_URL=http://localhost:4000 ORIGIN=http://localhost:3000 npm run test:e2e:analytics
 ```
 
 ### Running the end-to-end inventory test

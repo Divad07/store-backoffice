@@ -25,9 +25,9 @@ export const salesSchema = z.object({
 type SalesQuery = z.output<typeof salesSchema>;
 
 export interface Range { from: string; to: string }
-interface Scope extends Range { currency: string; timezone: string; channel?: SalesQuery["channel"] }
+export interface Scope extends Range { currency: string; timezone: string; channel?: SalesQuery["channel"] }
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** The first and last day asked for, both included. `now` is the moment the store's "today" is taken from. */
@@ -51,14 +51,14 @@ export function rangeOf({ period, from, to }: SalesQuery, timezone: string, now 
 }
 
 /** `column` falls in the range. Columns hold UTC without a zone, so the local midnights are turned into UTC to compare. */
-const within = (column: Prisma.Sql, { from, to, timezone }: Scope) => Prisma.sql`
+export const within = (column: Prisma.Sql, { from, to, timezone }: Scope) => Prisma.sql`
   ${column} >= (${from}::date::timestamp AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC'
   AND ${column} < ((${to}::date + 1)::timestamp AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC'`;
-const localDay = (column: Prisma.Sql, { timezone }: Scope) => Prisma.sql`((${column} AT TIME ZONE 'UTC') AT TIME ZONE ${timezone})::date`;
-const fromChannel = ({ channel }: Scope) => (channel ? Prisma.sql`AND o.channel = ${channel}::"OrderChannel"` : Prisma.empty);
+export const localDay = (column: Prisma.Sql, { timezone }: Scope) => Prisma.sql`((${column} AT TIME ZONE 'UTC') AT TIME ZONE ${timezone})::date`;
+export const fromChannel = ({ channel }: Scope) => (channel ? Prisma.sql`AND o.channel = ${channel}::"OrderChannel"` : Prisma.empty);
 
-const PAID_AT = Prisma.sql`o."paidAt"`;
-const REFUNDED_AT = Prisma.sql`r."createdAt"`;
+export const PAID_AT = Prisma.sql`o."paidAt"`;
+export const REFUNDED_AT = Prisma.sql`r."createdAt"`;
 
 /** `total` is what the paid orders came to: products + shipping - discounts. `net` is that less the day's refunds. */
 export interface DaySales {
